@@ -58,6 +58,19 @@ while IFS= read -r line; do
   fi
 done < <(grep -E '^[A-Z_]+=' .env.example)
 
+# Both addresses must be DNS names: HTTPS certificates and secure voice need a name.
+site=$(get SITE_ADDRESS)
+voice=$(get VOICE_ADDRESS)
+if [ -z "$voice" ] || [[ "$voice" =~ ^[0-9.:]+$ ]]; then
+  fixed="voice.${site#*.}"
+  echo "  VOICE_ADDRESS was '${voice}', which can't get a certificate. Changed it to $fixed (needs a DNS A record)."
+  put VOICE_ADDRESS "$fixed"
+fi
+if [[ "$site" =~ ^[0-9.:]+$ ]]; then
+  echo "  SITE_ADDRESS is an IP address ($site). Set it to the site's name (like games.hardynetworks.net) in .env and run this again."
+  exit 1
+fi
+
 # Every game that runs in its own container.
 GAMES=()
 for f in games/*/compose.yml; do
