@@ -143,6 +143,7 @@ function createRoomManager({ io, db, games, log = console }) {
     socket.on('room:create', ({ gameId } = {}, ack) => {
       const game = games.get(gameId);
       if (!game || !game.manifest.playable) return err(ack, 'That game is not ready to play yet.');
+      if (game.manifest.kind === 'external') return err(ack, 'This game has its own lobby. Use Play to open it.');
       let code;
       do code = randomCode(6); while (rooms.has(code));
       const room = {

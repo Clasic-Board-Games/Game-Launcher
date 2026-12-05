@@ -8,8 +8,10 @@ const silent = { warn: () => {} };
 
 test('every bundled game plug-in loads', () => {
   const games = loadGames(path.join(__dirname, '..', 'games'), { log: { warn: (m) => assert.fail(m) } });
-  assert.deepEqual([...games.keys()].sort(), ['chain-reaction', 'dice-dash', 'tic-tac-toe']);
-  assert.equal(games.get('chain-reaction').manifest.playable, false);
+  assert.deepEqual([...games.keys()].sort(), ['dice-dash', 'skyline-syndicate', 'tic-tac-toe']);
+  // External game with no GAME_URL_SKYLINE_SYNDICATE set: listed, not playable yet.
+  assert.equal(games.get('skyline-syndicate').manifest.kind, 'external');
+  assert.equal(games.get('skyline-syndicate').manifest.playable, !!process.env.GAME_URL_SKYLINE_SYNDICATE);
   assert.equal(games.get('dice-dash').manifest.playable, true);
 });
 
@@ -72,12 +74,12 @@ test('a game synced from its own repo replaces a bundled placeholder with the sa
   const fs = require('node:fs');
   const os = require('node:os');
   const ext = fs.mkdtempSync(path.join(os.tmpdir(), 'ext-games-'));
-  fs.cpSync(path.join(__dirname, '..', 'games', 'dice-dash'), path.join(ext, 'chain-reaction'), { recursive: true });
-  const mf = path.join(ext, 'chain-reaction', 'manifest.json');
+  fs.cpSync(path.join(__dirname, '..', 'games', 'dice-dash'), path.join(ext, 'skyline-syndicate'), { recursive: true });
+  const mf = path.join(ext, 'skyline-syndicate', 'manifest.json');
   const m = JSON.parse(fs.readFileSync(mf, 'utf8'));
-  fs.writeFileSync(mf, JSON.stringify({ ...m, id: 'chain-reaction', name: 'Chain Reaction', status: 'beta' }));
+  fs.writeFileSync(mf, JSON.stringify({ ...m, id: 'skyline-syndicate', name: 'Skyline Syndicate', status: 'beta' }));
   const games = loadGames([path.join(__dirname, '..', 'games'), ext], { log: { warn: (msg) => assert.fail(msg) } });
-  assert.equal(games.get('chain-reaction').manifest.playable, true);
-  assert.equal(games.get('chain-reaction').folder, path.join(ext, 'chain-reaction'));
+  assert.equal(games.get('skyline-syndicate').manifest.playable, true);
+  assert.equal(games.get('skyline-syndicate').folder, path.join(ext, 'skyline-syndicate'));
   fs.rmSync(ext, { recursive: true, force: true });
 });

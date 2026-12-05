@@ -7,10 +7,13 @@ play, and stats and leaderboards), so each game only has to handle its rules.
 Every game is a **plug-in** in `games/<id>/`. The plug-in's `manifest.json`
 declares its own stats, its own ranking system and its own leaderboard columns.
 There is no shared rating across games: Dice Dash ranks by an Elo-style "Dash
-rating" with titles, Tic-Tac-Toe ranks by XP and levels, and Chain Reaction will
-rank by its "Tycoon score" with Clerk/Broker/Banker/Tycoon titles.
+rating" with titles, Tic-Tac-Toe ranks by XP and levels, and Skyline Syndicate
+ranks by OpenSkill on its Classic, Quick and Marathon ladders. On top of that,
+every ranked game with two or more people feeds one family-wide **Family rank**.
 
-Writing a game? Read **[docs/GAME_PLUGINS.md](docs/GAME_PLUGINS.md)**.
+Writing a game? Read **[docs/GAME_PLUGINS.md](docs/GAME_PLUGINS.md)**. A game
+that runs on its own server (like Skyline Syndicate) connects as an **external
+game** instead: see **[docs/LAUNCHER_SYNC.md](docs/LAUNCHER_SYNC.md)**.
 
 ## Adding a game from its own repo
 
@@ -41,7 +44,7 @@ Sample games included:
 
 * **Dice Dash** (`games/dice-dash`): a push-your-luck dice game for 1–6 players. This is the reference plug-in. One player is enough, so you can test on your own.
 * **Tic-Tac-Toe** (`games/tic-tac-toe`): 2 players, shows the XP-and-levels ranking style.
-* **Chain Reaction** (`games/chain-reaction`): manifest only, status "coming soon". Its stats and Tycoon score ranking are already declared, ready for the real game from the [Acquire repo](https://github.com/Clasic-Board-Games/Acquire).
+* **Skyline Syndicate** (`games/skyline-syndicate`): an external game from the [Acquire repo](https://github.com/Clasic-Board-Games/Acquire). It runs on its own server with its own lobby; the launcher signs players in, keeps their settings and ranks, and records results. It becomes playable once `GAME_URL_SKYLINE_SYNDICATE` is set ([docs/LAUNCHER_SYNC.md](docs/LAUNCHER_SYNC.md)).
 
 ## Run it locally
 
@@ -69,6 +72,10 @@ Settings (environment variables):
 | `GAMES_DIR` | `games` and `.games` | Folders with game plug-ins (separate several with `:`) |
 | `GITHUB_TOKEN` | none | Only for `games:sync` with private game repos |
 | `SECURE_COOKIES` | off | Set to `1` when the site is served over HTTPS |
+| `GAME_URL_<ID>` | none | Address of an external game, e.g. `GAME_URL_SKYLINE_SYNDICATE` |
+| `GAME_RESULT_SECRET_<ID>` | none | Secret the external game's server signs results with |
+| `LAUNCHER_ISSUER` | `family-game-launcher` | `iss` in player tokens for external games |
+| `GAME_ORIGINS` | none | Extra browser origins allowed to call `/api/v1` (comma separated) |
 
 ## Deploy it
 
@@ -112,6 +119,9 @@ server/
   rooms.js     real-time lobby and game rooms (Socket.IO)
   games.js     loads and validates game plug-ins
   stats.js     stores results; rankings, leaderboards, profiles
+  skill.js     OpenSkill ratings (external games' ladders and the family rank)
+  sync.js      /api/v1 sync API for external games (tokens, settings, results)
+  tokens.js    signs player tokens (ES256) and publishes /api/v1/jwks.json
   auth.js      passwords, PINs, sessions
   db.js        SQLite schema
 public/        the launcher's web pages (plain JavaScript, no build step)
@@ -125,6 +135,6 @@ test/          node:test suites
 
 ## Naming
 
-Visible names stay original. The first game uses the working title "Chain
-Reaction" with original chain names; don't use Hasbro's "Acquire" name, art or
+Visible names stay original. The first game uses the working title "Skyline
+Syndicate" with original chain names; don't use Hasbro's "Acquire" name, art or
 chain names in the UI.

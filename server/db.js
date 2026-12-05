@@ -68,6 +68,60 @@ CREATE TABLE IF NOT EXISTS ratings (
   updated_at INTEGER NOT NULL,
   PRIMARY KEY (game_id, user_id)
 );
+-- OpenSkill ratings. key is "<game>:<ladder>" (for example "skyline-syndicate:classic")
+-- or "overall" for the one family-wide rank across every game.
+CREATE TABLE IF NOT EXISTS skill_ratings (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  key TEXT NOT NULL,
+  mu REAL NOT NULL,
+  sigma REAL NOT NULL,
+  games INTEGER NOT NULL DEFAULT 0,
+  wins INTEGER NOT NULL DEFAULT 0,
+  losses INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, key)
+);
+-- Wins and losses from unranked (casual) matches of external games.
+CREATE TABLE IF NOT EXISTS casual_records (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  game_id TEXT NOT NULL,
+  wins INTEGER NOT NULL DEFAULT 0,
+  losses INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, game_id)
+);
+-- Settings a game reads and writes through the sync API. scope is 'shared'
+-- (mic, camera and volume, used by every game) or a game id.
+CREATE TABLE IF NOT EXISTS user_settings (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  scope TEXT NOT NULL,
+  data TEXT NOT NULL DEFAULT '{}',
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, scope)
+);
+-- Results posted by external game servers, keyed by the game's match id, so a
+-- retried delivery returns the first reply instead of counting twice.
+CREATE TABLE IF NOT EXISTS external_results (
+  match_key TEXT PRIMARY KEY,
+  game_id TEXT NOT NULL,
+  local_match_id INTEGER REFERENCES matches(id) ON DELETE SET NULL,
+  reply TEXT NOT NULL,
+  received_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS reports (
+  id INTEGER PRIMARY KEY,
+  game_id TEXT NOT NULL,
+  family_id INTEGER REFERENCES families(id),
+  from_user INTEGER,
+  about_user INTEGER,
+  body TEXT NOT NULL,
+  received_at INTEGER NOT NULL
+);
+-- ES256 keys that sign player tokens for external games (public half at /api/v1/jwks.json).
+CREATE TABLE IF NOT EXISTS signing_keys (
+  kid TEXT PRIMARY KEY,
+  private_pem TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
 CREATE INDEX IF NOT EXISTS idx_mp_user ON match_players(user_id);
 CREATE INDEX IF NOT EXISTS idx_matches_game ON matches(family_id, game_id);
 `;

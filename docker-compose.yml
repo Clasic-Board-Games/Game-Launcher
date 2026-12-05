@@ -10,6 +10,11 @@ services:
       PORT: 3000
       DATABASE_FILE: /app/data/launcher.db
       SECURE_COOKIES: "1"
+      # External games (docs/LAUNCHER_SYNC.md). Set these in .env.
+      GAME_URL_SKYLINE_SYNDICATE: ${GAME_URL_SKYLINE_SYNDICATE:-}
+      GAME_RESULT_SECRET_SKYLINE_SYNDICATE: ${GAME_RESULT_SECRET_SKYLINE_SYNDICATE:-}
+      LAUNCHER_ISSUER: ${LAUNCHER_ISSUER:-family-game-launcher}
+      GAME_ORIGINS: ${GAME_ORIGINS:-}
     volumes:
       - launcher-data:/app/data
     expose:
