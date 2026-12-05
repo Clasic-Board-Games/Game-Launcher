@@ -7,18 +7,27 @@ const { loadGames, normalizeManifest } = require('../server/games');
 
 const silent = { warn: () => {} };
 
-test('the library ships with Skyline Syndicate and Tantrum', () => {
+test('the library ships with Low Tide, Skyline Syndicate and Tantrum', () => {
   const games = loadGames(path.join(__dirname, '..', 'games'), { log: { warn: (m) => assert.fail(m) } });
-  // The real family games, each running in its own container on the same server, under /play/<id>.
-  assert.deepEqual([...games.keys()].sort(), ['skyline-syndicate', 'tantrum']);
-  for (const [id, env] of [['skyline-syndicate', 'GAME_URL_SKYLINE_SYNDICATE'], ['tantrum', 'GAME_URL_TANTRUM']]) {
-    const m = games.get(id).manifest;
-    assert.equal(m.kind, 'external');
-    assert.equal(m.playable, true);
-    assert.equal(m.external.url, process.env[env] || `/play/${id}`);
-    assert.equal(m.external.origin, null, 'same site, so no cross-site access is opened');
-  }
-  assert.equal(games.get('tantrum').manifest.ranking.primaryLadder, 'classic');
+  // The real family games, each in its own container on the same server, under /play/<id>.
+  assert.deepEqual([...games.keys()].sort(), ['low-tide', 'skyline-syndicate', 'tantrum']);
+  const lt = games.get('low-tide').manifest;
+  assert.equal(lt.kind, 'external');
+  assert.equal(lt.playable, true);
+  assert.equal(lt.external.url, process.env.GAME_URL_LOW_TIDE || '/play/low-tide');
+  assert.equal(lt.external.origin, null);
+  assert.deepEqual(lt.ranking.ladders.map((l) => l.key), ['classic', 'quick', 'marathon']);
+  const m = games.get('skyline-syndicate').manifest;
+  assert.equal(m.kind, 'external');
+  assert.equal(m.playable, true);
+  assert.equal(m.external.url, process.env.GAME_URL_SKYLINE_SYNDICATE || '/play/skyline-syndicate');
+  assert.equal(m.external.origin, null, 'same site, so no cross-site access is opened');
+  const t = games.get('tantrum').manifest;
+  assert.equal(t.kind, 'external');
+  assert.equal(t.playable, true);
+  assert.equal(t.external.url, process.env.GAME_URL_TANTRUM || '/play/tantrum');
+  assert.equal(t.external.origin, null);
+  assert.deepEqual(t.ranking.ladders.map((l) => l.key), ['classic', 'quick', 'cutthroat']);
 });
 
 test('every example game plug-in loads', () => {
@@ -48,11 +57,13 @@ test('manifest icon and cover art resolve to the game assets URL', () => {
   assert.throws(() => normalizeManifest({ id: 'x-game', name: 'X', status: 'coming-soon', cover: { position: 'x;}' } }, 'x-game'), /cover.position/);
 });
 
-test('the bundled Skyline Syndicate manifest has its art files', () => {
+test('the bundled game manifests have their art files', () => {
   const games = loadGames(path.join(__dirname, '..', 'games'), { log: { warn: (m) => assert.fail(m) } });
-  const g = games.get('skyline-syndicate');
-  for (const url of [g.manifest.icon, g.manifest.banner, g.manifest.cover.image]) {
-    assert.ok(fs.existsSync(path.join(g.folder, 'assets', url.replace('/game-assets/skyline-syndicate/', ''))), url);
+  for (const id of ['skyline-syndicate', 'low-tide']) {
+    const g = games.get(id);
+    for (const url of [g.manifest.icon, g.manifest.banner, g.manifest.cover.image]) {
+      assert.ok(fs.existsSync(path.join(g.folder, 'assets', url.replace(`/game-assets/${id}/`, ''))), url);
+    }
   }
 });
 

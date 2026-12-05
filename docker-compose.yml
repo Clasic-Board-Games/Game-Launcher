@@ -9,6 +9,8 @@ include:
   - path: voice/compose.yml
     project_directory: .
   # One line per game that runs in its own container (games/<id>/compose.yml).
+  - path: games/low-tide/compose.yml
+    project_directory: .
   - path: games/skyline-syndicate/compose.yml
     project_directory: .
   - path: games/tantrum/compose.yml

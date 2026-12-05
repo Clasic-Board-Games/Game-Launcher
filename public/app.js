@@ -136,8 +136,9 @@ const routes = [
 async function route() {
   const path = location.pathname;
   // Leaving a game page: drop the playing layout, and close an in-launcher game unless we're on its room.
-  document.body.classList.remove('playing');
+  document.body.classList.remove('playing', 'phone-play', 'phone-top');
   S.playingGame = null;
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   if (S.playOpen && path !== `/room/${S.roomCode}`) { closePlay(); S.autoOpen = false; }
   for (const [re, fn, opts] of routes) {
     const m = path.match(re);
@@ -641,9 +642,42 @@ async function pagePlayExternal(id) {
   S.playingGame = g;
   document.body.classList.add('playing');
   renderTop();
-  show(`<iframe class="game-frame" id="gameFrame" title="${esc(g.name)}" src="${esc(url)}"
-    allow="fullscreen; microphone; camera; autoplay; clipboard-write; display-capture" allowfullscreen></iframe>`);
+  const phone = isPhone();
+  document.body.classList.toggle('phone-play', phone);
+  show(`<div class="game-stage" id="gameStage">
+    <iframe class="game-frame" id="gameFrame" title="${esc(g.name)}" src="${esc(url)}"
+      allow="fullscreen; microphone; camera; autoplay; clipboard-write; display-capture; screen-wake-lock" allowfullscreen></iframe>
+    ${phone ? `<button type="button" class="tap-to-play" id="tapToPlay">Tap to play full screen</button>
+      <button type="button" class="corner-menu" id="cornerMenu" aria-label="Show the launcher menu" aria-pressed="false">☰</button>` : ''}
+  </div>`);
   document.getElementById('gameFrame').focus();
+  if (phone) setupPhonePlay();
+}
+
+// Phones: the launcher header hides during play so the board gets the whole screen.
+// The first tap goes full screen (taps inside the game frame never reach this page,
+// so a one-time cover catches it). A corner button brings the header back.
+function isPhone() {
+  return matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600;
+}
+
+async function enterPhoneFullscreen() {
+  const stage = document.getElementById('gameStage');
+  try { if (!document.fullscreenElement && stage?.requestFullscreen) await stage.requestFullscreen({ navigationUI: 'hide' }); } catch { /* not allowed (iPhone Safari) */ }
+  try { await screen.orientation?.lock?.('landscape'); } catch { /* only works in full screen, on some phones */ }
+}
+
+function setupPhonePlay() {
+  const cover = document.getElementById('tapToPlay');
+  const corner = document.getElementById('cornerMenu');
+  cover.onclick = async () => { cover.remove(); await enterPhoneFullscreen(); document.getElementById('gameFrame')?.focus(); };
+  corner.onclick = async () => {
+    const showing = document.body.classList.toggle('phone-top');
+    corner.setAttribute('aria-pressed', String(showing));
+    corner.setAttribute('aria-label', showing ? 'Hide the launcher menu' : 'Show the launcher menu');
+    if (showing) { if (document.fullscreenElement) await document.exitFullscreen().catch(() => {}); }
+    else await enterPhoneFullscreen();
+  };
 }
 
 async function pageRoom(code) {
