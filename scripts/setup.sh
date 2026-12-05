@@ -135,6 +135,10 @@ done
 if [ "$START" = 1 ]; then
   say "Starting everything"
   docker compose up -d --build --remove-orphans
+  # Caddy only reads the game routes (games/*/route.caddy) when it loads its config,
+  # and compose doesn't restart it when a game is added, so reload it every time.
+  docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile \
+    || docker compose restart caddy
   docker compose ps
   case ",$(get COMPOSE_PROFILES)," in
     *",voice,"*)

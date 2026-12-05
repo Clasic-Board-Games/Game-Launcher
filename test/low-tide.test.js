@@ -79,3 +79,20 @@ test('Low Tide: launch token, ranked result with its own stats', async (t) => {
   assert.equal(totals['Lowest finish'], 31);
   assert.equal(totals['Undertows'], 1);
 });
+
+test('a /play/<id>/ address that reaches the launcher gets a plain page, not the launcher shell', async (t) => {
+  const app = createApp({ dbFile: ':memory:', log: quiet });
+  await new Promise((r) => app.server.listen(0, r));
+  t.after(() => { app.io.close(); app.server.close(); });
+  const base = `http://127.0.0.1:${app.server.address().port}`;
+  for (const p of ['/play/low-tide/', '/play/low-tide', '/play/nope/x?y=1']) {
+    const res = await fetch(base + p, { redirect: 'manual' });
+    const html = await res.text();
+    assert.equal(res.status, 503, p);
+    assert.ok(!html.includes('/app.js') && !html.includes('topbar'), `${p} must not load the launcher`);
+  }
+  assert.match(await (await fetch(base + '/play/low-tide/')).text(), /Low Tide isn&#39;t running|Low Tide isn't running/);
+  // Launcher pages still get the shell.
+  assert.match(await (await fetch(base + '/game/low-tide/play')).text(), /app\.js/);
+  assert.match(await (await fetch(base + '/players')).text(), /app\.js/);
+});

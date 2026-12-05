@@ -46,8 +46,13 @@ function createApp({
   }
   app.use('/sdk', express.static(path.join(ROOT, 'public', 'sdk')));
   app.use(express.static(path.join(ROOT, 'public'), { index: false }));
+  // /play/<id>/ belongs to a game's own container (Caddy sends it there). If a request
+  // reaches the launcher instead, that game isn't running or Caddy hasn't loaded its
+  // route yet. Answer with a plain page, never the launcher shell: the launcher shows
+  // it inside its game frame, and a second launcher menu there is confusing.
+  app.get(/^\/play(?:\/|$)/, (req, res) => res.status(503).type('html').send(gameDownPage(games, req.path)));
   // Single-page app: every other page loads the shell.
-  app.get(/^\/(?!api\/|games\/|game-assets\/|socket\.io\/).*/, (_req, res) => res.sendFile(path.join(ROOT, 'public', 'index.html')));
+  app.get(/^\/(?!api\/|games\/|game-assets\/|socket\.io\/|play(?:\/|$)).*/, (_req, res) => res.sendFile(path.join(ROOT, 'public', 'index.html')));
 
   const server = http.createServer(app);
   const io = new Server(server);
@@ -64,3 +69,16 @@ if (require.main === module) {
 }
 
 module.exports = { createApp };
+
+function gameDownPage(games, urlPath) {
+  const id = (/^\/play\/([^/]+)/.exec(urlPath) || [])[1] || '';
+  const g = games.get(id);
+  const esc = (v) => String(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const name = g ? g.manifest.name : 'This game';
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(name)} isn't running</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#1F2340;color:#fff;font:16px/1.5 system-ui,sans-serif}
+main{max-width:520px;padding:24px;text-align:center}h1{font-size:22px;margin:0 0 8px}p{margin:0 0 8px;color:#c9cbe0}code{background:#00000040;padding:2px 6px;border-radius:4px}</style>
+</head><body><main><h1>${esc(name)} isn't running on this server yet</h1>
+<p>Try again in a minute. If it keeps happening, ask whoever runs the server to run <code>./scripts/setup.sh --update</code> in the launcher folder.</p></main></body></html>`;
+}
