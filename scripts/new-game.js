@@ -1,12 +1,11 @@
 'use strict';
 // Adds a game that runs in its own container on this server.
 //
-//   npm run new-game -- <id> [--name "Game Name"] [--port 3000] [--repo ../Some-Game] [--dockerfile Dockerfile]
+//   npm run new-game -- <id> [--name "Game Name"] [--port 3000] [--repo <git url>] [--ref main] [--dockerfile Dockerfile]
 //
 // Creates games/<id>/ with manifest.json (library entry), compose.yml (the container)
 // and route.caddy (https://<site>/play/<id>/ goes to it), adds the compose file to
-// docker-compose.yml, and prints the secret line to put in .env. See docs/HOSTING.md.
-const crypto = require('node:crypto');
+// docker-compose.yml. scripts/setup.sh on the server does the rest. See docs/HOSTING.md.
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -19,13 +18,15 @@ const flag = (name, fallback) => {
 const id = args.find((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--')));
 
 if (!id || !/^[a-z0-9][a-z0-9-]{1,40}$/.test(id)) {
-  console.error('Usage: npm run new-game -- <id> [--name "Game Name"] [--port 3000] [--repo ../Some-Game] [--dockerfile Dockerfile]');
+  console.error('Usage: npm run new-game -- <id> [--name "Game Name"] [--port 3000] [--repo <git url>] [--ref main] [--dockerfile Dockerfile]');
   console.error('The id is lower-case letters, digits and dashes, e.g. "card-castle".');
   process.exit(1);
 }
 const name = flag('name', id.split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join(' '));
 const port = Number(flag('port', 3000));
-const repo = flag('repo', `../${name.replace(/\s+/g, '-')}`);
+// Git address of the game's repo (and optional branch); scripts/setup.sh clones it into game-src/<id>.
+const repo = flag('repo', `https://github.com/Clasic-Board-Games/${name.replace(/\s+/g, '-')}.git`);
+const ref = flag('ref', 'main');
 const dockerfile = flag('dockerfile', 'Dockerfile');
 const ENV = id.toUpperCase().replace(/-/g, '_');
 const dir = path.join(ROOT, 'games', id);
@@ -51,13 +52,14 @@ fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify({
 }, null, 2) + '\n');
 
 fs.writeFileSync(path.join(dir, 'compose.yml'), `# ${name}'s container. Included from the launcher's docker-compose.yml, with paths
-# relative to the launcher folder. Code comes from ${repo} (${ENV}_SRC to change it).
+# relative to the launcher folder. scripts/setup.sh checks the code out into game-src/${id}.
+# source: ${repo} ${ref}
 # Only starts when COMPOSE_PROFILES in .env includes "${id}".
 services:
   ${id}:
     profiles: [${id}]
     build:
-      context: \${${ENV}_SRC:-${repo}}
+      context: \${${ENV}_SRC:-./game-src/${id}}
       dockerfile: ${dockerfile}
       # args:
       #   VITE_BASE: /play/${id}/   # if the game's page build needs to know its path
@@ -101,13 +103,10 @@ if (!compose.includes(`games/${id}/compose.yml`) && compose.includes(marker)) {
   fs.writeFileSync(composeFile, compose.replace(marker, `${entry}${marker}`));
 }
 
-const secret = crypto.randomBytes(32).toString('hex');
 console.log(`Made games/${id}/ (manifest.json, compose.yml, route.caddy) and added it to docker-compose.yml.
 
 Next:
-  1. Add this line to .env on the server, and add ${id} to COMPOSE_PROFILES there:
-       GAME_RESULT_SECRET_${ENV}=${secret}
-  2. Check out the game's repo at ${repo} (or set ${ENV}_SRC in .env).
-  3. Edit games/${id}/manifest.json (name, players, stats, ladders).
-  4. docker compose up -d --build
+  1. Edit games/${id}/manifest.json (name, players, stats, ladders) and commit the folder.
+  2. On the server: git pull && ./scripts/setup.sh
+     (clones ${repo} into game-src/${id}, makes its secret, turns it on in .env, starts it)
   The game will be at https://<site>/play/${id}/ and in the launcher's library.`);

@@ -4,3 +4,4 @@ data/
 *.db-*
 .env
 .games/
+game-src/
