@@ -8,7 +8,7 @@ const { createApp } = require('../server/index');
 const quiet = { warn() {}, error() {}, log() {} };
 
 async function startServer() {
-  const app = createApp({ dbFile: ':memory:', log: quiet });
+  const app = createApp({ dbFile: ':memory:', gamesDir: require('node:path').join(__dirname, '..', 'examples'), log: quiet });
   await new Promise((r) => app.server.listen(0, r));
   const base = `http://127.0.0.1:${app.server.address().port}`;
   return { ...app, base };

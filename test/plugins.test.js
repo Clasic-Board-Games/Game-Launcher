@@ -6,8 +6,13 @@ const { loadGames, normalizeManifest } = require('../server/games');
 
 const silent = { warn: () => {} };
 
-test('every bundled game plug-in loads', () => {
+test('the library ships with no games of its own', () => {
   const games = loadGames(path.join(__dirname, '..', 'games'), { log: { warn: (m) => assert.fail(m) } });
+  assert.equal(games.size, 0);
+});
+
+test('every example game plug-in loads', () => {
+  const games = loadGames(path.join(__dirname, '..', 'examples'), { log: { warn: (m) => assert.fail(m) } });
   assert.deepEqual([...games.keys()].sort(), ['chain-reaction', 'dice-dash', 'tic-tac-toe']);
   assert.equal(games.get('chain-reaction').manifest.playable, false);
   assert.equal(games.get('dice-dash').manifest.playable, true);
@@ -36,7 +41,7 @@ function seqRandom(values) {
 }
 
 test('dice dash: roll, bust, bank and win', () => {
-  const dd = require('../games/dice-dash/server');
+  const dd = require('../examples/dice-dash/server');
   const players = [{ id: 1, name: 'A', seat: 0 }, { id: 2, name: 'B', seat: 1 }];
   let s = dd.setup({ players, options: { target: 10 } });
   assert.equal(dd.turn(s), 1);
@@ -56,7 +61,7 @@ test('dice dash: roll, bust, bank and win', () => {
 });
 
 test('tic-tac-toe: win a round and report xp', () => {
-  const t = require('../games/tic-tac-toe/server');
+  const t = require('../examples/tic-tac-toe/server');
   let s = t.setup({ players: [{ id: 1, name: 'A' }, { id: 2, name: 'B' }], options: { bestOf: 1 } });
   for (const [p, c] of [[1, 0], [2, 3], [1, 1], [2, 4]]) s = t.move(s, p, { cell: c });
   assert.throws(() => t.move(s, 1, { cell: 0 }), /empty square/);
@@ -72,11 +77,11 @@ test('a game synced from its own repo replaces a bundled placeholder with the sa
   const fs = require('node:fs');
   const os = require('node:os');
   const ext = fs.mkdtempSync(path.join(os.tmpdir(), 'ext-games-'));
-  fs.cpSync(path.join(__dirname, '..', 'games', 'dice-dash'), path.join(ext, 'chain-reaction'), { recursive: true });
+  fs.cpSync(path.join(__dirname, '..', 'examples', 'dice-dash'), path.join(ext, 'chain-reaction'), { recursive: true });
   const mf = path.join(ext, 'chain-reaction', 'manifest.json');
   const m = JSON.parse(fs.readFileSync(mf, 'utf8'));
   fs.writeFileSync(mf, JSON.stringify({ ...m, id: 'chain-reaction', name: 'Chain Reaction', status: 'beta' }));
-  const games = loadGames([path.join(__dirname, '..', 'games'), ext], { log: { warn: (msg) => assert.fail(msg) } });
+  const games = loadGames([path.join(__dirname, '..', 'examples'), ext], { log: { warn: (msg) => assert.fail(msg) } });
   assert.equal(games.get('chain-reaction').manifest.playable, true);
   assert.equal(games.get('chain-reaction').folder, path.join(ext, 'chain-reaction'));
   fs.rmSync(ext, { recursive: true, force: true });

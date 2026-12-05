@@ -6,7 +6,7 @@
       "ref": "main",
       "path": ".",
       "enabled": false,
-      "note": "Chain Reaction. Turn on once the repo has a manifest.json, server.js and client/ (it then replaces the coming-soon placeholder in games/chain-reaction)."
+      "note": "Chain Reaction. Turn on once the repo has a manifest.json, server.js and client/ Start its manifest from examples/chain-reaction/manifest.json."
     }
   ]
 }

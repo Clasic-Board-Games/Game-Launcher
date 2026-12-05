@@ -1,12 +1,11 @@
-# Chain Reaction (coming soon)
+# Chain Reaction (starting manifest)
 
-This folder reserves the library slot for Chain Reaction, the working title of
-the hotel-chain tile game being built in
-[Clasic-Board-Games/Acquire](https://github.com/Clasic-Board-Games/Acquire). When that repo has a manifest with `"id": "chain-reaction"`, enable its entry in `games.json` and it replaces this placeholder.
+A starting manifest for Chain Reaction, the working title of the hotel-chain
+tile game being built in
+[Clasic-Board-Games/Acquire](https://github.com/Clasic-Board-Games/Acquire). Copy `manifest.json` into that repo as a starting point.
 
 `manifest.json` already declares the game's stats, its Tycoon score ranking and
-its leaderboard columns, so the launcher shows the game in the library and
-on player profiles today. To make it playable:
+its leaderboard columns. To get it into the launcher:
 
 1. In the Acquire repo, add `manifest.json` (start from this one, keep
    `"id": "chain-reaction"`, set `"status": "beta"`), `server.js` (rules) and
