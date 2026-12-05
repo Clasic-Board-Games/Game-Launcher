@@ -44,8 +44,6 @@ services:
       - "80:80"
       - "443:443"
       - "443:443/udp"
-    extra_hosts:
-      - "host.docker.internal:host-gateway"   # to reach LiveKit on the host network
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:-games.hardynetworks.net}
       VOICE_ADDRESS: ${VOICE_ADDRESS:-voice.hardynetworks.net}

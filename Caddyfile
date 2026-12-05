@@ -40,5 +40,5 @@
 # Voice and video (LiveKit), shared by every game. Needs its own DNS name:
 # LiveKit's connection doesn't work under a path.
 {$VOICE_ADDRESS:voice.hardynetworks.net} {
-	reverse_proxy host.docker.internal:7880
+	reverse_proxy livekit:7880
 }

@@ -14,7 +14,7 @@ Everything runs on one Docker server, from this folder's `docker-compose.yml`:
    └──────────────────────┘     (internal network)     └──────────────────────┘
                 │ voice tokens
                 ▼
-   voice.hardynetworks.net ──▶ livekit (host network, UDP 50000-60000)
+   voice.hardynetworks.net ──▶ livekit (TCP 7881 + UDP 7882 for media)
 ```
 
 * **Caddy** handles HTTPS for every site and sends `/play/<game id>/` to that game's
@@ -30,8 +30,8 @@ Everything runs on one Docker server, from this folder's `docker-compose.yml`:
 * **The game page is on the same site as the launcher**, so it calls `/api/v1/...`
   directly. No cross-site access needs to be opened.
 * **LiveKit** (voice and video) is shared by every game. It needs its own DNS name
-  because its connection doesn't work under a path, and runs on the host network
-  for its UDP media ports.
+  because its connection doesn't work under a path. Caddy reaches it on the Docker
+  network; media goes straight to it on TCP 7881 and UDP 7882.
 * **Game code is built on the server** from a checkout of each game's repo, under
   `game-src/` inside this folder. `scripts/setup.sh` makes and updates the checkouts.
 
@@ -53,8 +53,9 @@ Game-Launcher/
 1. **DNS:** `A` records for `games` and `voice` (hardynetworks.net) pointing at the
    server's public IP. Both addresses in `.env` must be names, not IPs: HTTPS
    certificates and the browser's secure voice connection need a name.
-2. **Firewall:** TCP 80 and 443, UDP 443, and for voice TCP 7881 and UDP 50000-60000.
-   Keep TCP 7880 closed (Caddy reaches LiveKit on the server itself).
+2. **Firewall:** TCP 80 and 443, UDP 443, and for voice TCP 7881 and UDP 7882. Docker
+   opens these on the server itself; if your VPS provider has its own firewall in its
+   control panel, open them there too.
 3. **Code and start:**
    ```bash
    git clone https://github.com/Clasic-Board-Games/Game-Launcher.git
@@ -121,3 +122,22 @@ opens at `https://games.hardynetworks.net/play/card-castle/`.
   `/api/v1/...` on the same site, verify tokens with `LAUNCHER_JWKS_URL`, and post signed
   results to `LAUNCHER_API_URL` + `/v1/matches`.
 * Anything it must keep (results not yet sent) under `/data`.
+
+## Voice troubleshooting
+
+"could not establish signal connection: Failed to fetch" means the browser couldn't
+reach `https://VOICE_ADDRESS`. Check, on the server:
+
+```bash
+grep -E '^(VOICE_ADDRESS|COMPOSE_PROFILES)=' .env   # a name like voice.hardynetworks.net, and "voice" in the profiles
+getent hosts voice.hardynetworks.net                 # must print this server's public IP
+docker compose ps livekit                            # must be running
+curl -s https://voice.hardynetworks.net/; echo       # must print OK
+docker compose logs --tail=50 caddy livekit          # certificate or connection errors
+```
+
+* No DNS record: add an `A` record for `voice` pointing at the server, wait a few
+  minutes, then `docker compose restart caddy` so it fetches the certificate.
+* livekit not running: add `voice` to `COMPOSE_PROFILES` and run `./scripts/setup.sh`.
+* Connects but nobody hears anyone: open TCP 7881 and UDP 7882 in the VPS provider's firewall.
+

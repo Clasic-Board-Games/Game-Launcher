@@ -123,5 +123,16 @@ if [ "$START" = 1 ]; then
   say "Starting everything"
   docker compose up -d --build --remove-orphans
   docker compose ps
+  case ",$(get COMPOSE_PROFILES)," in
+    *",voice,"*)
+      voice=$(get VOICE_ADDRESS)
+      sleep 5
+      if [ "$(curl -fsS --max-time 15 "https://$voice/" 2>/dev/null || true)" = "OK" ]; then
+        echo "  voice: https://$voice answers"
+      else
+        echo "  warning: https://$voice doesn't answer yet. Check its DNS record, then: docker compose logs --tail=50 caddy livekit"
+        echo "  (a new certificate can take a minute: try curl https://$voice/ again shortly; it should print OK)"
+      fi ;;
+  esac
 fi
 say "Done. Settings are in .env (keep it private and backed up)."
