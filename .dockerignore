@@ -4,3 +4,4 @@ data
 test
 *.db
 .env
+game-src

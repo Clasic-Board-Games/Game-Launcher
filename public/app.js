@@ -123,6 +123,7 @@ const routes = [
   [/^\/join$/, () => pageJoinCode(), { public: true }],
   [/^\/$/, () => pageLibrary()],
   [/^\/game\/([a-z0-9-]+)$/, (m) => pageGame(m[1])],
+  [/^\/game\/([a-z0-9-]+)\/play$/, (m) => pagePlayExternal(m[1])],
   [/^\/players(?:\/(\d+))?$/, (m) => pagePlayer(m[1] ? Number(m[1]) : S.me.id)],
   [/^\/family$/, () => pageFamily()],
   [/^\/me$/, () => pageMe()],
@@ -131,6 +132,10 @@ const routes = [
 
 async function route() {
   const path = location.pathname;
+  // Leaving a game page: drop the playing layout, and close an in-launcher game unless we're on its room.
+  document.body.classList.remove('playing');
+  S.playingGame = null;
+  if (S.playOpen && path !== `/room/${S.roomCode}`) { closePlay(); S.autoOpen = false; }
   for (const [re, fn, opts] of routes) {
     const m = path.match(re);
     if (!m) continue;
@@ -156,9 +161,23 @@ function renderTop() {
       <a href="/players"${on(p.startsWith('/players'))}>Players</a>
       <a href="/family"${on(p === '/family')}>Family</a>
     </nav>
+    ${S.playingGame ? `<span class="playing-chip">Playing ${esc(S.playingGame.name)}</span>
+      <button type="button" class="fs-btn" id="gameFsBtn">Full screen</button>` : ''}
     <a class="me-chip" href="/me">${av(S.me, 32)}<span>${esc(S.me.name)}</span></a>
   </div>`;
+  const fs = document.getElementById('gameFsBtn');
+  if (fs) fs.onclick = () => {
+    const frame = document.getElementById('gameFrame');
+    try { frame?.requestFullscreen?.().catch(() => {}); } catch { /* not allowed */ }
+  };
+  sizePlayOverlay();
 }
+
+// In-launcher games open in an overlay that starts below the launcher's header.
+function sizePlayOverlay() {
+  $play.style.top = $top.hidden ? '0px' : `${$top.offsetHeight}px`;
+}
+window.addEventListener('resize', sizePlayOverlay);
 
 // ---------- auth pages ----------
 function swatches(selected, name = 'color') {
@@ -589,12 +608,31 @@ async function hostRoom(gameId) {
   } catch (e) { toast(esc(e.message), { error: true }); }
 }
 
-// Games with their own server and lobby: get a signed player token and open the game with it.
-async function launchExternal(g) {
+// Games with their own server and lobby open inside the launcher, below its header,
+// so the menu stays on screen. The game gets a signed player token in its URL.
+function launchExternal(g) {
+  go(`/game/${g.id}/play`);
+}
+
+async function pagePlayExternal(id) {
+  if (!S.games.length) S.games = (await api('GET', '/games')).games;
+  const g = gameById(id);
+  if (!g || g.kind !== 'external') { go(`/game/${id}`, { replace: true }); return; }
+  show('<p class="muted">Opening the game…</p>');
+  let url;
   try {
-    const { url } = await api('POST', `/games/${g.id}/launch`);
-    location.assign(url);
-  } catch (e) { toast(esc(e.message), { error: true }); }
+    ({ url } = await api('POST', `/games/${g.id}/launch`));
+  } catch (e) {
+    show(`<div class="card stack" style="max-width:520px"><h2>Can't open ${esc(g.name)}</h2><p class="muted" style="margin:0">${esc(e.message)}</p><a class="btn primary" href="/game/${esc(g.id)}" style="align-self:flex-start">Back</a></div>`);
+    return;
+  }
+  if (location.pathname !== `/game/${g.id}/play`) return; // navigated away while loading
+  S.playingGame = g;
+  document.body.classList.add('playing');
+  renderTop();
+  show(`<iframe class="game-frame" id="gameFrame" title="${esc(g.name)}" src="${esc(url)}"
+    allow="fullscreen; microphone; camera; autoplay; clipboard-write; display-capture" allowfullscreen></iframe>`);
+  document.getElementById('gameFrame').focus();
 }
 
 async function pageRoom(code) {
@@ -726,10 +764,12 @@ function openPlay(tryFullscreen) {
     S.playOpen = true; S.endArmed = false;
     $play.hidden = false;
     document.body.style.overflow = 'hidden';
+    document.body.classList.add('in-game');
     $play.innerHTML = `<div class="play-bar" id="playBar"></div>
       <div class="play-stage"><iframe class="play-frame" id="playFrame" title="${esc(g.name)}" src="${esc(g.clientUrl)}" allow="fullscreen"></iframe>
       <div id="resultsLayer"></div></div>`;
   }
+  sizePlayOverlay();
   if (tryFullscreen) goFullscreen();
   renderPlayBar();
   renderResultsLayer();
@@ -740,6 +780,7 @@ function closePlay() {
   $play.hidden = true;
   $play.innerHTML = '';
   document.body.style.overflow = '';
+  document.body.classList.remove('in-game');
   leaveFullscreen();
 }
 

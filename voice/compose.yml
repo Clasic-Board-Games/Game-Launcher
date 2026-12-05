@@ -1,16 +1,21 @@
 # LiveKit: voice and video for every game. Included from docker-compose.yml.
-# Runs on the host network because it needs a wide UDP port range for media.
-# Open in the firewall: TCP 7881 and UDP 50000-60000.
+# It sits on the normal Docker network, so Caddy reaches it as livekit:7880 (no host
+# firewall in the way). Media uses one TCP and one UDP port, published below; Docker
+# opens them itself, so no firewall rule is needed on the server for these.
 # Optional: it only starts when COMPOSE_PROFILES in .env includes "voice".
 services:
   livekit:
     profiles: [voice]
     image: livekit/livekit-server:v1.13
     command: --config /etc/livekit.yaml
-    network_mode: host
     restart: unless-stopped
     environment:
       # "key: secret". Every game's server uses the same pair.
       LIVEKIT_KEYS: "${LIVEKIT_API_KEY:-family}: ${LIVEKIT_API_SECRET:-}"
     volumes:
       - ./voice/livekit.yaml:/etc/livekit.yaml:ro
+    expose:
+      - "7880"          # signalling, only through Caddy at https://VOICE_ADDRESS
+    ports:
+      - "7881:7881"     # media over TCP (fallback)
+      - "7882:7882/udp" # media over UDP (all calls share this one port)

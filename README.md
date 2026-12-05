@@ -82,7 +82,8 @@ Settings (environment variables):
 
 ## Deploy it
 
-**Own server with Docker (recommended):** `docker compose up -d --build` runs the
+**Own server with Docker (recommended):** `./scripts/setup.sh` makes `.env` and its
+secrets, checks out the games and runs `docker compose up -d --build`, which starts the
 launcher, one container per game, shared voice (LiveKit) and Caddy for HTTPS on
 games.hardynetworks.net. How games are hosted and added: **[docs/HOSTING.md](docs/HOSTING.md)**.
 Step by step: **[docs/DEPLOY.md](docs/DEPLOY.md)**.

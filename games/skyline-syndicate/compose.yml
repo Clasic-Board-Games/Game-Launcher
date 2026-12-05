@@ -1,13 +1,14 @@
 # Skyline Syndicate's container. Included from the launcher's docker-compose.yml,
-# with paths relative to the launcher folder. Code comes from a checkout of the
-# Acquire repo next to the launcher (SKYLINE_SYNDICATE_SRC to change it).
+# with paths relative to the launcher folder. scripts/setup.sh checks the code out
+# into game-src/ (inside this folder, so Docker's builder needs no extra access).
+# source: https://github.com/Clasic-Board-Games/Acquire.git main
 # Only starts when COMPOSE_PROFILES in .env includes "skyline-syndicate", so the
 # launcher still deploys before the game's checkout and secret are in place.
 services:
   skyline-syndicate:
     profiles: [skyline-syndicate]
     build:
-      context: ${SKYLINE_SYNDICATE_SRC:-../Acquire}
+      context: ${SKYLINE_SYNDICATE_SRC:-./game-src/skyline-syndicate}
       dockerfile: deploy/Dockerfile
       args:
         VITE_BASE: /play/skyline-syndicate/   # the page is served under this path
