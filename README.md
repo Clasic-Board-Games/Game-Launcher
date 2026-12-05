@@ -62,7 +62,7 @@ npm run games:sync   # fetch games listed in games.json into .games/
 npm run new-game -- <id>   # add a game that runs in its own container (docs/HOSTING.md)
 ```
 
-Open http://localhost:3000, choose **New family**, and you're the parent. To try
+Open http://localhost:3000, fill in **Set up your family**, and you're the parent (it only shows on a fresh install). To try
 multiplayer on one computer, open a second browser or a private window, make an
 invite link on the Family page, sign up as the second person, and join the room
 code.

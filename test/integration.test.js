@@ -40,6 +40,9 @@ test('family, invites, kid PIN and a full Dice Dash game', async (t) => {
   assert.equal(created.user.role, 'parent');
   assert.match(created.family.code, /^TEST-/);
 
+  // Only the first family can be made from the sign-in page.
+  await assert.rejects(client(srv.base).call('POST', '/families', { familyName: 'Another', name: 'Eve', email: 'eve@x.com', password: 'password123' }), (e) => e.status === 403);
+
   // Invite an adult
   const inv = await dad.call('POST', '/invites', { name: 'Mom', role: 'player' });
   const mom = client(srv.base);
