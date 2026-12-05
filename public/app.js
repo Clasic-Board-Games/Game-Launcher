@@ -43,8 +43,11 @@ const cell = (c) => (c.kind === 'rank' ? rankBadge(c.rank) : fmt(c.kind, c.value
 const cover = (g) => {
   const c = g.cover?.colors || ['#1D4ED8', '#B91C1C', '#15803D'];
   const step = 100 / c.length;
-  return `linear-gradient(90deg,${c.map((col, i) => `${col} ${i * step}% ${(i + 1) * step}%`).join(',')})`;
+  const stripes = `linear-gradient(90deg,${c.map((col, i) => `${col} ${i * step}% ${(i + 1) * step}%`).join(',')})`;
+  // Cover art (if the game has it) sits on top of the stripes, which show while it loads.
+  return g.cover?.image ? `url('${g.cover.image}') ${g.cover.position || 'center'}/cover no-repeat,${stripes}` : stripes;
 };
+const gameIcon = (g, size = 48) => (g.icon ? `<img class="game-icon" src="${esc(g.icon)}" alt="" width="${size}" height="${size}">` : '');
 const gameMeta = (g) => [g.category, g.players && `${g.players.min === g.players.max ? g.players.min : `${g.players.min}–${g.players.max}`} players`,
   g.durationMinutes && `about ${g.durationMinutes} min`, g.ages && `ages ${g.ages}`].filter(Boolean).join(' · ');
 
@@ -363,7 +366,7 @@ async function pageLibrary() {
     ${games.length ? '' : '<div class="card"><h3 style="font-size:20px">No games yet</h3><p class="muted" style="margin:6px 0 0">Games show up here once they are added to the launcher. New ones are on the way.</p></div>'}
     <div class="grid-games">${games.map((g) => `<article class="game-card">
       <div class="game-cover" style="background:${g.playable ? cover(g) : `${cover(g)}`};${g.playable ? '' : 'filter:saturate(.55)'}"><span class="badge" style="background:${g.playable ? '#FDE7C7' : '#FFFFFF'};color:${g.playable ? '#8A4B05' : '#565B7A'}">${g.status === 'coming-soon' ? 'Coming soon' : g.status === 'beta' ? 'Family beta' : 'Live'}</span></div>
-      <div class="game-body"><h3>${esc(g.name)}</h3><p class="small muted" style="margin:0">${esc(gameMeta(g))}</p>
+      <div class="game-body"><h3 class="game-title">${gameIcon(g, 32)}${esc(g.name)}</h3><p class="small muted" style="margin:0">${esc(gameMeta(g))}</p>
         <div class="row" style="margin-top:auto;gap:8px">${g.playable ? `<button class="btn sm primary" data-act="host" data-game="${g.id}">Play</button>` : ''}<a class="btn sm soft" href="/game/${g.id}">${g.playable ? 'Stats' : 'Details'}</a></div>
       </div></article>`).join('')}</div>`, {
     host: (el) => hostRoom(el.dataset.game),
@@ -397,7 +400,8 @@ async function pageGame(id) {
   ] : [];
   const notSetUp = g.kind === 'external' && !g.playable && g.status !== 'coming-soon';
   show(`<a class="back" href="/">&larr; Library</a>
-    <div class="section-head"><div><h1 style="font-size:40px">${esc(g.name)}</h1><p class="muted" style="margin:4px 0 0">${esc(gameMeta(g))}</p></div>
+    ${g.banner ? `<div class="game-banner" style="background:url('${g.banner}') center/cover no-repeat,${cover(g)}" aria-hidden="true"></div>` : ''}
+    <div class="section-head"><div><h1 class="game-title" style="font-size:40px">${gameIcon(g, 56)}${esc(g.name)}</h1><p class="muted" style="margin:4px 0 0">${esc(gameMeta(g))}</p></div>
       <div class="row">${g.playable ? `<button class="btn primary" data-act="host">${g.kind === 'external' ? 'Play' : 'Host a room'}</button>` : `<span class="badge" style="background:#F3EADB;color:#565B7A;font-size:15px;padding:8px 14px">${notSetUp ? 'Not set up yet' : 'Coming soon'}</span>`}
       <a class="btn outline" href="/family">Invite someone to play</a></div></div>
     ${g.description ? `<p style="max-width:760px;margin:-6px 0 22px;line-height:1.5">${esc(g.description)}</p>` : ''}

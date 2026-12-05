@@ -8,7 +8,9 @@
   "category": "Board game",
   "players": { "min": 2, "max": 6 },
   "durationMinutes": 60,
-  "cover": { "colors": ["#0F766E", "#B45309", "#1E3A8A"] },
+  "icon": "assets/icon.svg",
+  "banner": "assets/banner-wide.jpg",
+  "cover": { "image": "assets/cover.jpg", "position": "center 38%", "colors": ["#FF5A36", "#E8A91C", "#3A7BD5"] },
   "external": {
     "url": "/play/skyline-syndicate",
     "$comment": "The game runs on the same server: Caddy sends this path to the skyline container. GAME_URL_SKYLINE_SYNDICATE overrides it (a path or a full address)."

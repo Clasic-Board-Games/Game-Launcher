@@ -14,6 +14,17 @@ function fail(id, msg) {
   throw new Error(`Game plug-in "${id}": ${msg}`);
 }
 
+const ASSET_PATH = /^assets\/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*\/)*[A-Za-z0-9_-][A-Za-z0-9._-]*\.(?:svg|png|jpe?g|webp|avif|gif)$/;
+const ASSET_URL = /^https:\/\/[^\s"'()<>\\]+$/;
+
+/** Turn a manifest image path into the URL the browser loads. */
+function assetUrl(id, value, field) {
+  const v = String(value);
+  if (ASSET_URL.test(v)) return v;
+  if (!ASSET_PATH.test(v)) fail(id, `${field} must be a file in the game's assets/ folder (like assets/cover.jpg) or an https address`);
+  return `/game-assets/${id}/${v.slice('assets/'.length)}`;
+}
+
 /** Validate a manifest and fill in defaults. Throws on a broken manifest. */
 function normalizeManifest(raw, folderName) {
   const m = { ...raw };
@@ -32,7 +43,13 @@ function normalizeManifest(raw, folderName) {
     o.type = o.type || 'select';
     if (o.type === 'select' && !Array.isArray(o.choices)) fail(id, `option ${o.key} needs choices`);
   }
-  m.cover = m.cover || { colors: ['#1D4ED8', '#B91C1C', '#15803D'] };
+  m.cover = { colors: ['#1D4ED8', '#B91C1C', '#15803D'], ...(m.cover || {}) };
+  // Optional art. Paths are inside the game's assets/ folder (served at
+  // /game-assets/<id>/...) or full https addresses.
+  if (m.cover.image != null) m.cover.image = assetUrl(id, m.cover.image, 'cover.image');
+  if (m.cover.position != null && !/^[a-z0-9.% -]{1,40}$/i.test(m.cover.position)) fail(id, 'cover.position must be a CSS background-position like "center 30%"');
+  if (m.icon != null) m.icon = assetUrl(id, m.icon, 'icon');
+  if (m.banner != null) m.banner = assetUrl(id, m.banner, 'banner');
 
   m.stats = Array.isArray(m.stats) ? m.stats : [];
   const statKeys = new Set();
