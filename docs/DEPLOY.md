@@ -39,7 +39,7 @@
    docker compose up -d --build
    docker compose logs -f caddy     # watch for "certificate obtained successfully", then Ctrl+C
    ```
-5. Open **https://games.hardynetworks.net**, choose **New family**, and make your parent account.
+5. Open **https://games.hardynetworks.net**, fill in **Set up your family** to make the parent account (this form only appears while the site has no family yet).
 
 ## Everyday commands
 

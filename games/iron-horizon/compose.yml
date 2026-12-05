@@ -1,6 +1,6 @@
 # Iron Horizon's container. Included from the launcher's docker-compose.yml, with paths
 # relative to the launcher folder. scripts/setup.sh checks the code out into game-src/iron-horizon.
-# source: https://github.com/Clasic-Board-Games/Ticket-to-Ride.git claude/project-thread-6aabx8
+# source: https://github.com/Clasic-Board-Games/Ticket-to-Ride.git main
 # Only starts when COMPOSE_PROFILES in .env includes "iron-horizon".
 services:
   iron-horizon:

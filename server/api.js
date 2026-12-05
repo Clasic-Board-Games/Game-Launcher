@@ -59,7 +59,10 @@ function createApi({ db, games, tokens, secureCookies = false }) {
     res.json({ ...(req.user ? mePayload(req.user) : { user: null }), hasFamilies, colors: COLORS });
   });
 
+  // Only the first family can be made here (first-run setup). After that,
+  // people join through an invite link or the family code.
   api.post('/families', (req, res) => {
+    if (db.prepare('SELECT 1 FROM families LIMIT 1').get()) return bad(res, 'This game room already has a family. Ask a parent for an invite link or the family code.', 403);
     const familyName = clean(req.body.familyName);
     const name = clean(req.body.name, 30);
     const email = clean(req.body.email, 120).toLowerCase();
