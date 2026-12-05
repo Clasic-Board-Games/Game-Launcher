@@ -40,7 +40,7 @@ contract is in [docs/GAME_PLUGINS.md](docs/GAME_PLUGINS.md#each-game-in-its-own-
 | Full-screen play | The game's own page opens full screen inside the launcher, with a thin bar for whose turn it is, End game (host) and Back to launcher. You can leave and come back to a running game. |
 | Results and stats | When a game ends it reports a result. The launcher stores it, updates that game's ranking, and shows results, leaderboards, family totals and per-player profiles. |
 
-The library starts with one game, **Skyline Syndicate** (`games/skyline-syndicate`): an external game from the [Acquire repo](https://github.com/Clasic-Board-Games/Acquire). It runs on its own server with its own lobby; the launcher signs players in, keeps their settings and ranks, and records results. It becomes playable once `GAME_URL_SKYLINE_SYNDICATE` is set ([docs/LAUNCHER_SYNC.md](docs/LAUNCHER_SYNC.md)). Plug-in games are added from their own repos (see below).
+The library starts with one game, **Skyline Syndicate** (`games/skyline-syndicate`): an external game from the [Acquire repo](https://github.com/Clasic-Board-Games/Acquire). It has its own game server and lobby; the launcher signs players in, keeps their settings and ranks, and records results. It runs in its own container on the same server, at `/play/skyline-syndicate/` ([docs/HOSTING.md](docs/HOSTING.md)). Plug-in games are added from their own repos (see below).
 Example plug-ins to copy from are in `examples/` and aren't shown in the library:
 
 * **Dice Dash** (`examples/dice-dash`): a push-your-luck dice game for 1–6 players. This is the reference plug-in.
@@ -58,6 +58,7 @@ npm start            # http://localhost:3000
 npm run dev          # same, restarts when you edit server files
 npm test             # unit and end-to-end tests
 npm run games:sync   # fetch games listed in games.json into .games/
+npm run new-game -- <id>   # add a game that runs in its own container (docs/HOSTING.md)
 ```
 
 Open http://localhost:3000, choose **New family**, and you're the parent. To try
@@ -74,15 +75,16 @@ Settings (environment variables):
 | `GAMES_DIR` | `games` and `.games` | Folders with game plug-ins (separate several with `:`) |
 | `GITHUB_TOKEN` | none | Only for `games:sync` with private game repos |
 | `SECURE_COOKIES` | off | Set to `1` when the site is served over HTTPS |
-| `GAME_URL_<ID>` | none | Address of an external game, e.g. `GAME_URL_SKYLINE_SYNDICATE` |
+| `GAME_URL_<ID>` | the manifest's `/play/<id>` | Override an external game's address (a path or a full URL) |
 | `GAME_RESULT_SECRET_<ID>` | none | Secret the external game's server signs results with |
 | `LAUNCHER_ISSUER` | `family-game-launcher` | `iss` in player tokens for external games |
 | `GAME_ORIGINS` | none | Extra browser origins allowed to call `/api/v1` (comma separated) |
 
 ## Deploy it
 
-**Own server with Docker (recommended):** `docker compose up -d` runs the launcher
-behind Caddy, which handles HTTPS certificates for games.hardynetworks.net automatically.
+**Own server with Docker (recommended):** `docker compose up -d --build` runs the
+launcher, one container per game, shared voice (LiveKit) and Caddy for HTTPS on
+games.hardynetworks.net. How games are hosted and added: **[docs/HOSTING.md](docs/HOSTING.md)**.
 Step by step: **[docs/DEPLOY.md](docs/DEPLOY.md)**.
 
 Other options:

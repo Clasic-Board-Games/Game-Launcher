@@ -8,10 +8,13 @@ const silent = { warn: () => {} };
 
 test('the library ships with only Skyline Syndicate', () => {
   const games = loadGames(path.join(__dirname, '..', 'games'), { log: { warn: (m) => assert.fail(m) } });
-  // Only the real family game, which runs on its own server. With no GAME_URL_SKYLINE_SYNDICATE set it is listed, not playable.
+  // Only the real family game, which runs in its own container on the same server, under /play/<id>.
   assert.deepEqual([...games.keys()], ['skyline-syndicate']);
-  assert.equal(games.get('skyline-syndicate').manifest.kind, 'external');
-  assert.equal(games.get('skyline-syndicate').manifest.playable, !!process.env.GAME_URL_SKYLINE_SYNDICATE);
+  const m = games.get('skyline-syndicate').manifest;
+  assert.equal(m.kind, 'external');
+  assert.equal(m.playable, true);
+  assert.equal(m.external.url, process.env.GAME_URL_SKYLINE_SYNDICATE || '/play/skyline-syndicate');
+  assert.equal(m.external.origin, null, 'same site, so no cross-site access is opened');
 });
 
 test('every example game plug-in loads', () => {

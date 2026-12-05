@@ -10,8 +10,8 @@
   "durationMinutes": 60,
   "cover": { "colors": ["#0F766E", "#B45309", "#1E3A8A"] },
   "external": {
-    "url": "",
-    "$comment": "Where the game's web client is served. Set GAME_URL_SKYLINE_SYNDICATE on the launcher instead of committing it here."
+    "url": "/play/skyline-syndicate",
+    "$comment": "The game runs on the same server: Caddy sends this path to the skyline container. GAME_URL_SKYLINE_SYNDICATE overrides it (a path or a full address)."
   },
   "stats": [
     { "key": "finalCash", "label": "Best final cash", "aggregate": "max", "format": "money" },

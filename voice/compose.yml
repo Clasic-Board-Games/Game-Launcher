@@ -1,0 +1,14 @@
+# LiveKit: voice and video for every game. Included from docker-compose.yml.
+# Runs on the host network because it needs a wide UDP port range for media.
+# Open in the firewall: TCP 7881 and UDP 50000-60000.
+services:
+  livekit:
+    image: livekit/livekit-server:v1.13
+    command: --config /etc/livekit.yaml
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      # "key: secret". Every game's server uses the same pair.
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY:-family}: ${LIVEKIT_API_SECRET:?set LIVEKIT_API_SECRET in .env}"
+    volumes:
+      - ./voice/livekit.yaml:/etc/livekit.yaml:ro

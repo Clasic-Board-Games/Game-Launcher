@@ -82,9 +82,12 @@ function normalizeManifest(raw, folderName) {
     // A game that runs on its own server and site. The launcher signs players in
     // and opens it with a player token; see docs/LAUNCHER_SYNC.md.
     const envName = `GAME_URL_${id.toUpperCase().replace(/-/g, '_')}`;
+    // Usually a path on this same site (for example /play/skyline-syndicate), which the web
+    // server in front of the launcher sends to the game's container. A full address also works.
     const url = String(process.env[envName] || m.external.url || '').replace(/\/+$/, '');
-    if (url && !/^https?:\/\/[^/]+/.test(url)) fail(id, `external.url (or ${envName}) must be an http(s) address`);
-    m.external = { ...m.external, url: url || null, origin: url ? new URL(url).origin : null, urlEnv: envName };
+    const samesite = /^\/[a-z0-9][a-z0-9/_-]*$/i.test(url);
+    if (url && !samesite && !/^https?:\/\/[^/]+/.test(url)) fail(id, `external.url (or ${envName}) must be a path like /play/${id} or an http(s) address`);
+    m.external = { ...m.external, url: url || null, origin: url && !samesite ? new URL(url).origin : null, urlEnv: envName };
     m.kind = 'external';
     m.playable = m.status !== 'coming-soon' && !!url;
     return m;

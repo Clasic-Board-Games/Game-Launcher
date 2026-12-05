@@ -56,7 +56,7 @@ summary but not recorded.
 ```jsonc
 {
   "id": "skyline-syndicate", "name": "Skyline Syndicate", "status": "beta",
-  "external": { "url": "" },            // or set GAME_URL_SKYLINE_SYNDICATE
+  "external": { "url": "/play/skyline-syndicate" },   // GAME_URL_SKYLINE_SYNDICATE overrides
   "ranking": { "type": "openskill", "label": "Classic rating",
     "ladders": [ { "key": "classic", "label": "Classic" }, { "key": "quick", "label": "Quick" } ],
     "primaryLadder": "classic" },
@@ -64,32 +64,32 @@ summary but not recorded.
 }
 ```
 
-The game is listed but not playable until its URL is set.
+`external.url` is normally a path on this site (`/play/<id>`), routed to the game's
+container by Caddy. `npm run new-game -- <id>` writes this manifest for you ([HOSTING.md](HOSTING.md)).
 
 ## Connecting Skyline Syndicate
 
-On the **launcher** (`.env`, picked up by `docker-compose.yml`):
+On the games server everything is wired by `docker-compose.yml` and
+`games/skyline-syndicate/compose.yml`; the only things to fill in are the secrets in
+`.env`. See [HOSTING.md](HOSTING.md). For reference, the game's container gets:
 
 | Variable | Value |
 | --- | --- |
-| `GAME_URL_SKYLINE_SYNDICATE` | Where the game's web client is served, e.g. `https://skyline.hardynetworks.net` |
-| `GAME_RESULT_SECRET_SKYLINE_SYNDICATE` | A long random string (`openssl rand -hex 32`); the same value goes on the game server |
-| `LAUNCHER_ISSUER` | Optional. Default `family-game-launcher` |
-| `GAME_ORIGINS` | Optional. Extra origins allowed to call the API (comma separated), e.g. `http://localhost:5173` for local testing |
-
-On the **game server** (Fly secrets or its `.env`):
-
-| Variable | Value |
-| --- | --- |
-| `LAUNCHER_API_URL` | `https://games.hardynetworks.net/api` |
-| `LAUNCHER_JWKS_URL` | `https://games.hardynetworks.net/api/v1/jwks.json` |
-| `LAUNCHER_ISSUER` | `family-game-launcher` (or what you set above) |
+| `LAUNCHER_API_URL` | `http://launcher:3000/api` (internal network) |
+| `LAUNCHER_JWKS_URL` | `http://launcher:3000/api/v1/jwks.json` |
+| `LAUNCHER_ISSUER` | `family-game-launcher` |
 | `LAUNCHER_AUDIENCE` | `skyline-syndicate` |
-| `LAUNCHER_RESULT_SECRET` | Same value as `GAME_RESULT_SECRET_SKYLINE_SYNDICATE` |
-| `LAUNCHER_JWT_SECRET` | Leave empty (the launcher uses JWKS, not a shared secret) |
+| `LAUNCHER_RESULT_SECRET` | `GAME_RESULT_SECRET_SKYLINE_SYNDICATE` from `.env` (the launcher reads the same line) |
+| `LAUNCHER_JWT_SECRET` | not set (the launcher uses JWKS) |
 
-The game's **web client** needs `VITE_LAUNCHER_API=https://games.hardynetworks.net/api` (see its
-`packages/client/.env.example`).
+The game's page is served at `/play/skyline-syndicate/` and calls the launcher at `/api`
+on the same site.
+
+**Hosting a game somewhere else** still works: set `GAME_URL_<ID>` to its full address
+(the launcher then allows cross-site calls from that address, plus any in `GAME_ORIGINS`)
+and point the game's `LAUNCHER_*` addresses at `https://games.hardynetworks.net/api`.
+Note that Caddy blocks `/api/v1/matches` from the internet in this setup, so a game on
+another server needs that block removed from the `Caddyfile`.
 
 The signing key is created on first start and kept in the database (`signing_keys`), so back up
 the database file as usual. If it is lost, players just reopen the game from the launcher.
