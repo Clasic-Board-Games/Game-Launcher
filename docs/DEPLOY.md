@@ -1,5 +1,9 @@
 # Deploying at games.hardynetworks.net (Docker + Caddy, automatic HTTPS)
 
+> Games that run in their own containers (Skyline Syndicate), voice, and adding new
+> games are covered in **[HOSTING.md](HOSTING.md)**. It also has the folder layout
+> and `.env` secrets those need.
+
 `docker-compose.yml` runs two containers:
 
 * **launcher**: the app (Node), with its SQLite database on the `launcher-data` volume.

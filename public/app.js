@@ -312,7 +312,7 @@ async function pageLibrary() {
         <h1>${esc(featured.name)}</h1>
         <p>${esc(featured.tagline || featured.description || '')}</p>
         <div class="row" style="margin-top:6px">
-          ${featured.playable ? `<button class="btn amber" data-act="host" data-game="${featured.id}">Host a game</button>` : ''}
+          ${featured.playable ? `<button class="btn amber" data-act="host" data-game="${featured.id}">${featured.kind === 'external' ? 'Play' : 'Host a game'}</button>` : ''}
           <a class="btn ghost-light" href="/game/${featured.id}">Stats and leaderboard</a>
         </div>
       </div>
@@ -373,9 +373,10 @@ async function pageGame(id) {
     { k: 'Games played', v: me.played }, { k: 'Wins', v: me.wins },
     ...me.stats.slice(0, 2).map((s) => ({ k: s.label, v: cell(s) })),
   ] : [];
+  const notSetUp = g.kind === 'external' && !g.playable && g.status !== 'coming-soon';
   show(`<a class="back" href="/">&larr; Library</a>
     <div class="section-head"><div><h1 style="font-size:40px">${esc(g.name)}</h1><p class="muted" style="margin:4px 0 0">${esc(gameMeta(g))}</p></div>
-      <div class="row">${g.playable ? `<button class="btn primary" data-act="host">Host a room</button>` : '<span class="badge" style="background:#F3EADB;color:#565B7A;font-size:15px;padding:8px 14px">Coming soon</span>'}
+      <div class="row">${g.playable ? `<button class="btn primary" data-act="host">${g.kind === 'external' ? 'Play' : 'Host a room'}</button>` : `<span class="badge" style="background:#F3EADB;color:#565B7A;font-size:15px;padding:8px 14px">${notSetUp ? 'Not set up yet' : 'Coming soon'}</span>`}
       <a class="btn outline" href="/family">Invite someone to play</a></div></div>
     ${g.description ? `<p style="max-width:760px;margin:-6px 0 22px;line-height:1.5">${esc(g.description)}</p>` : ''}
     <div class="stat-tiles">${tiles.map((t) => `<div class="stat-tile"><div class="k">${esc(t.k)}</div><div class="v">${t.v}</div></div>`).join('')}</div>
@@ -402,7 +403,7 @@ async function pageGame(id) {
         <div style="font-weight:800;margin-top:4px">Family totals</div>
         ${d.familyTotals.map((t) => `<div class="kv"><span>${esc(t.label)}</span><strong>${fmt(t.kind, t.value)}</strong></div>`).join('')}
       </aside>
-    </div>`, { host: () => hostRoom(g.id) });
+    </div>`, { host: () => (g.kind === 'external' ? launchExternal(g) : hostRoom(g.id)) });
 }
 
 // ---------- players ----------
@@ -416,6 +417,7 @@ async function pagePlayer(id) {
         <div><div class="tiny muted" style="font-weight:800">Games played</div><div style="font-size:24px;font-weight:800">${d.played}</div></div>
         <div><div class="tiny muted" style="font-weight:800">Wins</div><div style="font-size:24px;font-weight:800">${d.wins}</div></div>
         <div><div class="tiny muted" style="font-weight:800">Win rate</div><div style="font-size:24px;font-weight:800">${d.winRate == null ? '—' : d.winRate + '%'}</div></div>
+        <div title="One OpenSkill rating across every ranked game with two or more people"><div class="tiny muted" style="font-weight:800">Family rank</div><div style="font-size:24px;font-weight:800">${d.overall ? fmt('number', d.overall.rating) : '—'}</div></div>
       </div></div>
     <div class="card tight">
       <h2 style="padding:12px 14px 0">Ranks by game</h2>
@@ -497,7 +499,8 @@ async function copy(text) {
 }
 
 // ---------- my profile ----------
-function pageMe() {
+async function pageMe() {
+  const { shared } = await api('GET', '/me/settings').catch(() => ({ shared: { micVolume: 80, speakerVolume: 70, noiseSuppression: true } }));
   show(`<div class="auth" style="margin-top:0">
     <form class="card" data-submit="save">
       <h1 style="font-size:30px">Your profile</h1>
@@ -506,6 +509,14 @@ function pageMe() {
       ${S.me.role !== 'kid' ? '<label class="field">New password (leave blank to keep)<input type="password" name="password" autocomplete="new-password" minlength="8"></label>' : '<p class="small muted" style="margin:0">Ask a parent if you want a new PIN.</p>'}
       <p class="form-error" role="alert"></p>
       <button class="btn primary" type="submit">Save</button>
+    </form>
+    <form class="card stack" data-submit="saveAv" style="margin-top:16px">
+      <h2>Voice and video</h2>
+      <p class="small muted" style="margin:0">Used by every game with voice chat. Which microphone, speaker and camera to use is picked in the game, on each device.</p>
+      <label class="field">Microphone volume <input type="range" name="micVolume" min="0" max="100" value="${Number(shared.micVolume)}"></label>
+      <label class="field">Speaker volume <input type="range" name="speakerVolume" min="0" max="100" value="${Number(shared.speakerVolume)}"></label>
+      <label class="check"><input type="checkbox" name="noiseSuppression" ${shared.noiseSuppression ? 'checked' : ''}> Reduce background noise</label>
+      <button class="btn primary" type="submit" style="align-self:flex-start">Save voice settings</button>
     </form>
     <div class="row" style="margin-top:16px;justify-content:space-between">
       <a class="btn outline" href="/players/${S.me.id}">See my stats</a>
@@ -517,6 +528,10 @@ function pageMe() {
       if (f.password) body.password = f.password;
       const r = await api('PATCH', `/members/${S.me.id}`, body);
       S.me = r.member; renderTop(); toast('Saved.');
+    },
+    saveAv: async (f) => {
+      await api('PUT', '/me/settings', { shared: { micVolume: Number(f.micVolume), speakerVolume: Number(f.speakerVolume), noiseSuppression: !!f.noiseSuppression } });
+      toast('Voice settings saved.');
     },
     logout: async () => {
       await api('POST', '/logout');
@@ -562,10 +577,20 @@ const emit = (event, data = {}) => new Promise((resolve, reject) => {
 });
 
 async function hostRoom(gameId) {
+  const g = gameById(gameId);
+  if (g?.kind === 'external') return launchExternal(g);
   try {
     const { room } = await emit('room:create', { gameId });
     S.roomCode = room.code; S.room = room; S.game = null;
     go(`/room/${room.code}`);
+  } catch (e) { toast(esc(e.message), { error: true }); }
+}
+
+// Games with their own server and lobby: get a signed player token and open the game with it.
+async function launchExternal(g) {
+  try {
+    const { url } = await api('POST', `/games/${g.id}/launch`);
+    location.assign(url);
   } catch (e) { toast(esc(e.message), { error: true }); }
 }
 

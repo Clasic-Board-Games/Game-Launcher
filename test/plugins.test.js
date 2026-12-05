@@ -6,15 +6,20 @@ const { loadGames, normalizeManifest } = require('../server/games');
 
 const silent = { warn: () => {} };
 
-test('the library ships with no games of its own', () => {
+test('the library ships with only Skyline Syndicate', () => {
   const games = loadGames(path.join(__dirname, '..', 'games'), { log: { warn: (m) => assert.fail(m) } });
-  assert.equal(games.size, 0);
+  // Only the real family game, which runs in its own container on the same server, under /play/<id>.
+  assert.deepEqual([...games.keys()], ['skyline-syndicate']);
+  const m = games.get('skyline-syndicate').manifest;
+  assert.equal(m.kind, 'external');
+  assert.equal(m.playable, true);
+  assert.equal(m.external.url, process.env.GAME_URL_SKYLINE_SYNDICATE || '/play/skyline-syndicate');
+  assert.equal(m.external.origin, null, 'same site, so no cross-site access is opened');
 });
 
 test('every example game plug-in loads', () => {
   const games = loadGames(path.join(__dirname, '..', 'examples'), { log: { warn: (m) => assert.fail(m) } });
-  assert.deepEqual([...games.keys()].sort(), ['chain-reaction', 'dice-dash', 'tic-tac-toe']);
-  assert.equal(games.get('chain-reaction').manifest.playable, false);
+  assert.deepEqual([...games.keys()].sort(), ['dice-dash', 'tic-tac-toe']);
   assert.equal(games.get('dice-dash').manifest.playable, true);
 });
 
@@ -77,12 +82,12 @@ test('a game synced from its own repo replaces a bundled placeholder with the sa
   const fs = require('node:fs');
   const os = require('node:os');
   const ext = fs.mkdtempSync(path.join(os.tmpdir(), 'ext-games-'));
-  fs.cpSync(path.join(__dirname, '..', 'examples', 'dice-dash'), path.join(ext, 'chain-reaction'), { recursive: true });
-  const mf = path.join(ext, 'chain-reaction', 'manifest.json');
+  fs.cpSync(path.join(__dirname, '..', 'examples', 'dice-dash'), path.join(ext, 'skyline-syndicate'), { recursive: true });
+  const mf = path.join(ext, 'skyline-syndicate', 'manifest.json');
   const m = JSON.parse(fs.readFileSync(mf, 'utf8'));
-  fs.writeFileSync(mf, JSON.stringify({ ...m, id: 'chain-reaction', name: 'Chain Reaction', status: 'beta' }));
-  const games = loadGames([path.join(__dirname, '..', 'examples'), ext], { log: { warn: (msg) => assert.fail(msg) } });
-  assert.equal(games.get('chain-reaction').manifest.playable, true);
-  assert.equal(games.get('chain-reaction').folder, path.join(ext, 'chain-reaction'));
+  fs.writeFileSync(mf, JSON.stringify({ ...m, id: 'skyline-syndicate', name: 'Skyline Syndicate', status: 'beta' }));
+  const games = loadGames([path.join(__dirname, '..', 'games'), ext], { log: { warn: (msg) => assert.fail(msg) } });
+  assert.equal(games.get('skyline-syndicate').manifest.playable, true);
+  assert.equal(games.get('skyline-syndicate').folder, path.join(ext, 'skyline-syndicate'));
   fs.rmSync(ext, { recursive: true, force: true });
 });
