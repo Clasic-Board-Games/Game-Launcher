@@ -13,6 +13,8 @@ include:
     project_directory: .
   - path: games/skyline-syndicate/compose.yml
     project_directory: .
+  - path: games/tantrum/compose.yml
+    project_directory: .
 
 services:
   launcher:
