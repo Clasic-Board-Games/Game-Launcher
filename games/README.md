@@ -1,7 +1,8 @@
 # games/
 
-Game plug-ins placed here show up in the launcher's library. It's empty on
-purpose: the family's games live in their own repositories, are listed in
+Games placed here show up in the launcher's library. The only one is
+`skyline-syndicate/`, an external game (its own server; see
+[`../docs/LAUNCHER_SYNC.md`](../docs/LAUNCHER_SYNC.md)). Plug-in games live in their own repositories, are listed in
 [`../games.json`](../games.json) and get fetched into `.games/` by
 `npm run games:sync` (the Docker build does this).
 

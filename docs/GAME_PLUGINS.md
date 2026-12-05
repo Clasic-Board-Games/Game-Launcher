@@ -90,6 +90,7 @@ sockets or accounts.
 | --- | --- | --- |
 | `elo` | The launcher updates an Elo-style rating from finishing places (`start`, `k`). Works for 2+ players. | Competitive games |
 | `stat` | The total of one stat (`"stat": "xp"`), using that stat's aggregate. Never goes down. | XP and levels, collecting stars |
+| `openskill` | OpenSkill on one or more `ladders`, used by external games ([LAUNCHER_SYNC.md](LAUNCHER_SYNC.md)). | Games with their own server |
 | `reported` | Your `result()` sends `rankDelta` for each player, added to their score (`start` is the first score). | A game with its own scoring formula |
 
 Display: `tiers` turns a score into a title (highest `min` the score reaches);
@@ -223,8 +224,10 @@ Docker build runs the sync for you, so a deploy always has the games named in
 `games.json`. For private repos set `GITHUB_TOKEN` (locally) or pass it as a
 build secret (`docker build --secret id=github_token,env=GITHUB_TOKEN .`).
 
-A synced game replaces one in `games/` with the same `id`. For Chain Reaction,
-start the Acquire repo's manifest from `examples/chain-reaction/manifest.json`.
+A synced game replaces one in `games/` with the same `id`.
+
+Games that run on their own server (Skyline Syndicate, from the Acquire repo)
+are not synced: they connect as external games, see [LAUNCHER_SYNC.md](LAUNCHER_SYNC.md).
 
 ### What a game repo needs
 

@@ -4,11 +4,12 @@ const auth = require('./auth');
 const stats = require('./stats');
 const { publicManifest } = require('./games');
 const { tx } = require('./db');
+const skill = require('./skill');
 
 const COLORS = ['#1D4ED8', '#B4235A', '#0F766E', '#7C3AED', '#B45309', '#334155', '#BE123C', '#15803D'];
 const INVITE_DAYS = 7;
 
-function createApi({ db, games, secureCookies = false }) {
+function createApi({ db, games, tokens, secureCookies = false }) {
   const api = express.Router();
   api.use(express.json({ limit: '100kb' }));
 
@@ -291,7 +292,38 @@ function createApi({ db, games, secureCookies = false }) {
       if (g.manifest.playable || s.played) cards.push(stats.profileCard(g.manifest, s));
     }
     cards.sort((a, b) => b.played - a.played || a.game.localeCompare(b.game));
-    res.json({ player: auth.publicUser(u), played, wins, winRate: played ? Math.round((wins / played) * 100) : null, games: cards });
+    res.json({ player: auth.publicUser(u), played, wins, winRate: played ? Math.round((wins / played) * 100) : null,
+      overall: skill.summary(db, u.id, skill.OVERALL), games: cards });
+  });
+
+  // Open an external game (its own server and site) as the signed-in player. The token goes in the
+  // URL fragment, which browsers never send to servers or put in logs. See docs/LAUNCHER_SYNC.md.
+  api.post('/games/:id/launch', auth.requireUser, (req, res) => {
+    const g = games.get(req.params.id);
+    if (!g || g.manifest.kind !== 'external') return bad(res, 'No such game.', 404);
+    if (!g.manifest.playable) return bad(res, 'That game is not set up yet.', 409);
+    const token = tokens.issue(req.user, g.manifest.id);
+    res.json({ url: `${g.manifest.external.url}/#lt=${encodeURIComponent(token)}`, expiresIn: tokens.ttlSeconds });
+  });
+
+  // Mic, camera and volume settings shared by every game (games read them through the sync API).
+  const SHARED_KEYS = { micVolume: 'volume', speakerVolume: 'volume', noiseSuppression: 'boolean' };
+  const sharedSettings = (userId) => {
+    const row = db.prepare(`SELECT data FROM user_settings WHERE user_id = ? AND scope = 'shared'`).get(userId);
+    return { micVolume: 80, speakerVolume: 70, noiseSuppression: true, ...(row ? JSON.parse(row.data) : {}) };
+  };
+  api.get('/me/settings', auth.requireUser, (req, res) => res.json({ shared: sharedSettings(req.user.id) }));
+  api.put('/me/settings', auth.requireUser, (req, res) => {
+    const next = sharedSettings(req.user.id);
+    for (const [k, kind] of Object.entries(SHARED_KEYS)) {
+      const v = req.body?.shared?.[k];
+      if (v === undefined) continue;
+      if (kind === 'volume') next[k] = Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
+      else next[k] = !!v;
+    }
+    db.prepare(`INSERT INTO user_settings (user_id, scope, data, updated_at) VALUES (?, 'shared', ?, ?)
+      ON CONFLICT (user_id, scope) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`).run(req.user.id, JSON.stringify(next), Date.now());
+    res.json({ shared: next });
   });
 
   api.get('/recent', auth.requireUser, (req, res) => {

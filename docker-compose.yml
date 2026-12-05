@@ -1,11 +1,26 @@
-# Family game launcher + Caddy (HTTPS).
-#   cp .env.example .env    # set your domain
-#   docker compose up -d
+# Everything on the games server: the launcher, one container per game, shared
+# voice (LiveKit) and Caddy in front for HTTPS.
+#   cp .env.example .env    # set addresses and secrets
+#   docker compose up -d --build
+# How to add a game: docs/HOSTING.md (or: npm run new-game -- <id>).
+
+include:
+  # Shared voice and video for every game.
+  - path: voice/compose.yml
+    project_directory: .
+  # One line per game that runs in its own container (games/<id>/compose.yml).
+  - path: games/skyline-syndicate/compose.yml
+    project_directory: .
+
 services:
   launcher:
     build: .
     image: family-game-launcher
     restart: unless-stopped
+    # Per-game settings (GAME_RESULT_SECRET_<ID>, GAME_URL_<ID>) come straight from .env.
+    env_file:
+      - path: .env
+        required: false
     environment:
       PORT: 3000
       DATABASE_FILE: /app/data/launcher.db
@@ -29,14 +44,18 @@ services:
       - "80:80"
       - "443:443"
       - "443:443/udp"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # to reach LiveKit on the host network
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:-games.hardynetworks.net}
+      VOICE_ADDRESS: ${VOICE_ADDRESS:-voice.hardynetworks.net}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./games:/etc/caddy/games:ro   # each game's route.caddy
       - caddy-data:/data
       - caddy-config:/config
 
 volumes:
-  launcher-data:   # the SQLite database (accounts, results, stats)
+  launcher-data:   # the SQLite database (accounts, results, stats, settings, signing key)
   caddy-data:      # HTTPS certificates
   caddy-config:

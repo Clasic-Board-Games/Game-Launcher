@@ -7,7 +7,7 @@ const path = require('node:path');
 
 const STATUSES = ['live', 'beta', 'coming-soon'];
 const AGGREGATES = ['sum', 'max', 'min', 'avg', 'last', 'count'];
-const RANKING_TYPES = ['elo', 'reported', 'stat'];
+const RANKING_TYPES = ['elo', 'reported', 'stat', 'openskill'];
 const BUILTIN_COLUMNS = ['rank', 'score', 'played', 'wins', 'winRate', 'lastPlayed'];
 
 function fail(id, msg) {
@@ -50,6 +50,15 @@ function normalizeManifest(raw, folderName) {
     if (!statKeys.has(r.stat)) fail(id, 'ranking.stat must name one of the stats');
     r.start = 0;
   }
+  if (r.type === 'openskill') {
+    // Rated by OpenSkill on separate ladders (for example classic, quick, marathon).
+    // The launcher's own leaderboard and profile cards show the primary ladder.
+    r.ladders = Array.isArray(r.ladders) && r.ladders.length ? r.ladders : [{ key: 'default', label: r.label }];
+    for (const l of r.ladders) if (!/^[a-z0-9-]{1,30}$/.test(l.key || '')) fail(id, 'every ranking ladder needs a key (lower-case letters, digits, dashes)');
+    r.primaryLadder = r.primaryLadder || r.ladders[0].key;
+    if (!r.ladders.some((l) => l.key === r.primaryLadder)) fail(id, 'ranking.primaryLadder must be one of the ladders');
+    r.start = 1200;
+  }
   r.tiers = Array.isArray(r.tiers) ? [...r.tiers].sort((a, b) => a.min - b.min) : [];
   if (r.levelEvery != null && !(r.levelEvery > 0)) fail(id, 'ranking.levelEvery must be a positive number');
   m.ranking = r;
@@ -69,6 +78,21 @@ function normalizeManifest(raw, folderName) {
     t.aggregate = t.aggregate || 'sum';
   }
 
+  if (m.external) {
+    // A game that runs on its own server and site. The launcher signs players in
+    // and opens it with a player token; see docs/LAUNCHER_SYNC.md.
+    const envName = `GAME_URL_${id.toUpperCase().replace(/-/g, '_')}`;
+    // Usually a path on this same site (for example /play/skyline-syndicate), which the web
+    // server in front of the launcher sends to the game's container. A full address also works.
+    const url = String(process.env[envName] || m.external.url || '').replace(/\/+$/, '');
+    const samesite = /^\/[a-z0-9][a-z0-9/_-]*$/i.test(url);
+    if (url && !samesite && !/^https?:\/\/[^/]+/.test(url)) fail(id, `external.url (or ${envName}) must be a path like /play/${id} or an http(s) address`);
+    m.external = { ...m.external, url: url || null, origin: url && !samesite ? new URL(url).origin : null, urlEnv: envName };
+    m.kind = 'external';
+    m.playable = m.status !== 'coming-soon' && !!url;
+    return m;
+  }
+  m.kind = 'plugin';
   m.playable = m.status !== 'coming-soon';
   if (m.playable) {
     m.server = m.server || 'server.js';
@@ -104,7 +128,7 @@ function loadInto(games, dir, log) {
     try {
       const manifest = normalizeManifest(JSON.parse(fs.readFileSync(manifestPath, 'utf8')), entry.name);
       let server = null;
-      if (manifest.playable) {
+      if (manifest.playable && manifest.kind === 'plugin') {
         const serverPath = path.join(folder, manifest.server);
         server = require(serverPath);
         checkServerModule(manifest.id, server);
@@ -121,7 +145,7 @@ function loadInto(games, dir, log) {
 /** The manifest fields the browser needs. */
 function publicManifest(m) {
   const { server, ...rest } = m;
-  return { ...rest, clientUrl: m.playable ? `/games/${m.id}/${m.client}` : null };
+  return { ...rest, clientUrl: m.playable && m.kind === 'plugin' ? `/games/${m.id}/${m.client}` : null };
 }
 
 module.exports = { loadGames, normalizeManifest, publicManifest, BUILTIN_COLUMNS, AGGREGATES };
