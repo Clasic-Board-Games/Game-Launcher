@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dice Dash</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="app" aria-live="polite">
+  <section class="table">
+    <div class="die-wrap">
+      <div id="die" class="die" role="img" aria-label="Die"></div>
+      <div class="turn-total"><span>This turn</span><strong id="turnTotal">0</strong></div>
+    </div>
+    <p id="status" class="status">Waiting for the game…</p>
+    <div class="actions">
+      <button id="roll" class="btn primary" type="button">Roll</button>
+      <button id="bank" class="btn" type="button">Bank points</button>
+    </div>
+    <p id="error" class="error" role="alert"></p>
+  </section>
+  <aside class="side">
+    <h2>Race to <span id="target">50</span></h2>
+    <ol id="scores" class="scores"></ol>
+    <h3>What happened</h3>
+    <ul id="log" class="log"></ul>
+  </aside>
+</main>
+<script src="/sdk/launcher-sdk.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

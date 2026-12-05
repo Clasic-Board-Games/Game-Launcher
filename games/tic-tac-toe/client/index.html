@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tic-Tac-Toe</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: Nunito, system-ui, sans-serif; color:#1F2340; background:#FFF8EE; }
+  main { max-width: 560px; margin: 0 auto; padding: 24px; display:flex; flex-direction:column; align-items:center; gap:16px; }
+  .score { display:flex; gap:14px; flex-wrap:wrap; justify-content:center; font-weight:800; }
+  .score span { background:#fff; border:1px solid #EADFCB; border-radius:999px; padding:6px 14px; }
+  .score span.turn { border:3px solid #F59E0B; }
+  .board { display:grid; grid-template-columns: repeat(3, 1fr); gap:10px; width:min(420px, 90vw); }
+  .board button { aspect-ratio:1; font: 800 64px/1 Fredoka, Nunito, sans-serif; border:0; border-radius:18px; background:#fff; color:#1F2340; box-shadow:0 4px 0 #E3D6BD; cursor:pointer; }
+  .board button:disabled { cursor:default; }
+  .board button.o { color:#7C3AED; }
+  .board button.x { color:#0F766E; }
+  .board button.win { background:#FEF3C7; }
+  #status { font-size:20px; font-weight:800; margin:0; text-align:center; }
+  #error { color:#9F1239; font-weight:800; min-height:1.4em; margin:0; }
+</style>
+</head>
+<body>
+<main>
+  <div class="score" id="score"></div>
+  <p id="status" aria-live="polite">Waiting for the game…</p>
+  <div class="board" id="board" role="grid" aria-label="Board"></div>
+  <p id="error" role="alert"></p>
+</main>
+<script src="/sdk/launcher-sdk.js"></script>
+<script>
+(function () {
+  var board = document.getElementById('board');
+  var cells = [];
+  for (var i = 0; i < 9; i++) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.cell = i;
+    b.setAttribute('aria-label', 'Square ' + (i + 1));
+    b.addEventListener('click', function (e) { game.move({ cell: Number(e.currentTarget.dataset.cell) }).catch(function () {}); });
+    board.appendChild(b); cells.push(b);
+  }
+  function render(v, ctx) {
+    if (!v) return;
+    var names = {}; ctx.players.forEach(function (p) { names[p.id] = p.name; });
+    var show = v.done && v.lastRound ? v.lastRound.board : v.board;
+    var line = v.done && v.lastRound && v.lastRound.line ? v.lastRound.line : [];
+    cells.forEach(function (c, i) {
+      c.textContent = show[i] || '';
+      c.className = (show[i] ? show[i].toLowerCase() : '') + (line.indexOf(i) >= 0 ? ' win' : '');
+      c.disabled = !v.yourTurn || !!show[i];
+      c.setAttribute('aria-label', 'Square ' + (i + 1) + (show[i] ? ', ' + show[i] : ', empty'));
+    });
+    var score = document.getElementById('score'); score.innerHTML = '';
+    v.order.forEach(function (id) {
+      var s = document.createElement('span');
+      if (id === v.turn) s.className = 'turn';
+      s.textContent = names[id] + ' (' + v.marks[id] + ') · ' + v.roundWins[id];
+      score.appendChild(s);
+    });
+    var last = v.lastRound ? (v.lastRound.winner ? names[v.lastRound.winner] + ' took the last round. ' : 'Last round was a draw. ') : '';
+    document.getElementById('status').textContent = v.done ? 'Match over.'
+      : (v.bestOf > 1 ? 'Round ' + v.round + ' of ' + v.bestOf + '. ' + last : '')
+        + (ctx.spectator ? names[v.turn] + "'s turn" : v.yourTurn ? 'Your turn.' : names[v.turn] + ' is thinking…');
+  }
+  var game = Launcher.connect({
+    onState: function (v, ctx) { document.getElementById('error').textContent = ''; render(v, ctx); },
+    onError: function (m) { document.getElementById('error').textContent = m; },
+  });
+})();
+</script>
+</body>
+</html>

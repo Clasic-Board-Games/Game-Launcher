@@ -1,0 +1,33 @@
+{
+  "name": "family-game-launcher",
+  "version": "1.0.0",
+  "description": "Family game launcher: accounts, profiles, lobby and per-game stats for plug-in games",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server/index.js",
+    "dev": "node --watch --disable-warning=ExperimentalWarning server/index.js",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
+    "games:sync": "node --disable-warning=ExperimentalWarning scripts/sync-games.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/clasic-board-games/game-launcher.git"
+  },
+  "license": "UNLICENSED",
+  "bugs": {
+    "url": "https://github.com/clasic-board-games/game-launcher/issues"
+  },
+  "homepage": "https://github.com/clasic-board-games/game-launcher#readme",
+  "dependencies": {
+    "express": "^4.22.3",
+    "socket.io": "^4.8.4"
+  },
+  "private": true,
+  "type": "commonjs",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.4"
+  }
+}

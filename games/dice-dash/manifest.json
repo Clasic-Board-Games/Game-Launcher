@@ -1,0 +1,49 @@
+{
+  "id": "dice-dash",
+  "name": "Dice Dash",
+  "version": "0.1.0",
+  "status": "beta",
+  "tagline": "Push your luck: keep rolling or bank your points.",
+  "description": "Roll the die as many times as you dare. Every roll adds to your turn total, but a 1 wipes it out. Bank to keep your points. First to the target wins. This is the sample plug-in that shows how a game talks to the launcher.",
+  "category": "Dice game",
+  "players": { "min": 1, "max": 6 },
+  "durationMinutes": 10,
+  "ages": "6+",
+  "cover": { "colors": ["#B45309", "#F59E0B", "#FDE68A"] },
+  "server": "server.js",
+  "client": "client/index.html",
+  "options": [
+    { "key": "target", "label": "Play to", "type": "select", "default": 50,
+      "choices": [ { "value": 30, "label": "30 points (quick)" }, { "value": 50, "label": "50 points" }, { "value": 100, "label": "100 points (long)" } ] },
+    { "key": "doubleSix", "label": "Sixes count double (12 points)", "type": "boolean", "default": false }
+  ],
+  "stats": [
+    { "key": "points", "label": "Points banked", "aggregate": "sum" },
+    { "key": "bestTurn", "label": "Best turn", "aggregate": "max" },
+    { "key": "busts", "label": "Busts", "aggregate": "sum" },
+    { "key": "rolls", "label": "Dice rolled", "aggregate": "sum" }
+  ],
+  "ranking": {
+    "type": "elo",
+    "label": "Dash rating",
+    "description": "Titles from Dash rating (Rookie, Runner, Sprinter, Champion)",
+    "start": 1000,
+    "k": 32,
+    "tiers": [
+      { "min": 0, "name": "Rookie", "color": "#F5DCCB", "textColor": "#7C2D12" },
+      { "min": 1030, "name": "Runner", "color": "#E5E7EB", "textColor": "#374151" },
+      { "min": 1100, "name": "Sprinter", "color": "#FDE7C7", "textColor": "#7A4100" },
+      { "min": 1200, "name": "Champion", "color": "#DBEAFE", "textColor": "#1E3A8A" }
+    ]
+  },
+  "leaderboard": {
+    "columns": ["rank", "score", "played", "wins", "winRate", "stat:bestTurn", "stat:points"],
+    "sortBy": "score"
+  },
+  "profileStats": ["stat:points", "stat:bestTurn", "stat:busts"],
+  "familyTotals": [
+    { "stat": "points", "aggregate": "sum", "label": "Points banked by everyone" },
+    { "stat": "bestTurn", "aggregate": "max", "label": "Biggest single turn" },
+    { "stat": "busts", "aggregate": "sum", "label": "Total busts" }
+  ]
+}

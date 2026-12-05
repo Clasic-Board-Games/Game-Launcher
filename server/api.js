@@ -1,0 +1,305 @@
+'use strict';
+const express = require('express');
+const auth = require('./auth');
+const stats = require('./stats');
+const { publicManifest } = require('./games');
+const { tx } = require('./db');
+
+const COLORS = ['#1D4ED8', '#B4235A', '#0F766E', '#7C3AED', '#B45309', '#334155', '#BE123C', '#15803D'];
+const INVITE_DAYS = 7;
+
+function createApi({ db, games, secureCookies = false }) {
+  const api = express.Router();
+  api.use(express.json({ limit: '100kb' }));
+
+  const bad = (res, msg, code = 400) => res.status(code).json({ error: msg });
+
+  // Slow down guessing: 5 wrong passwords or PINs per account per 10 minutes.
+  const failures = new Map();
+  const LOCK_MS = 10 * 60 * 1000;
+  const locked = (key) => {
+    const f = failures.get(key);
+    if (!f || Date.now() - f.first > LOCK_MS) { failures.delete(key); return false; }
+    return f.count >= 5;
+  };
+  const failed = (key) => {
+    const f = failures.get(key);
+    if (!f || Date.now() - f.first > LOCK_MS) failures.set(key, { first: Date.now(), count: 1 });
+    else f.count += 1;
+  };
+  const clean = (s, max = 60) => String(s ?? '').trim().slice(0, max);
+  const validColor = (c) => (COLORS.includes(c) ? c : COLORS[0]);
+  const validEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+  const validPin = (p) => /^\d{4}$/.test(String(p ?? ''));
+
+  const family = (id) => db.prepare('SELECT * FROM families WHERE id = ?').get(id);
+  const familyByCode = (code) => db.prepare('SELECT * FROM families WHERE code = ?').get(clean(code, 20).toUpperCase());
+  const emailTaken = (email) => !!db.prepare('SELECT 1 FROM users WHERE email = ?').get(email);
+
+  function makeFamilyCode(name) {
+    const word = (name.replace(/^the\s+/i, '').split(/\s+/)[0] || 'FAMILY').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 8) || 'FAMILY';
+    let code;
+    do code = `${word}-${auth.randomCode(4)}`; while (familyByCode(code));
+    return code;
+  }
+
+  function signIn(res, user) {
+    auth.setSessionCookie(res, auth.createSession(db, user.id), secureCookies);
+  }
+
+  function mePayload(user) {
+    const f = family(user.family_id);
+    return { user: auth.publicUser(user), family: { id: f.id, name: f.name, code: user.role === 'guest' ? null : f.code } };
+  }
+
+  // ---- Session ---------------------------------------------------------
+  api.get('/me', (req, res) => {
+    const hasFamilies = !!db.prepare('SELECT 1 FROM families LIMIT 1').get();
+    res.json({ ...(req.user ? mePayload(req.user) : { user: null }), hasFamilies, colors: COLORS });
+  });
+
+  api.post('/families', (req, res) => {
+    const familyName = clean(req.body.familyName);
+    const name = clean(req.body.name, 30);
+    const email = clean(req.body.email, 120).toLowerCase();
+    const password = String(req.body.password || '');
+    if (!familyName || !name) return bad(res, 'Family name and your name are required.');
+    if (!validEmail(email)) return bad(res, 'Enter a valid email.');
+    if (password.length < 8) return bad(res, 'Password must be at least 8 characters.');
+    if (emailTaken(email)) return bad(res, 'That email already has an account. Sign in instead.');
+    const user = tx(db, () => {
+      const f = db.prepare('INSERT INTO families (name, code, created_at) VALUES (?, ?, ?)').run(familyName, makeFamilyCode(familyName), Date.now());
+      const u = db.prepare(`INSERT INTO users (family_id, name, color, role, email, password_hash, created_at)
+        VALUES (?, ?, ?, 'parent', ?, ?, ?)`).run(Number(f.lastInsertRowid), name, validColor(req.body.color), email, auth.hashSecret(password), Date.now());
+      return db.prepare('SELECT * FROM users WHERE id = ?').get(Number(u.lastInsertRowid));
+    });
+    signIn(res, user);
+    res.json(mePayload(user));
+  });
+
+  api.post('/login', (req, res) => {
+    const email = clean(req.body.email, 120).toLowerCase();
+    const key = `email:${email}`;
+    if (locked(key)) return bad(res, 'Too many tries. Wait 10 minutes and try again.', 429);
+    const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
+    if (!user || !auth.checkSecret(String(req.body.password || ''), user.password_hash)) { failed(key); return bad(res, 'Email or password is wrong.', 401); }
+    failures.delete(key);
+    if (user.status !== 'active') return bad(res, 'A parent still needs to approve your account.', 403);
+    signIn(res, user);
+    res.json(mePayload(user));
+  });
+
+  // Kid sign-in: family code, pick your face, type your PIN.
+  api.get('/families/:code/profiles', (req, res) => {
+    const f = familyByCode(req.params.code);
+    if (!f) return bad(res, 'No family with that code.', 404);
+    const kids = db.prepare(`SELECT id, name, color FROM users WHERE family_id = ? AND status = 'active' AND pin_hash IS NOT NULL ORDER BY name`).all(f.id);
+    res.json({ family: { name: f.name }, profiles: kids });
+  });
+
+  api.post('/login/pin', (req, res) => {
+    const f = familyByCode(req.body.familyCode);
+    const key = `pin:${Number(req.body.userId)}`;
+    if (locked(key)) return bad(res, 'Too many tries. Ask a parent, or wait 10 minutes.', 429);
+    const user = f && db.prepare('SELECT * FROM users WHERE id = ? AND family_id = ?').get(Number(req.body.userId), f.id);
+    if (!user || !auth.checkSecret(String(req.body.pin || ''), user.pin_hash)) { failed(key); return bad(res, 'That PIN is not right.', 401); }
+    failures.delete(key);
+    if (user.status !== 'active') return bad(res, 'A parent still needs to approve your account.', 403);
+    signIn(res, user);
+    res.json(mePayload(user));
+  });
+
+  api.post('/logout', (req, res) => {
+    const token = auth.parseCookies(req.headers.cookie)[auth.COOKIE];
+    if (token) db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+    auth.clearSessionCookie(res);
+    res.json({ ok: true });
+  });
+
+  // ---- Invites and sign-up --------------------------------------------
+  api.get('/invites/:token', (req, res) => {
+    const inv = db.prepare(`SELECT i.*, f.name AS family_name, u.name AS inviter FROM invites i
+      JOIN families f ON f.id = i.family_id LEFT JOIN users u ON u.id = i.invited_by WHERE i.token = ?`).get(req.params.token);
+    if (!inv || inv.used_by || inv.expires_at < Date.now()) return bad(res, 'This invite has expired or was already used. Ask for a new one.', 404);
+    res.json({ name: inv.name, role: inv.role, familyName: inv.family_name, invitedBy: inv.inviter });
+  });
+
+  api.post('/signup', (req, res) => {
+    const name = clean(req.body.name, 30);
+    if (!name) return bad(res, 'Pick a display name.');
+    let familyId; let role; let status; let invite = null;
+    if (req.body.inviteToken) {
+      invite = db.prepare('SELECT * FROM invites WHERE token = ?').get(String(req.body.inviteToken));
+      if (!invite || invite.used_by || invite.expires_at < Date.now()) return bad(res, 'This invite has expired or was already used.');
+      familyId = invite.family_id; role = invite.role;
+      status = role === 'kid' ? 'pending' : 'active'; // kids wait for a parent
+    } else if (req.body.familyCode) {
+      const f = familyByCode(req.body.familyCode);
+      if (!f) return bad(res, 'No family with that code.');
+      familyId = f.id; role = req.body.asKid ? 'kid' : 'player'; status = 'pending'; // any family-code sign-up waits for a parent
+    } else {
+      return bad(res, 'You need an invite link or a family code to join.');
+    }
+    let email = null; let passwordHash = null; let pinHash = null;
+    if (role === 'kid') {
+      if (!validPin(req.body.pin)) return bad(res, 'Pick a 4-digit PIN.');
+      pinHash = auth.hashSecret(req.body.pin);
+    } else {
+      email = clean(req.body.email, 120).toLowerCase();
+      if (!validEmail(email)) return bad(res, 'Enter a valid email.');
+      if (String(req.body.password || '').length < 8) return bad(res, 'Password must be at least 8 characters.');
+      if (emailTaken(email)) return bad(res, 'That email already has an account. Sign in instead.');
+      passwordHash = auth.hashSecret(req.body.password);
+    }
+    const user = tx(db, () => {
+      const r = db.prepare(`INSERT INTO users (family_id, name, color, role, email, password_hash, pin_hash, status, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(familyId, name, validColor(req.body.color), role, email, passwordHash, pinHash, status, Date.now());
+      const id = Number(r.lastInsertRowid);
+      if (invite) db.prepare('UPDATE invites SET used_by = ? WHERE token = ?').run(id, invite.token);
+      return db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+    });
+    if (status === 'active') {
+      signIn(res, user);
+      return res.json({ ...mePayload(user), pending: false });
+    }
+    res.json({ pending: true, message: 'Your profile is made. A parent needs to approve it before you can play.' });
+  });
+
+  // ---- Family management ------------------------------------------------
+  api.get('/family', auth.requireUser, (req, res) => {
+    const f = family(req.user.family_id);
+    const members = db.prepare(`SELECT * FROM users WHERE family_id = ? ORDER BY CASE role WHEN 'parent' THEN 0 WHEN 'player' THEN 1 WHEN 'kid' THEN 2 ELSE 3 END, created_at`)
+      .all(f.id).map((u) => ({ ...auth.publicUser(u), hasPin: !!u.pin_hash, hasEmail: !!u.email }));
+    const isParent = req.user.role === 'parent';
+    const invites = isParent ? db.prepare(`SELECT i.token, i.name, i.contact, i.role, i.created_at, i.expires_at, u.name AS inviter
+      FROM invites i LEFT JOIN users u ON u.id = i.invited_by WHERE i.family_id = ? AND i.used_by IS NULL AND i.expires_at > ? ORDER BY i.created_at DESC`).all(f.id, Date.now()) : [];
+    res.json({
+      family: { id: f.id, name: f.name, code: req.user.role === 'guest' ? null : f.code },
+      members: members.filter((m) => m.status === 'active'),
+      pending: isParent ? members.filter((m) => m.status === 'pending') : [],
+      invites: invites.map((i) => ({ token: i.token, name: i.name, contact: i.contact, role: i.role, createdAt: i.created_at, expiresAt: i.expires_at, inviter: i.inviter })),
+    });
+  });
+
+  api.post('/invites', auth.requireParent, (req, res) => {
+    const name = clean(req.body.name, 30);
+    const role = ['parent', 'player', 'kid', 'guest'].includes(req.body.role) ? req.body.role : 'player';
+    if (!name) return bad(res, 'Who are you inviting?');
+    const token = auth.randomToken(18);
+    const now = Date.now();
+    db.prepare(`INSERT INTO invites (token, family_id, name, contact, role, invited_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(token, req.user.family_id, name, clean(req.body.contact, 120) || null, role, req.user.id, now, now + INVITE_DAYS * 864e5);
+    res.json({ token, path: `/join/${token}` });
+  });
+
+  api.delete('/invites/:token', auth.requireParent, (req, res) => {
+    db.prepare('DELETE FROM invites WHERE token = ? AND family_id = ?').run(req.params.token, req.user.family_id);
+    res.json({ ok: true });
+  });
+
+  // A parent adds a kid profile directly, with a PIN.
+  api.post('/members', auth.requireParent, (req, res) => {
+    const name = clean(req.body.name, 30);
+    if (!name) return bad(res, 'Pick a name.');
+    if (!validPin(req.body.pin)) return bad(res, 'Pick a 4-digit PIN.');
+    const r = db.prepare(`INSERT INTO users (family_id, name, color, role, pin_hash, created_at) VALUES (?, ?, ?, 'kid', ?, ?)`)
+      .run(req.user.family_id, name, validColor(req.body.color), auth.hashSecret(req.body.pin), Date.now());
+    res.json({ member: auth.publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(Number(r.lastInsertRowid))) });
+  });
+
+  const familyMember = (req, id) => db.prepare('SELECT * FROM users WHERE id = ? AND family_id = ?').get(Number(id), req.user.family_id);
+
+  api.post('/members/:id/approve', auth.requireParent, (req, res) => {
+    const m = familyMember(req, req.params.id);
+    if (!m) return bad(res, 'Not found.', 404);
+    db.prepare(`UPDATE users SET status = 'active' WHERE id = ?`).run(m.id);
+    res.json({ ok: true });
+  });
+
+  api.delete('/members/:id', auth.requireParent, (req, res) => {
+    const m = familyMember(req, req.params.id);
+    if (!m) return bad(res, 'Not found.', 404);
+    if (m.status !== 'pending') return bad(res, 'Only sign-ups waiting for approval can be removed here.');
+    db.prepare('DELETE FROM users WHERE id = ?').run(m.id);
+    res.json({ ok: true });
+  });
+
+  api.patch('/members/:id', auth.requireUser, (req, res) => {
+    const m = familyMember(req, req.params.id);
+    if (!m) return bad(res, 'Not found.', 404);
+    const self = m.id === req.user.id;
+    const parent = req.user.role === 'parent';
+    if (!self && !parent) return bad(res, 'You can only change your own profile.', 403);
+    const b = req.body;
+    if (b.name !== undefined) {
+      const name = clean(b.name, 30);
+      if (!name) return bad(res, 'Name cannot be empty.');
+      db.prepare('UPDATE users SET name = ? WHERE id = ?').run(name, m.id);
+    }
+    if (b.color !== undefined) db.prepare('UPDATE users SET color = ? WHERE id = ?').run(validColor(b.color), m.id);
+    if (b.pin !== undefined) {
+      if (!parent) return bad(res, 'Ask a parent to change a PIN.', 403);
+      if (!validPin(b.pin)) return bad(res, 'Pick a 4-digit PIN.');
+      db.prepare('UPDATE users SET pin_hash = ? WHERE id = ?').run(auth.hashSecret(b.pin), m.id);
+    }
+    if (b.role !== undefined) {
+      if (!parent || self) return bad(res, 'A parent can change other people’s account type.', 403);
+      if (!['parent', 'player', 'kid', 'guest'].includes(b.role)) return bad(res, 'Unknown account type.');
+      if (b.role !== 'kid' && !m.email) return bad(res, 'This profile has no email, so it can only be a kid account.');
+      if (b.role === 'kid' && !m.pin_hash) return bad(res, 'Set a PIN first.');
+      db.prepare('UPDATE users SET role = ? WHERE id = ?').run(b.role, m.id);
+    }
+    if (b.password !== undefined) {
+      if (!self) return bad(res, 'You can only change your own password.', 403);
+      if (String(b.password).length < 8) return bad(res, 'Password must be at least 8 characters.');
+      db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(auth.hashSecret(b.password), m.id);
+    }
+    res.json({ member: auth.publicUser(db.prepare('SELECT * FROM users WHERE id = ?').get(m.id)) });
+  });
+
+  // ---- Games, stats, leaderboards ------------------------------------------
+  api.get('/games', auth.requireUser, (req, res) => {
+    const list = [...games.values()].map((g) => publicManifest(g.manifest));
+    const order = { live: 0, beta: 1, 'coming-soon': 2 };
+    list.sort((a, b) => order[a.status] - order[b.status] || a.name.localeCompare(b.name));
+    res.json({ games: list });
+  });
+
+  api.get('/games/:id', auth.requireUser, (req, res) => {
+    const g = games.get(req.params.id);
+    if (!g) return bad(res, 'No such game.', 404);
+    const summaries = stats.playerSummaries(db, g.manifest, req.user.family_id);
+    const mine = summaries.find((s) => s.user.id === req.user.id);
+    res.json({
+      game: publicManifest(g.manifest),
+      leaderboard: stats.leaderboard(db, g.manifest, req.user.family_id),
+      familyTotals: stats.familyTotals(db, g.manifest, req.user.family_id),
+      me: mine ? stats.profileCard(g.manifest, mine) : null,
+      recent: stats.recentMatches(db, req.user.family_id, games, 50).filter((m) => m.gameId === g.manifest.id).slice(0, 8),
+    });
+  });
+
+  api.get('/players/:id', auth.requireUser, (req, res) => {
+    const u = familyMember(req, req.params.id);
+    if (!u || u.status !== 'active') return bad(res, 'No such player.', 404);
+    const cards = [];
+    let played = 0; let wins = 0;
+    for (const g of games.values()) {
+      const s = stats.playerSummaries(db, g.manifest, req.user.family_id).find((x) => x.user.id === u.id);
+      if (!s) continue;
+      played += s.played; wins += s.wins;
+      if (g.manifest.playable || s.played) cards.push(stats.profileCard(g.manifest, s));
+    }
+    cards.sort((a, b) => b.played - a.played || a.game.localeCompare(b.game));
+    res.json({ player: auth.publicUser(u), played, wins, winRate: played ? Math.round((wins / played) * 100) : null, games: cards });
+  });
+
+  api.get('/recent', auth.requireUser, (req, res) => {
+    res.json({ matches: stats.recentMatches(db, req.user.family_id, games, 10) });
+  });
+
+  api.use((req, res) => bad(res, 'Not found.', 404));
+  return api;
+}
+
+module.exports = { createApi, COLORS };

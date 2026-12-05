@@ -1,0 +1,33 @@
+{
+  "id": "tic-tac-toe",
+  "name": "Tic-Tac-Toe",
+  "version": "0.1.0",
+  "status": "beta",
+  "tagline": "Three in a row. A two-player example that ranks by levels instead of a rating.",
+  "description": "The classic paper game. It is here to show a second ranking style: players earn experience points every game and level up, instead of having a rating that goes up and down.",
+  "category": "Paper game",
+  "players": { "min": 2, "max": 2 },
+  "durationMinutes": 3,
+  "ages": "4+",
+  "cover": { "colors": ["#7C3AED", "#A78BFA", "#EDE9FE"] },
+  "options": [
+    { "key": "bestOf", "label": "Match length", "type": "select", "default": 1,
+      "choices": [ { "value": 1, "label": "One game" }, { "value": 3, "label": "Best of 3" } ] }
+  ],
+  "stats": [
+    { "key": "xp", "label": "Experience", "aggregate": "sum" },
+    { "key": "roundsWon", "label": "Rounds won", "aggregate": "sum" },
+    { "key": "draws", "label": "Drawn rounds", "aggregate": "sum" },
+    { "key": "fastestWin", "label": "Fastest win (moves)", "aggregate": "min" }
+  ],
+  "ranking": {
+    "type": "stat",
+    "stat": "xp",
+    "label": "XP",
+    "description": "Levels from experience points (every 100 XP)",
+    "levelEvery": 100
+  },
+  "leaderboard": { "columns": ["rank", "score", "played", "wins", "stat:roundsWon", "stat:fastestWin"], "sortBy": "score" },
+  "profileStats": ["stat:xp", "stat:roundsWon", "stat:fastestWin"],
+  "familyTotals": [ { "stat": "draws", "aggregate": "sum", "label": "Drawn rounds" } ]
+}

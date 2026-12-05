@@ -1,0 +1,127 @@
+'use strict';
+// Loads game plug-ins from the games/ folder. Each plug-in is a folder with a
+// manifest.json, and (when playable) a server module and a client page.
+// See docs/GAME_PLUGINS.md for the full contract.
+const fs = require('node:fs');
+const path = require('node:path');
+
+const STATUSES = ['live', 'beta', 'coming-soon'];
+const AGGREGATES = ['sum', 'max', 'min', 'avg', 'last', 'count'];
+const RANKING_TYPES = ['elo', 'reported', 'stat'];
+const BUILTIN_COLUMNS = ['rank', 'score', 'played', 'wins', 'winRate', 'lastPlayed'];
+
+function fail(id, msg) {
+  throw new Error(`Game plug-in "${id}": ${msg}`);
+}
+
+/** Validate a manifest and fill in defaults. Throws on a broken manifest. */
+function normalizeManifest(raw, folderName) {
+  const m = { ...raw };
+  const id = m.id || folderName;
+  if (!/^[a-z0-9][a-z0-9-]{1,40}$/.test(id)) fail(id, 'id must be lower-case letters, digits and dashes');
+  if (folderName && id !== folderName) fail(id, `id must match its folder name (${folderName})`);
+  m.id = id;
+  if (!m.name) fail(id, 'name is required');
+  m.status = m.status || 'live';
+  if (!STATUSES.includes(m.status)) fail(id, `status must be one of ${STATUSES.join(', ')}`);
+  m.version = m.version || '0.0.0';
+  m.players = { min: 1, max: 6, ...(m.players || {}) };
+  m.options = Array.isArray(m.options) ? m.options : [];
+  for (const o of m.options) {
+    if (!o.key || !o.label) fail(id, 'every option needs key and label');
+    o.type = o.type || 'select';
+    if (o.type === 'select' && !Array.isArray(o.choices)) fail(id, `option ${o.key} needs choices`);
+  }
+  m.cover = m.cover || { colors: ['#1D4ED8', '#B91C1C', '#15803D'] };
+
+  m.stats = Array.isArray(m.stats) ? m.stats : [];
+  const statKeys = new Set();
+  for (const s of m.stats) {
+    if (!s.key || !s.label) fail(id, 'every stat needs key and label');
+    s.aggregate = s.aggregate || 'sum';
+    if (!AGGREGATES.includes(s.aggregate)) fail(id, `stat ${s.key}: aggregate must be one of ${AGGREGATES.join(', ')}`);
+    s.format = s.format || 'number';
+    statKeys.add(s.key);
+  }
+
+  const r = { type: 'elo', label: 'Rating', start: 1000, k: 32, ...(m.ranking || {}) };
+  if (!RANKING_TYPES.includes(r.type)) fail(id, `ranking.type must be one of ${RANKING_TYPES.join(', ')}`);
+  if (r.type === 'stat') {
+    if (!statKeys.has(r.stat)) fail(id, 'ranking.stat must name one of the stats');
+    r.start = 0;
+  }
+  r.tiers = Array.isArray(r.tiers) ? [...r.tiers].sort((a, b) => a.min - b.min) : [];
+  if (r.levelEvery != null && !(r.levelEvery > 0)) fail(id, 'ranking.levelEvery must be a positive number');
+  m.ranking = r;
+
+  const lb = { columns: ['rank', 'score', 'played', 'wins'], ...(m.leaderboard || {}) };
+  for (const c of lb.columns) {
+    if (BUILTIN_COLUMNS.includes(c)) continue;
+    if (c.startsWith('stat:') && statKeys.has(c.slice(5))) continue;
+    fail(id, `leaderboard column "${c}" is not a built-in column or "stat:<key>" of a declared stat`);
+  }
+  m.leaderboard = lb;
+  m.profileStats = (m.profileStats || m.stats.slice(0, 3).map((s) => `stat:${s.key}`))
+    .filter((c) => BUILTIN_COLUMNS.includes(c) || statKeys.has(String(c).replace(/^stat:/, '')));
+  m.familyTotals = Array.isArray(m.familyTotals) ? m.familyTotals : [];
+  for (const t of m.familyTotals) {
+    if (!statKeys.has(t.stat)) fail(id, `familyTotals: unknown stat ${t.stat}`);
+    t.aggregate = t.aggregate || 'sum';
+  }
+
+  m.playable = m.status !== 'coming-soon';
+  if (m.playable) {
+    m.server = m.server || 'server.js';
+    m.client = m.client || 'client/index.html';
+  }
+  return m;
+}
+
+function checkServerModule(id, mod) {
+  for (const fn of ['setup', 'view', 'move', 'result']) {
+    if (typeof mod[fn] !== 'function') fail(id, `server module must export ${fn}()`);
+  }
+}
+
+/**
+ * Load every plug-in under one or more folders. Later folders win when two
+ * plug-ins share an id, so a game synced from its own repo (.games/) replaces
+ * a bundled placeholder. Broken plug-ins are skipped with a warning, not fatal.
+ */
+function loadGames(dirs, { log = console } = {}) {
+  const games = new Map();
+  for (const dir of [].concat(dirs)) if (dir) loadInto(games, path.resolve(dir), log);
+  return games;
+}
+
+function loadInto(games, dir, log) {
+  if (!dir || !fs.existsSync(dir)) return games;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isDirectory() || entry.name.startsWith('.') || entry.name.startsWith('_')) continue;
+    const folder = path.join(dir, entry.name);
+    const manifestPath = path.join(folder, 'manifest.json');
+    if (!fs.existsSync(manifestPath)) continue;
+    try {
+      const manifest = normalizeManifest(JSON.parse(fs.readFileSync(manifestPath, 'utf8')), entry.name);
+      let server = null;
+      if (manifest.playable) {
+        const serverPath = path.join(folder, manifest.server);
+        server = require(serverPath);
+        checkServerModule(manifest.id, server);
+        if (!fs.existsSync(path.join(folder, manifest.client))) fail(manifest.id, `client page ${manifest.client} not found`);
+      }
+      games.set(manifest.id, { manifest, server, folder });
+    } catch (e) {
+      log.warn(`[games] skipped ${entry.name}: ${e.message}`);
+    }
+  }
+  return games;
+}
+
+/** The manifest fields the browser needs. */
+function publicManifest(m) {
+  const { server, ...rest } = m;
+  return { ...rest, clientUrl: m.playable ? `/games/${m.id}/${m.client}` : null };
+}
+
+module.exports = { loadGames, normalizeManifest, publicManifest, BUILTIN_COLUMNS, AGGREGATES };

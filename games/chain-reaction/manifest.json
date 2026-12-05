@@ -1,0 +1,44 @@
+{
+  "id": "chain-reaction",
+  "name": "Chain Reaction",
+  "version": "0.0.1",
+  "status": "coming-soon",
+  "tagline": "Lay tiles, found hotel chains, buy shares and cash in when chains merge.",
+  "description": "Working title for Cade's hotel-chain tile game. Richest player at the end wins. The game itself is being built in its own repository and will drop into this folder when it is ready.",
+  "category": "Board game",
+  "players": { "min": 2, "max": 6 },
+  "durationMinutes": 90,
+  "ages": "10+",
+  "cover": { "colors": ["#1D4ED8", "#B91C1C", "#15803D"] },
+  "options": [
+    { "key": "rules", "label": "Rules", "type": "select", "default": "classic",
+      "choices": [ { "value": "classic", "label": "Classic" }, { "value": "quick", "label": "Quick game (end at 30 tiles)" } ] },
+    { "key": "hideHoldings", "label": "Hide cash and shares from others", "type": "boolean", "default": true }
+  ],
+  "stats": [
+    { "key": "finalCash", "label": "Best final cash", "aggregate": "max", "format": "money" },
+    { "key": "mergerBonuses", "label": "Merger bonuses", "aggregate": "sum", "format": "money" },
+    { "key": "chainsFounded", "label": "Chains founded", "aggregate": "sum" },
+    { "key": "biggestChain", "label": "Biggest chain built", "aggregate": "max" }
+  ],
+  "ranking": {
+    "type": "elo",
+    "label": "Tycoon score",
+    "description": "Titles from Tycoon score (Clerk, Broker, Banker, Tycoon)",
+    "start": 1000,
+    "k": 32,
+    "tiers": [
+      { "min": 0, "name": "Clerk", "color": "#F5DCCB", "textColor": "#7C2D12" },
+      { "min": 1100, "name": "Broker", "color": "#E5E7EB", "textColor": "#374151" },
+      { "min": 1250, "name": "Banker", "color": "#FDE7C7", "textColor": "#7A4100" },
+      { "min": 1400, "name": "Tycoon", "color": "#DBEAFE", "textColor": "#1E3A8A" }
+    ]
+  },
+  "leaderboard": { "columns": ["rank", "score", "played", "wins", "stat:mergerBonuses", "stat:finalCash"], "sortBy": "score" },
+  "profileStats": ["stat:mergerBonuses", "stat:finalCash", "stat:chainsFounded"],
+  "familyTotals": [
+    { "stat": "chainsFounded", "aggregate": "sum" },
+    { "stat": "mergerBonuses", "aggregate": "sum", "label": "Merger bonuses won" },
+    { "stat": "biggestChain", "aggregate": "max" }
+  ]
+}
