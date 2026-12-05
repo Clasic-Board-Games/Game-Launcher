@@ -873,4 +873,10 @@ async function boot(path) {
 // Keep the room's lobby fresh when people join the family mid-session.
 window.addEventListener('focus', () => { if (S.me) refreshFamilyCache(); });
 
-boot().catch((e) => show(`<div class="card"><h2>Can't reach the server</h2><p class="muted">${esc(e.message)}</p></div>`));
+// The launcher never runs inside a frame. If it lands in one (a game's address that
+// fell back to the launcher, or any page framed by mistake), show a short note
+// instead of a second copy of the launcher's menu.
+if (window.self !== window.top) {
+  document.getElementById('topbar').hidden = true;
+  document.getElementById('view').innerHTML = '<div class="card" style="max-width:520px;margin:40px auto"><h2>This game isn\'t available right now</h2><p class="muted" style="margin:0">It may still be starting. Go back to the library and try again in a minute.</p></div>';
+} else boot().catch((e) => show(`<div class="card"><h2>Can't reach the server</h2><p class="muted">${esc(e.message)}</p></div>`));
