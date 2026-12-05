@@ -197,7 +197,9 @@ const pickColor = (el) => {
 
 function pageAuth(tab) {
   $top.hidden = true;
-  tab = tab || (S.hasFamilies ? 'signin' : 'new');
+  // New families can only be made on a fresh install: the first visitor sets up
+  // the family and everyone else joins it by invite or family code.
+  tab = S.hasFamilies ? (tab === 'kid' ? 'kid' : 'signin') : 'new';
   const tabBtn = (id, label) => `<button type="button" role="tab" aria-selected="${tab === id}" data-act="tab" data-tab="${id}">${label}</button>`;
   let body = '';
   if (tab === 'signin') {
@@ -217,8 +219,9 @@ function pageAuth(tab) {
     </form><div id="kidPick"></div>`;
   } else {
     body = `<form class="stack" data-submit="newFamily">
-      <p class="muted" style="margin:0">Start your family's game room. You'll be the parent account and can invite everyone else.</p>
-      <label class="field">Family name<input name="familyName" placeholder="The Hardy family" required autofocus></label>
+      <h2 style="font-size:24px">Set up your family</h2>
+      <p class="muted" style="margin:0">This is a new game room. You'll be the parent account and can invite everyone else.</p>
+      <label class="field">Family name<input name="familyName" required autofocus></label>
       <label class="field">Your display name<input name="name" placeholder="Dad" required maxlength="30"></label>
       <span style="font-weight:800">Pick a colour</span>${swatches(S.colors[0])}
       <label class="field">Email<input type="email" name="email" autocomplete="email" required></label>
@@ -230,7 +233,7 @@ function pageAuth(tab) {
   show(`<div class="auth">
     <div class="row" style="justify-content:center;margin-bottom:18px">${logoMark(56)}<h1 style="font-size:32px">Family Games</h1></div>
     <div class="card">
-      <div class="tabs" role="tablist">${tabBtn('signin', 'Sign in')}${tabBtn('kid', 'Kid sign-in')}${tabBtn('new', 'New family')}</div>
+      ${S.hasFamilies ? `<div class="tabs" role="tablist">${tabBtn('signin', 'Sign in')}${tabBtn('kid', 'Kid sign-in')}</div>` : ''}
       ${body}
     </div></div>`, {
     tab: (el) => pageAuth(el.dataset.tab),
