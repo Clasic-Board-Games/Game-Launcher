@@ -8,6 +8,8 @@ const { loadGames } = require('./games');
 const { createApi } = require('./api');
 const { createRoomManager } = require('./rooms');
 const auth = require('./auth');
+const { createTokens } = require('./tokens');
+const { createSyncApi } = require('./sync');
 
 const ROOT = path.join(__dirname, '..');
 
@@ -26,12 +28,15 @@ function createApp({
   app.use(auth.middleware(db));
 
   app.get('/healthz', (_req, res) => res.json({ ok: true, games: games.size }));
-  app.use('/api', createApi({ db, games, secureCookies }));
+  const tokens = createTokens(db);
+  // The sync API external games call (player tokens, settings, stats, results). See docs/LAUNCHER_SYNC.md.
+  app.use('/api/v1', createSyncApi({ db, games, tokens, log }));
+  app.use('/api', createApi({ db, games, tokens, secureCookies }));
 
   // Each playable game's client folder is served at /games/<id>/<client folder>/.
   // Only the client folder is public: a game's server code never is.
   for (const g of games.values()) {
-    if (!g.manifest.playable) continue;
+    if (!g.manifest.playable || g.manifest.kind !== 'plugin') continue;
     const clientDir = path.dirname(g.manifest.client);
     app.use(`/games/${g.manifest.id}/${clientDir}`, express.static(path.join(g.folder, clientDir)));
   }
@@ -43,7 +48,7 @@ function createApp({
   const server = http.createServer(app);
   const io = new Server(server);
   const roomManager = createRoomManager({ io, db, games, log });
-  return { app, server, io, db, games, roomManager };
+  return { app, server, io, db, games, tokens, roomManager };
 }
 
 if (require.main === module) {

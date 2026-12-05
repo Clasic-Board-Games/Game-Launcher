@@ -1,12 +1,4 @@
 {
-  "$comment": "Games that live in their own repositories. `npm run games:sync` fetches each enabled entry into .games/. See docs/GAME_PLUGINS.md.",
-  "games": [
-    {
-      "repo": "Clasic-Board-Games/Acquire",
-      "ref": "main",
-      "path": ".",
-      "enabled": false,
-      "note": "Chain Reaction. Turn on once the repo has a manifest.json, server.js and client/ Start its manifest from examples/chain-reaction/manifest.json."
-    }
-  ]
+  "$comment": "Plug-in games that live in their own repositories. `npm run games:sync` fetches each enabled entry into .games/. See docs/GAME_PLUGINS.md. Skyline Syndicate (the Acquire repo) is not listed here: it runs on its own server and is connected through games/skyline-syndicate/manifest.json and docs/LAUNCHER_SYNC.md.",
+  "games": []
 }

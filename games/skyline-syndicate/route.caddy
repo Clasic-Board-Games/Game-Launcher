@@ -1,0 +1,6 @@
+# Skyline Syndicate: https://<site>/play/skyline-syndicate/ goes to its container.
+# The prefix is stripped, so the game serves its pages at "/". WebSockets pass through.
+redir /play/skyline-syndicate /play/skyline-syndicate/ 308
+handle_path /play/skyline-syndicate/* {
+	reverse_proxy skyline-syndicate:2567
+}

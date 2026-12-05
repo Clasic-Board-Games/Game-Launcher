@@ -1,0 +1,251 @@
+'use strict';
+// The sync API for external games: games that run on their own server and site
+// (Skyline Syndicate is the first). Mounted at /api/v1. The full contract, shared
+// with the game, is docs/LAUNCHER_SYNC.md.
+//
+//   game browser  → launcher   Bearer <player token>: token refresh, me, settings, stats, leaderboards
+//   game server   → launcher   HMAC-signed: match results (idempotent on matchId), reports
+const crypto = require('node:crypto');
+const express = require('express');
+const { tx } = require('./db');
+const skill = require('./skill');
+
+const SIGNATURE_WINDOW_S = 300;
+const SHARED_DEFAULTS = { micVolume: 80, speakerVolume: 70, noiseSuppression: true };
+const MAX_SETTINGS_BYTES = 16 * 1024;
+
+const envKey = (id) => id.toUpperCase().replace(/-/g, '_');
+
+/** The HMAC secret a game server signs with: GAME_RESULT_SECRET_<ID>, or GAME_RESULT_SECRET for all games. */
+function resultSecret(gameId) {
+  return process.env[`GAME_RESULT_SECRET_${envKey(gameId)}`] || process.env.GAME_RESULT_SECRET || '';
+}
+
+function signatureOk(header, rawBody, secret) {
+  const m = /^t=(\d+),v1=([0-9a-f]{64})$/.exec(String(header || ''));
+  if (!m || !secret) return false;
+  if (Math.abs(Date.now() / 1000 - Number(m[1])) > SIGNATURE_WINDOW_S) return false;
+  const want = crypto.createHmac('sha256', secret).update(`${m[1]}.${rawBody}`).digest();
+  return crypto.timingSafeEqual(want, Buffer.from(m[2], 'hex'));
+}
+
+function createSyncApi({ db, games, tokens, log = console }) {
+  const api = express.Router();
+  const external = () => [...games.values()].filter((g) => g.manifest.kind === 'external');
+
+  // ---- CORS: game pages on their own origin call the bearer endpoints. No cookies are used here.
+  const allowedOrigins = () => new Set([
+    ...external().map((g) => g.manifest.external.origin).filter(Boolean),
+    ...String(process.env.GAME_ORIGINS || '').split(',').map((s) => s.trim().replace(/\/+$/, '')).filter(Boolean),
+  ]);
+  api.use((req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin && allowedOrigins().has(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, PUT, POST, OPTIONS');
+      res.setHeader('Access-Control-Max-Age', '600');
+    }
+    if (req.method === 'OPTIONS') return res.status(204).end();
+    next();
+  });
+  api.use(express.json({ limit: '256kb', verify: (req, _res, buf) => { req.rawBody = buf.toString('utf8'); } }));
+
+  const bad = (res, msg, code = 400) => res.status(code).json({ error: msg });
+  const gameOf = (id) => { const g = games.get(String(id || '')); return g && g.manifest.kind === 'external' ? g : null; };
+
+  // Public keys that verify player tokens. Point the game's LAUNCHER_JWKS_URL here.
+  api.get('/jwks.json', (_req, res) => { res.setHeader('Cache-Control', 'public, max-age=300'); res.json(tokens.jwks()); });
+
+  // ---- Player token (Bearer) -------------------------------------------------
+  function player(req, res, next) {
+    const h = req.headers.authorization || '';
+    if (!h.startsWith('Bearer ')) return bad(res, 'Sign in again.', 401);
+    let claims;
+    try { claims = tokens.verify(h.slice(7)); } catch { return bad(res, 'Sign in again.', 401); }
+    const user = db.prepare(`SELECT * FROM users WHERE id = ? AND status = 'active'`).get(Number(claims.sub));
+    if (!user || !gameOf(claims.aud)) return bad(res, 'Sign in again.', 401);
+    req.player = user; req.tokenGame = claims.aud;
+    next();
+  }
+
+  api.post('/games/:game/token', player, (req, res) => {
+    if (req.params.game !== req.tokenGame) return bad(res, 'That token is for another game.', 403);
+    res.json({ token: tokens.issue(req.player, req.tokenGame), expiresIn: tokens.ttlSeconds });
+  });
+
+  api.get('/me', player, (req, res) => {
+    res.json({ id: String(req.player.id), displayName: req.player.name, color: req.player.color, role: req.player.role });
+  });
+
+  // Settings: `shared` is used by every game (mic, camera, volume); `game` belongs to one game.
+  // A token can only read and write its own game's settings. Unknown keys are kept as they are.
+  const readScope = (userId, scope) => {
+    const row = db.prepare('SELECT data FROM user_settings WHERE user_id = ? AND scope = ?').get(userId, scope);
+    return row ? JSON.parse(row.data) : {};
+  };
+  const writeScope = (userId, scope, data) => db.prepare(`INSERT INTO user_settings (user_id, scope, data, updated_at) VALUES (?, ?, ?, ?)
+    ON CONFLICT (user_id, scope) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`).run(userId, scope, JSON.stringify(data), Date.now());
+  const settingsFor = (userId, game) => ({ shared: { ...SHARED_DEFAULTS, ...readScope(userId, 'shared') }, game: game ? readScope(userId, game) : {} });
+  const plainObject = (v) => v && typeof v === 'object' && !Array.isArray(v);
+  const settingsGame = (req, res) => {
+    const game = String(req.query.game || req.tokenGame);
+    if (game !== req.tokenGame) { bad(res, 'That token is for another game.', 403); return null; }
+    return game;
+  };
+
+  api.get('/me/settings', player, (req, res) => {
+    const game = settingsGame(req, res);
+    if (game) res.json(settingsFor(req.player.id, game));
+  });
+
+  api.put('/me/settings', player, (req, res) => {
+    const game = settingsGame(req, res);
+    if (!game) return;
+    const { shared, game: g } = req.body || {};
+    if ((shared !== undefined && !plainObject(shared)) || (g !== undefined && !plainObject(g))) return bad(res, 'shared and game must be objects.');
+    const next = { shared: { ...readScope(req.player.id, 'shared'), ...(shared || {}) }, game: { ...readScope(req.player.id, game), ...(g || {}) } };
+    if (JSON.stringify(next).length > MAX_SETTINGS_BYTES) return bad(res, 'Settings are too large.', 413);
+    tx(db, () => {
+      if (shared) writeScope(req.player.id, 'shared', next.shared);
+      if (g) writeScope(req.player.id, game, next.game);
+    });
+    res.json(settingsFor(req.player.id, game));
+  });
+
+  api.get('/me/stats', player, (req, res) => {
+    const g = gameOf(req.query.game || req.tokenGame);
+    if (!g) return bad(res, 'No such game.', 404);
+    const id = g.manifest.id;
+    const ladders = {};
+    for (const l of g.manifest.ranking.ladders || []) {
+      const s = skill.summary(db, req.player.id, `${id}:${l.key}`);
+      if (s) ladders[l.key] = s;
+    }
+    const casual = db.prepare('SELECT wins, losses FROM casual_records WHERE user_id = ? AND game_id = ?').get(req.player.id, id) || { wins: 0, losses: 0 };
+    const recent = db.prepare(`SELECT m.summary, m.ranked, m.ended_at, mp.place, mp.stats, mp.score_before, mp.score_after
+      FROM match_players mp JOIN matches m ON m.id = mp.match_id WHERE mp.user_id = ? AND m.game_id = ? ORDER BY m.ended_at DESC LIMIT 25`)
+      .all(req.player.id, id).map((r) => {
+        const sum = JSON.parse(r.summary); const st = JSON.parse(r.stats);
+        return {
+          matchId: sum.matchId || null, ladder: r.ranked ? sum.ladder || null : null, place: r.place, players: sum.seats?.length || null,
+          cash: st.finalCash ?? null, delta: r.ranked && r.score_after != null && r.score_before != null ? Math.round(r.score_after - r.score_before) : null,
+          at: new Date(r.ended_at).toISOString(),
+        };
+      });
+    res.json({ ladders, overall: skill.summary(db, req.player.id, skill.OVERALL), casual: { wins: casual.wins, losses: casual.losses }, recent });
+  });
+
+  // /leaderboards/<game>/<ladder>, or /leaderboards/all/overall for the family-wide rank. Family only.
+  api.get('/leaderboards/:game/:ladder', player, (req, res) => {
+    const { game, ladder } = req.params;
+    if (ladder === 'overall') return res.json(skill.board(db, skill.OVERALL, req.player.family_id));
+    const g = gameOf(game);
+    if (!g || !(g.manifest.ranking.ladders || []).some((l) => l.key === ladder)) return bad(res, 'No such leaderboard.', 404);
+    res.json(skill.board(db, `${game}:${ladder}`, req.player.family_id));
+  });
+
+  // ---- Signed calls from game servers ----------------------------------------
+  function signed(req, res, next) {
+    const named = req.headers['x-skyline-game'] || req.headers['x-game-id'] || req.body?.game;
+    // A call that doesn't name its game is accepted only while there is exactly one external game.
+    const g = named ? gameOf(named) : (external().length === 1 ? external()[0] : null);
+    if (!g) return bad(res, 'Unknown game.', 401);
+    if (!signatureOk(req.headers['x-skyline-signature'] || req.headers['x-game-signature'], req.rawBody || '', resultSecret(g.manifest.id))) {
+      return bad(res, 'Bad signature.', 401);
+    }
+    req.game = g;
+    next();
+  }
+
+  api.post('/matches', signed, (req, res) => {
+    const r = req.body;
+    const g = req.game;
+    const id = g.manifest.id;
+    if (r?.schema !== 1 || typeof r.matchId !== 'string' || !r.matchId || r.matchId.length > 100 || !Array.isArray(r.seats) || !r.seats.length) {
+      return bad(res, 'Result is missing schema 1, matchId or seats.', 422);
+    }
+    if (r.game && r.game !== id) return bad(res, 'Result is for a different game.', 422);
+    const ladders = g.manifest.ranking.ladders || [];
+    if (r.ranked && !ladders.some((l) => l.key === r.ladder)) return bad(res, `Unknown ladder "${r.ladder}".`, 422);
+    const key = `${id}:${r.matchId}`;
+    const seen = db.prepare('SELECT reply FROM external_results WHERE match_key = ?').get(key);
+    if (seen) return res.status(200).json(JSON.parse(seen.reply));
+
+    // Human seats that are family members. Unknown ids (for example a dev sign-in) are kept in the
+    // summary but don't get a record.
+    const humans = [];
+    for (const s of r.seats) {
+      if (s.bot || s.playerId == null) continue;
+      const user = /^\d+$/.test(String(s.playerId)) && db.prepare('SELECT * FROM users WHERE id = ?').get(Number(s.playerId));
+      if (!user) { log.warn(`[sync] ${id} match ${r.matchId}: unknown player ${s.playerId}, not recorded`); continue; }
+      if (humans.some((h) => h.user.id === user.id)) return bad(res, `Player ${s.playerId} is in two seats.`, 422);
+      humans.push({ user, seat: s, place: Math.max(1, Number(s.place) || 1) });
+    }
+    const familyId = humans[0]?.user.family_id ?? null;
+    if (humans.some((h) => h.user.family_id !== familyId)) return bad(res, 'Players from different families cannot share a ranked result.', 422);
+
+    // Rating order: people who left early count as last.
+    const lastPlace = Math.max(0, ...humans.map((h) => h.place)) + 1;
+    const rated = humans.map((h) => ({ userId: h.user.id, place: h.seat.leftEarly ? lastPlace : h.place }));
+    const bestPlace = Math.min(...humans.map((h) => h.place));
+    const rateIt = !!r.ranked && humans.length >= 2;
+    const endedAt = Date.parse(r.endedAt) || Date.now();
+    const startedAt = Date.parse(r.startedAt) || endedAt;
+
+    const reply = tx(db, () => {
+      const ratings = new Map();
+      if (rateIt) {
+        for (const x of skill.rateMatch(db, `${id}:${r.ladder}`, rated)) ratings.set(x.userId, { playerId: String(x.userId), ladder: r.ladder, before: x.before, after: x.after });
+        for (const x of skill.rateMatch(db, skill.OVERALL, rated)) Object.assign(ratings.get(x.userId), { overallBefore: x.before, overallAfter: x.after });
+      } else {
+        const up = db.prepare(`INSERT INTO casual_records (user_id, game_id, wins, losses) VALUES (?, ?, ?, ?)
+          ON CONFLICT (user_id, game_id) DO UPDATE SET wins = wins + excluded.wins, losses = losses + excluded.losses`);
+        for (const h of humans) up.run(h.user.id, id, h.place === bestPlace ? 1 : 0, h.place === bestPlace ? 0 : 1);
+      }
+      let localId = null;
+      if (humans.length) {
+        const summary = {
+          matchId: r.matchId, ladder: r.ranked ? r.ladder : null, text: r.endReason ? String(r.endReason).slice(0, 200) : undefined,
+          tableName: r.tableName, rounds: r.rounds,
+          seats: r.seats.map((s) => ({ seat: s.seat, playerId: s.playerId ?? null, name: s.displayName, bot: !!s.bot, botLevel: s.botLevel ?? null, place: s.place, finalCash: s.finalCash })),
+        };
+        const m = db.prepare(`INSERT INTO matches (family_id, game_id, room_code, ranked, options, summary, started_at, ended_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+          .run(familyId, id, null, rateIt ? 1 : 0, JSON.stringify(r.rules || {}), JSON.stringify(summary), startedAt, endedAt);
+        localId = Number(m.lastInsertRowid);
+        const primary = g.manifest.ranking.primaryLadder;
+        const insert = db.prepare(`INSERT INTO match_players (match_id, user_id, place, is_winner, stats, score_before, score_after) VALUES (?, ?, ?, ?, ?, ?, ?)`);
+        const score = db.prepare(`INSERT INTO ratings (game_id, user_id, score, updated_at) VALUES (?, ?, ?, ?)
+          ON CONFLICT (game_id, user_id) DO UPDATE SET score = excluded.score, updated_at = excluded.updated_at`);
+        for (const h of humans) {
+          const x = ratings.get(h.user.id);
+          const stats = { finalCash: h.seat.finalCash, timedOutTurns: h.seat.timedOutTurns, leftEarly: !!h.seat.leftEarly };
+          insert.run(localId, h.user.id, h.place, h.place === bestPlace ? 1 : 0, JSON.stringify(stats), x?.before ?? null, x?.after ?? null);
+          // The launcher's own game page and profile cards show the primary ladder.
+          if (x && r.ladder === primary) score.run(id, h.user.id, x.after, Date.now());
+        }
+      }
+      const out = { matchId: r.matchId, ratings: [...ratings.values()] };
+      db.prepare('INSERT INTO external_results (match_key, game_id, local_match_id, reply, received_at) VALUES (?, ?, ?, ?, ?)')
+        .run(key, id, localId, JSON.stringify(out), Date.now());
+      return out;
+    });
+    res.status(201).json(reply);
+  });
+
+  api.post('/reports', signed, (req, res) => {
+    const b = req.body || {};
+    const num = (v) => (/^\d+$/.test(String(v ?? '')) ? Number(v) : null);
+    const from = num(b.from?.id ?? b.from);
+    const fam = from != null ? db.prepare('SELECT family_id FROM users WHERE id = ?').get(from)?.family_id ?? null : null;
+    db.prepare('INSERT INTO reports (game_id, family_id, from_user, about_user, body, received_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(req.game.manifest.id, fam, from, num(b.about?.id ?? b.about), JSON.stringify(b).slice(0, 32 * 1024), Date.now());
+    res.status(202).json({ ok: true });
+  });
+
+  api.use((_req, res) => bad(res, 'Not found.', 404));
+  return api;
+}
+
+module.exports = { createSyncApi, signatureOk, resultSecret };

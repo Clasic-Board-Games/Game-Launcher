@@ -3,6 +3,7 @@
 // leaderboards, driven entirely by each game's manifest. There is no shared
 // rating across games: every game has its own score pool and display.
 const { tx } = require('./db');
+const skill = require('./skill');
 
 const DEFAULT_TIER_COLOR = '#E5E7EB';
 
@@ -103,6 +104,8 @@ function recordMatch(db, { manifest, familyId, roomCode, ranked, options, starte
       VALUES (?, ?, ?, ?, ?, ?, ?)`);
     const upsert = db.prepare(`INSERT INTO ratings (game_id, user_id, score, updated_at) VALUES (?, ?, ?, ?)
       ON CONFLICT (game_id, user_id) DO UPDATE SET score = excluded.score, updated_at = excluded.updated_at`);
+    // Every ranked match with two or more people also moves the family-wide overall rank.
+    if (ranked) skill.rateMatch(db, skill.OVERALL, entries.map((e) => ({ userId: e.userId, place: e.place })));
     const rows = [];
     for (const e of entries) {
       let after = e.before;

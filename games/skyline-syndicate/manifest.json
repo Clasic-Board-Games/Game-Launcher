@@ -1,0 +1,40 @@
+{
+  "id": "skyline-syndicate",
+  "name": "Skyline Syndicate",
+  "version": "0.1.0",
+  "status": "beta",
+  "tagline": "Lay tiles, found hotel chains, buy shares and cash in when chains merge.",
+  "description": "A 3D hotel-merger game played on a scale-model city, with voice and video at the table and bots to fill empty seats. Richest player at the end wins. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
+  "category": "Board game",
+  "players": { "min": 2, "max": 6 },
+  "durationMinutes": 60,
+  "cover": { "colors": ["#0F766E", "#B45309", "#1E3A8A"] },
+  "external": {
+    "url": "/play/skyline-syndicate",
+    "$comment": "The game runs on the same server: Caddy sends this path to the skyline container. GAME_URL_SKYLINE_SYNDICATE overrides it (a path or a full address)."
+  },
+  "stats": [
+    { "key": "finalCash", "label": "Best final cash", "aggregate": "max", "format": "money" },
+    { "key": "timedOutTurns", "label": "Turns timed out", "aggregate": "sum" }
+  ],
+  "ranking": {
+    "type": "openskill",
+    "label": "Classic rating",
+    "description": "OpenSkill rating on the Classic ladder (Quick and Marathon are ranked separately in the game)",
+    "ladders": [
+      { "key": "classic", "label": "Classic" },
+      { "key": "quick", "label": "Quick" },
+      { "key": "marathon", "label": "Marathon" }
+    ],
+    "primaryLadder": "classic",
+    "tiers": [
+      { "min": 0, "name": "Clerk", "color": "#F5DCCB", "textColor": "#7C2D12" },
+      { "min": 1300, "name": "Broker", "color": "#E5E7EB", "textColor": "#374151" },
+      { "min": 1450, "name": "Banker", "color": "#FDE7C7", "textColor": "#7A4100" },
+      { "min": 1600, "name": "Tycoon", "color": "#DBEAFE", "textColor": "#1E3A8A" }
+    ]
+  },
+  "leaderboard": { "columns": ["rank", "score", "played", "wins", "winRate", "stat:finalCash"], "sortBy": "score" },
+  "profileStats": ["stat:finalCash", "winRate"],
+  "familyTotals": [ { "stat": "finalCash", "aggregate": "max", "label": "Richest finish" } ]
+}

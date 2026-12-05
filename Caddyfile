@@ -1,15 +1,28 @@
-# Caddy serves the site over HTTPS and gets/renews the certificate from
-# Let's Encrypt automatically. The domain comes from SITE_ADDRESS in .env.
+# Caddy serves every site on this server over HTTPS and gets/renews certificates
+# from Let's Encrypt automatically. Addresses come from .env.
 # Optional: to get Let's Encrypt expiry emails, add this block at the very top:
 #   {
 #   	email you@example.com
 #   }
 
+# The launcher, and every game under /play/<game id>/.
 {$SITE_ADDRESS:games.hardynetworks.net} {
 	encode zstd gzip
 
-	# Web pages, the API and the game's live connection (WebSockets) all go to the launcher.
-	reverse_proxy launcher:3000
+	# Game servers post results and reports to the launcher over the internal
+	# Docker network (http://launcher:3000), never through the internet.
+	@internal_only path /api/v1/matches /api/v1/reports
+	handle @internal_only {
+		respond 404
+	}
+
+	# One route file per game: games/<id>/route.caddy (see docs/HOSTING.md).
+	import /etc/caddy/games/*/route.caddy
+
+	# Everything else: the launcher's pages, API and live connection (WebSockets).
+	handle {
+		reverse_proxy launcher:3000
+	}
 
 	header {
 		Strict-Transport-Security "max-age=31536000"
@@ -22,4 +35,10 @@
 		output stdout
 		format console
 	}
+}
+
+# Voice and video (LiveKit), shared by every game. Needs its own DNS name:
+# LiveKit's connection doesn't work under a path.
+{$VOICE_ADDRESS:voice.hardynetworks.net} {
+	reverse_proxy host.docker.internal:7880
 }
