@@ -1,6 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const path = require('node:path');
 const { loadGames, normalizeManifest } = require('../server/games');
 
@@ -29,6 +30,27 @@ test('manifest validation rejects unknown leaderboard columns', () => {
 
 test('manifest validation requires ranking.stat to be a declared stat', () => {
   assert.throws(() => normalizeManifest({ id: 'x-game', name: 'X', status: 'coming-soon', ranking: { type: 'stat', stat: 'xp' } }, 'x-game'), /ranking.stat/);
+});
+
+test('manifest icon and cover art resolve to the game assets URL', () => {
+  const m = normalizeManifest({ id: 'x-game', name: 'X', status: 'coming-soon', icon: 'assets/icon.svg',
+    cover: { image: 'assets/art/cover.jpg', position: 'center 30%' } }, 'x-game');
+  assert.equal(m.icon, '/game-assets/x-game/icon.svg');
+  assert.equal(m.cover.image, '/game-assets/x-game/art/cover.jpg');
+  assert.ok(Array.isArray(m.cover.colors), 'stripe colours default in');
+  assert.equal(normalizeManifest({ id: 'x-game', name: 'X', status: 'coming-soon', icon: 'https://cdn.example.com/i.png' }, 'x-game').icon, 'https://cdn.example.com/i.png');
+  for (const bad of ['../secret.png', 'assets/../server.js', 'server.js', 'assets/x.js', "assets/a'b.png", 'http://x.example/i.png']) {
+    assert.throws(() => normalizeManifest({ id: 'x-game', name: 'X', status: 'coming-soon', icon: bad }, 'x-game'), /icon must be/, bad);
+  }
+  assert.throws(() => normalizeManifest({ id: 'x-game', name: 'X', status: 'coming-soon', cover: { position: 'x;}' } }, 'x-game'), /cover.position/);
+});
+
+test('the bundled Skyline Syndicate manifest has its art files', () => {
+  const games = loadGames(path.join(__dirname, '..', 'games'), { log: { warn: (m) => assert.fail(m) } });
+  const g = games.get('skyline-syndicate');
+  for (const url of [g.manifest.icon, g.manifest.banner, g.manifest.cover.image]) {
+    assert.ok(fs.existsSync(path.join(g.folder, 'assets', url.replace('/game-assets/skyline-syndicate/', ''))), url);
+  }
 });
 
 test('broken plug-ins are skipped, not fatal', () => {

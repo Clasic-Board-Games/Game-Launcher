@@ -40,10 +40,14 @@ function createApp({
     const clientDir = path.dirname(g.manifest.client);
     app.use(`/games/${g.manifest.id}/${clientDir}`, express.static(path.join(g.folder, clientDir)));
   }
+  // Each game's art (icon, cover) from its assets/ folder, at /game-assets/<id>/.
+  for (const g of games.values()) {
+    app.use(`/game-assets/${g.manifest.id}`, express.static(path.join(g.folder, 'assets'), { maxAge: '1d', fallthrough: false }));
+  }
   app.use('/sdk', express.static(path.join(ROOT, 'public', 'sdk')));
   app.use(express.static(path.join(ROOT, 'public'), { index: false }));
   // Single-page app: every other page loads the shell.
-  app.get(/^\/(?!api\/|games\/|socket\.io\/).*/, (_req, res) => res.sendFile(path.join(ROOT, 'public', 'index.html')));
+  app.get(/^\/(?!api\/|games\/|game-assets\/|socket\.io\/).*/, (_req, res) => res.sendFile(path.join(ROOT, 'public', 'index.html')));
 
   const server = http.createServer(app);
   const io = new Server(server);
