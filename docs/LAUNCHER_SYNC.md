@@ -13,7 +13,11 @@ This page says how the launcher implements it and how to connect the two.
 
 1. A player signs in to the launcher and presses **Play**. The launcher signs a player token
    (ES256 JWT, 1 hour: `sub` = player id, `name`, `aud` = game id, `iss`, `fam` = family id) and
-   opens `<game url>/#lt=<token>`.
+   opens `<game url>/#lt=<token>` in a frame below the launcher's header, so the
+   launcher's menu stays on screen (the page is at `/game/<id>/play`). The game must
+   allow being framed by the launcher's site (no `X-Frame-Options: DENY`, and any
+   `frame-ancestors` must include the launcher). The frame allows microphone, camera,
+   autoplay, clipboard and full screen.
 2. The game checks the token against the launcher's public keys at `/api/v1/jwks.json`, and its
    page calls the launcher (Bearer token) for settings, stats and leaderboards.
 3. When a match ends, the game server posts a signed result to `/api/v1/matches`. The launcher

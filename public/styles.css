@@ -20,7 +20,7 @@ button { cursor: pointer; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* Top bar */
-.topbar { background: var(--ink); color: var(--cream); }
+.topbar { background: var(--ink); color: var(--cream); position: sticky; top: 0; z-index: 45; }
 .topbar-inner { max-width: 1240px; margin: 0 auto; padding: 14px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--cream); text-decoration: none; min-height: 44px; }
 .brand:hover { color: var(--cream); }
@@ -144,7 +144,7 @@ pre.manifest { margin: 0; background: var(--ink); color: #E6E8F5; border-radius:
 .invite-btn { display: flex; align-items: center; gap: 8px; background: #fff; border: 2px solid var(--ink); border-radius: 999px; padding: 5px 14px 5px 5px; font-weight: 800; color: var(--ink); min-height: 44px; }
 
 /* Full-screen play */
-.play { position: fixed; inset: 0; z-index: 50; background: var(--cream); display: flex; flex-direction: column; }
+.play { position: fixed; inset: 0; z-index: 40; background: var(--cream); display: flex; flex-direction: column; }
 .play-bar { background: var(--ink); color: var(--cream); padding: 10px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .play-bar .title { font-family: Fredoka, sans-serif; font-size: 20px; font-weight: 600; }
 .play-bar .tag { background: var(--ink-2); border-radius: 999px; padding: 4px 12px; font-size: 14px; font-weight: 700; }
@@ -169,4 +169,21 @@ pre.manifest { margin: 0; background: var(--ink); color: #E6E8F5; border-radius:
   .hero h1 { font-size: 34px; }
   .room-code { font-size: 38px; }
   .mini-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* External games: the launcher header stays on top, the game fills the rest. */
+body.playing { height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+body.playing .view { max-width: none; width: 100%; padding: 0; flex: 1; min-height: 0; display: flex; }
+.game-frame { flex: 1; width: 100%; height: 100%; border: 0; display: block; background: var(--cream); }
+.playing-chip { background: var(--ink-2); border-radius: 999px; padding: 6px 12px; font-weight: 800; font-size: 14px; }
+.fs-btn { white-space: nowrap; background: var(--ink-2); color: var(--cream); border: 0; border-radius: 12px; padding: 8px 14px; font-weight: 800; min-height: 44px; }
+@media (max-width: 640px) { .playing-chip { display: none; } }
+/* On phones, keep the header to one slim row while a game is open. */
+@media (max-width: 640px) {
+  body.playing .topbar-inner, body.in-game .topbar-inner { padding: 6px 10px; gap: 6px; flex-wrap: nowrap; }
+  body.playing .brand span, body.in-game .brand span, body.playing .me-chip span, body.in-game .me-chip span { display: none; }
+  body.playing .nav a, body.in-game .nav a { padding: 8px 10px; }
+  body.playing .nav, body.in-game .nav { flex-wrap: nowrap; gap: 2px; }
+  body.playing .me-chip, body.in-game .me-chip { display: none; }
+  body.playing .fs-btn { padding: 8px 10px; }
 }
