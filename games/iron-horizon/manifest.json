@@ -1,0 +1,152 @@
+{
+  "id": "iron-horizon",
+  "name": "Iron Horizon",
+  "version": "0.1.0",
+  "status": "beta",
+  "tagline": "Collect cargo cards, claim railway routes and race the family to finish your tickets.",
+  "description": "A route-building train game with five ways to play: Classic across 78 US cities, Old World with tunnels, ferries and stations, Iron & Anchor with trains and ships around the world, and two kids modes, Junior Express and Haunted Hollow. Plays on phones (sideways or upright) and computers, with bots at four levels. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
+  "category": "Board game",
+  "players": {
+    "min": 2,
+    "max": 5
+  },
+  "durationMinutes": 60,
+  "cover": {
+    "colors": [
+      "#FF5A36",
+      "#E8A91C",
+      "#14161B"
+    ]
+  },
+  "external": {
+    "url": "/play/iron-horizon",
+    "$comment": "The game runs on the same server: Caddy sends this path to the iron-horizon container. GAME_URL_IRON_HORIZON overrides it (a path or a full address)."
+  },
+  "stats": [
+    {
+      "key": "finalCash",
+      "label": "Best final score",
+      "aggregate": "max"
+    },
+    {
+      "key": "ticketsCompleted",
+      "label": "Tickets completed",
+      "aggregate": "sum"
+    },
+    {
+      "key": "routesClaimed",
+      "label": "Routes claimed",
+      "aggregate": "sum"
+    },
+    {
+      "key": "longestLine",
+      "label": "Longest line",
+      "aggregate": "max"
+    },
+    {
+      "key": "routePoints",
+      "label": "Route points",
+      "aggregate": "sum"
+    },
+    {
+      "key": "ticketsFailed",
+      "label": "Tickets missed",
+      "aggregate": "sum"
+    }
+  ],
+  "ranking": {
+    "type": "openskill",
+    "label": "Classic rating",
+    "description": "OpenSkill rating on the Classic ladder (each mode is ranked separately in the game)",
+    "ladders": [
+      {
+        "key": "classic",
+        "label": "Classic"
+      },
+      {
+        "key": "oldworld",
+        "label": "Old World"
+      },
+      {
+        "key": "anchor",
+        "label": "Iron & Anchor"
+      },
+      {
+        "key": "junior",
+        "label": "Junior Express"
+      },
+      {
+        "key": "haunted",
+        "label": "Haunted Hollow"
+      }
+    ],
+    "primaryLadder": "classic",
+    "tiers": [
+      {
+        "min": 0,
+        "name": "Brakeman",
+        "color": "#F5DCCB",
+        "textColor": "#7C2D12"
+      },
+      {
+        "min": 1300,
+        "name": "Conductor",
+        "color": "#E5E7EB",
+        "textColor": "#374151"
+      },
+      {
+        "min": 1450,
+        "name": "Engineer",
+        "color": "#FDE7C7",
+        "textColor": "#7A4100"
+      },
+      {
+        "min": 1600,
+        "name": "Rail Baron",
+        "color": "#DBEAFE",
+        "textColor": "#1E3A8A"
+      }
+    ]
+  },
+  "leaderboard": {
+    "columns": [
+      "rank",
+      "score",
+      "played",
+      "wins",
+      "winRate",
+      "stat:finalCash",
+      "stat:ticketsCompleted"
+    ],
+    "sortBy": "score"
+  },
+  "icon": "assets/icon.svg",
+  "profileStats": [
+    "stat:finalCash",
+    "stat:ticketsCompleted",
+    "stat:longestLine",
+    "winRate"
+  ],
+  "familyTotals": [
+    {
+      "stat": "finalCash",
+      "aggregate": "max",
+      "label": "Best score"
+    },
+    {
+      "stat": "ticketsCompleted",
+      "aggregate": "sum",
+      "label": "Tickets completed"
+    },
+    {
+      "stat": "routesClaimed",
+      "aggregate": "sum",
+      "label": "Routes claimed"
+    },
+    {
+      "stat": "longestLine",
+      "aggregate": "max",
+      "label": "Longest line"
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+# Iron Horizon: https://<site>/play/iron-horizon/ goes to its container, prefix stripped.
+redir /play/iron-horizon /play/iron-horizon/ 308
+handle_path /play/iron-horizon/* {
+	reverse_proxy iron-horizon:2567
+}
