@@ -13,7 +13,7 @@ games/my-game/
 
 Restart the server and the game appears in the library. Nothing in the launcher
 changes. A game can also live in its own repository: see
-[Each game in its own repository](#each-game-in-its-own-repository-recommended). [`games/dice-dash`](../games/dice-dash) is the reference example to copy.
+[Each game in its own repository](#each-game-in-its-own-repository-recommended). [`examples/dice-dash`](../examples/dice-dash) is the reference example to copy.
 
 The launcher does the rest: accounts, invites, the lobby and room codes, seating,
 turn-by-turn networking, reconnecting, full-screen mode, storing results,
@@ -223,9 +223,8 @@ Docker build runs the sync for you, so a deploy always has the games named in
 `games.json`. For private repos set `GITHUB_TOKEN` (locally) or pass it as a
 build secret (`docker build --secret id=github_token,env=GITHUB_TOKEN .`).
 
-A synced game replaces a bundled one with the same `id`. That's how the real
-Chain Reaction will replace the coming-soon placeholder in
-`games/chain-reaction/`: give the Acquire repo's manifest `"id": "chain-reaction"`.
+A synced game replaces one in `games/` with the same `id`. For Chain Reaction,
+start the Acquire repo's manifest from `examples/chain-reaction/manifest.json`.
 
 ### What a game repo needs
 

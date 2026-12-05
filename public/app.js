@@ -337,7 +337,8 @@ async function pageLibrary() {
         <a class="btn sm outline" href="/family" style="align-self:flex-start">Invite family</a>
       </div>
     </div>
-    <div class="section-head"><div><h2>Game library</h2><p class="muted" style="margin:4px 0 0">${live} game${live === 1 ? '' : 's'} ready to play. Every game gets stats, ranks and invites automatically.</p></div></div>
+    <div class="section-head"><div><h2>Game library</h2><p class="muted" style="margin:4px 0 0">${games.length ? `${live} game${live === 1 ? '' : 's'} ready to play. ` : ''}Every game gets stats, ranks and invites automatically.</p></div></div>
+    ${games.length ? '' : '<div class="card"><h3 style="font-size:20px">No games yet</h3><p class="muted" style="margin:6px 0 0">Games show up here once they are added to the launcher. New ones are on the way.</p></div>'}
     <div class="grid-games">${games.map((g) => `<article class="game-card">
       <div class="game-cover" style="background:${g.playable ? cover(g) : `${cover(g)}`};${g.playable ? '' : 'filter:saturate(.55)'}"><span class="badge" style="background:${g.playable ? '#FDE7C7' : '#FFFFFF'};color:${g.playable ? '#8A4B05' : '#565B7A'}">${g.status === 'coming-soon' ? 'Coming soon' : g.status === 'beta' ? 'Family beta' : 'Live'}</span></div>
       <div class="game-body"><h3>${esc(g.name)}</h3><p class="small muted" style="margin:0">${esc(gameMeta(g))}</p>
