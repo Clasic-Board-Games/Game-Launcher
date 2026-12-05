@@ -1,0 +1,6 @@
+# Low Tide: https://<site>/play/low-tide/ goes to its container.
+# The prefix is stripped, so the game serves its pages at "/". WebSockets pass through.
+redir /play/low-tide /play/low-tide/ 308
+handle_path /play/low-tide/* {
+	reverse_proxy low-tide:2567
+}
