@@ -1,0 +1,137 @@
+{
+  "id": "low-tide",
+  "name": "Low Tide",
+  "version": "0.1.0",
+  "status": "beta",
+  "tagline": "Swap, flip and toss cards to sink your pool's score. Lowest total wins.",
+  "description": "A 3D card game for 2 to 8 players on a walnut table, with voice and video at the table and bots for casual games. Draw from the Deep or take from the Shore, clear columns with Waves, and end the round only when you are sure you're lowest, or the undertow doubles your points. Plays on phones too. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
+  "category": "Card game",
+  "players": {
+    "min": 2,
+    "max": 8
+  },
+  "durationMinutes": 30,
+  "icon": "assets/icon.svg",
+  "banner": "assets/banner-wide.jpg",
+  "cover": {
+    "image": "assets/cover.jpg",
+    "position": "center 45%",
+    "colors": [
+      "#FF5A36",
+      "#1F8A9E",
+      "#E8A91C"
+    ]
+  },
+  "external": {
+    "url": "/play/low-tide",
+    "$comment": "The game runs on the same server: Caddy sends this path to the low-tide container. GAME_URL_LOW_TIDE overrides it (a path or a full address)."
+  },
+  "stats": [
+    {
+      "key": "finalScore",
+      "label": "Best final score",
+      "aggregate": "min"
+    },
+    {
+      "key": "waves",
+      "label": "Waves cleared",
+      "aggregate": "sum"
+    },
+    {
+      "key": "roundsWon",
+      "label": "Rounds won",
+      "aggregate": "sum"
+    },
+    {
+      "key": "undertows",
+      "label": "Caught in the undertow",
+      "aggregate": "sum"
+    }
+  ],
+  "ranking": {
+    "type": "openskill",
+    "label": "Classic rating",
+    "description": "OpenSkill rating on the Classic ladder (Quick and Marathon are ranked separately in the game)",
+    "ladders": [
+      {
+        "key": "classic",
+        "label": "Classic"
+      },
+      {
+        "key": "quick",
+        "label": "Quick"
+      },
+      {
+        "key": "marathon",
+        "label": "Marathon"
+      }
+    ],
+    "primaryLadder": "classic",
+    "tiers": [
+      {
+        "min": 0,
+        "name": "Minnow",
+        "color": "#D7F0F2",
+        "textColor": "#0E5A66"
+      },
+      {
+        "min": 1300,
+        "name": "Diver",
+        "color": "#DBEAFE",
+        "textColor": "#1E3A8A"
+      },
+      {
+        "min": 1450,
+        "name": "Navigator",
+        "color": "#FDE7C7",
+        "textColor": "#7A4100"
+      },
+      {
+        "min": 1600,
+        "name": "Captain",
+        "color": "#FFE0D8",
+        "textColor": "#9A2A10"
+      }
+    ]
+  },
+  "leaderboard": {
+    "columns": [
+      "rank",
+      "score",
+      "played",
+      "wins",
+      "winRate",
+      "stat:finalScore",
+      "stat:waves"
+    ],
+    "sortBy": "score"
+  },
+  "profileStats": [
+    "stat:finalScore",
+    "stat:waves",
+    "stat:roundsWon",
+    "winRate"
+  ],
+  "familyTotals": [
+    {
+      "stat": "finalScore",
+      "aggregate": "min",
+      "label": "Lowest finish"
+    },
+    {
+      "stat": "waves",
+      "aggregate": "sum",
+      "label": "Waves cleared"
+    },
+    {
+      "stat": "roundsWon",
+      "aggregate": "sum",
+      "label": "Rounds won"
+    },
+    {
+      "stat": "undertows",
+      "aggregate": "sum",
+      "label": "Undertows"
+    }
+  ]
+}

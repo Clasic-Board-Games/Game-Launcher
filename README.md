@@ -8,7 +8,7 @@ Every game is a **plug-in** in `games/<id>/`. The plug-in's `manifest.json`
 declares its own stats, its own ranking system and its own leaderboard columns.
 There is no shared rating across games: Dice Dash ranks by an Elo-style "Dash
 rating" with titles, Tic-Tac-Toe ranks by XP and levels, and Skyline Syndicate
-ranks by OpenSkill on its Classic, Quick and Marathon ladders. On top of that,
+and Low Tide each rank by OpenSkill on their own Classic, Quick and Marathon ladders. On top of that,
 every ranked game with two or more people feeds one family-wide **Family rank**.
 
 Writing a game? Read **[docs/GAME_PLUGINS.md](docs/GAME_PLUGINS.md)**. A game
@@ -40,7 +40,10 @@ contract is in [docs/GAME_PLUGINS.md](docs/GAME_PLUGINS.md#each-game-in-its-own-
 | Full-screen play | The game's own page opens full screen inside the launcher, with a thin bar for whose turn it is, End game (host) and Back to launcher. You can leave and come back to a running game. |
 | Results and stats | When a game ends it reports a result. The launcher stores it, updates that game's ranking, and shows results, leaderboards, family totals and per-player profiles. |
 
-The library starts with one game, **Skyline Syndicate** (`games/skyline-syndicate`): an external game from the [Acquire repo](https://github.com/Clasic-Board-Games/Acquire). It has its own game server and lobby; the launcher signs players in, keeps their settings and ranks, and records results. It runs in its own container on the same server, at `/play/skyline-syndicate/` ([docs/HOSTING.md](docs/HOSTING.md)). Plug-in games are added from their own repos (see below).
+The library starts with two external games. Each has its own game server and lobby; the launcher signs players in, keeps their settings and ranks, and records results. Each runs in its own container on the same server, at `/play/<id>/` ([docs/HOSTING.md](docs/HOSTING.md)).
+
+* **Skyline Syndicate** (`games/skyline-syndicate`): a 3D hotel-merger board game from the [Acquire repo](https://github.com/Clasic-Board-Games/Acquire).
+* **Low Tide** (`games/low-tide`): a 3D card game for 2–8 players (lowest score wins) from the [skyjo repo](https://github.com/Clasic-Board-Games/skyjo). Plays on phones too. Plug-in games are added from their own repos (see below).
 Example plug-ins to copy from are in `examples/` and aren't shown in the library:
 
 * **Dice Dash** (`examples/dice-dash`): a push-your-luck dice game for 1–6 players. This is the reference plug-in.
@@ -143,4 +146,5 @@ test/          node:test suites
 
 Visible names stay original. The first game uses the working title "Skyline
 Syndicate" with original chain names; don't use Hasbro's "Acquire" name, art or
-chain names in the UI.
+chain names in the UI. The same goes for Low Tide: it is an original card game, so
+don't use Magilano's "Skyjo" name or art in the UI.

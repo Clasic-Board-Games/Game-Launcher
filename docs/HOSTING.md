@@ -6,6 +6,7 @@ Everything runs on one Docker server, from this folder's `docker-compose.yml`:
                          games.hardynetworks.net (HTTPS, Caddy)
                 ┌───────────────────────┼───────────────────────────┐
    /play/skyline-syndicate/*        /api/v1/matches, /reports      everything else
+   /play/low-tide/*
                 │                   (blocked from the internet)       │
                 ▼                                                     ▼
    ┌──────────────────────┐   results, reports, keys   ┌──────────────────────┐
@@ -46,6 +47,8 @@ Game-Launcher/
   docker-compose.yml, Caddyfile, .env
   games/skyline-syndicate/      manifest.json, compose.yml (has a "# source:" line), route.caddy
   game-src/skyline-syndicate/   checkout of the Acquire repo (made by scripts/setup.sh)
+  games/low-tide/               the same three files for Low Tide
+  game-src/low-tide/            checkout of the skyjo repo
 ```
 
 ## First setup

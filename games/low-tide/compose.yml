@@ -1,0 +1,40 @@
+# Low Tide's container. Included from the launcher's docker-compose.yml,
+# with paths relative to the launcher folder. scripts/setup.sh checks the code out
+# into game-src/ (inside this folder, so Docker's builder needs no extra access).
+# source: https://github.com/Clasic-Board-Games/skyjo.git main
+# Only starts when COMPOSE_PROFILES in .env includes "low-tide", so the
+# launcher still deploys before the game's checkout and secret are in place.
+services:
+  low-tide:
+    profiles: [low-tide]
+    build:
+      context: ${LOW_TIDE_SRC:-./game-src/low-tide}
+      dockerfile: deploy/Dockerfile
+      args:
+        VITE_BASE: /play/low-tide/   # the page is served under this path
+    image: low-tide:local
+    restart: unless-stopped
+    # Exactly one copy: tables live in memory.
+    depends_on:
+      - launcher
+    environment:
+      PORT: 2567
+      DATA_DIR: /data
+      CLIENT_ORIGINS: https://${SITE_ADDRESS:-games.hardynetworks.net}
+      # The launcher, reached over the internal Docker network.
+      LAUNCHER_API_URL: http://launcher:3000/api
+      LAUNCHER_JWKS_URL: http://launcher:3000/api/v1/jwks.json
+      LAUNCHER_ISSUER: ${LAUNCHER_ISSUER:-family-game-launcher}
+      LAUNCHER_AUDIENCE: low-tide
+      LAUNCHER_RESULT_SECRET: ${GAME_RESULT_SECRET_LOW_TIDE:-}   # empty = the launcher refuses its results
+      # Shared voice server (voice/compose.yml).
+      LIVEKIT_URL: wss://${VOICE_ADDRESS:-voice.hardynetworks.net}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-family}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
+    volumes:
+      - low-tide-data:/data   # results waiting to be sent, reports
+    expose:
+      - "2567"
+
+volumes:
+  low-tide-data:
