@@ -588,7 +588,7 @@ function socket() {
     if (location.pathname === `/room/${room.code}`) renderLobby();
     if (S.playOpen) { renderPlayBar(); renderResultsLayer(); }
   });
-  s.on('game:started', ({ code }) => { if (code === S.roomCode) openPlay(true); });
+  s.on('game:started', ({ code }) => { if (code === S.roomCode) openPlay(); });
   s.on('game:ended', ({ code }) => {
     if (code !== S.roomCode) return;
     closePlay();
@@ -694,7 +694,7 @@ async function pageRoom(code) {
     }
   }
   renderLobby();
-  if (S.room.status === 'playing' && !S.playOpen && S.autoOpen !== false) openPlay(false);
+  if (S.room.status === 'playing' && !S.playOpen && S.autoOpen !== false) openPlay();
 }
 
 function renderLobby() {
@@ -723,9 +723,9 @@ function renderLobby() {
     ranked: (el) => emit('room:settings', { ranked: el.checked }).catch((e) => toast(esc(e.message), { error: true })),
     start: async (el) => {
       el.disabled = true;
-      try { goFullscreen(); await emit('room:start'); } catch (e) { toast(esc(e.message), { error: true }); el.disabled = false; }
+      try { await emit('room:start'); } catch (e) { toast(esc(e.message), { error: true }); el.disabled = false; }
     },
-    resume: () => openPlay(true),
+    resume: () => openPlay(),
     rematch: () => emit('room:reset').catch((e) => toast(esc(e.message), { error: true })),
     leave: async () => {
       await emit('room:leave').catch(() => {});
@@ -793,7 +793,7 @@ function resultsTable(result, g, withTitle) {
       <td>${rankBadge(p.rank)}</td></tr>`).join('')}</tbody></table></div></div>`;
 }
 
-// Full-screen play: the game's own page runs in a frame; the launcher keeps a thin bar with Exit.
+// Plug-in play: the game's own page runs in a frame; the launcher keeps a thin bar with Exit and Full screen.
 function goFullscreen() {
   try { if (!document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); } catch { /* not allowed */ }
 }
@@ -801,7 +801,9 @@ function leaveFullscreen() {
   try { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); } catch { /* ignore */ }
 }
 
-function openPlay(tryFullscreen) {
+// Opens in the window below the launcher's header, like the games with their own server.
+// Full screen only when the player presses Full screen in the play bar.
+function openPlay() {
   const r = S.room;
   const g = gameById(r?.gameId);
   if (!r || !g?.clientUrl) return;
@@ -815,7 +817,6 @@ function openPlay(tryFullscreen) {
       <div id="resultsLayer"></div></div>`;
   }
   sizePlayOverlay();
-  if (tryFullscreen) goFullscreen();
   renderPlayBar();
   renderResultsLayer();
 }
