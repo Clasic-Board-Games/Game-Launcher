@@ -48,6 +48,12 @@ Casual matches add a win or loss to the casual record. Ranked matches of plug-in
 Tic-Tac-Toe) also move the `overall` rank, so it really is one rank for the whole family. The
 launcher's own leaderboard and profile cards show the game's `primaryLadder`.
 
+**Stats.** Each seat's `finalCash`, `timedOutTurns` and every numeric key in its optional `stats` object
+(Skyline sends `chainsFounded`, `mergersStarted`, `bonusesEarned`) are stored with the match. The game's
+`manifest.json` decides which of them the launcher shows and how they are totalled. A match is recorded when at
+least one family member played; bot-only tables are not recorded, and ratings only move for ranked tables with
+two or more people.
+
 **Player ids.** `sub` is the launcher's user id as a string (`"12"`). Results must send that same
 string as `playerId`. A result seat with an id the launcher doesn't know is kept in the match
 summary but not recorded.

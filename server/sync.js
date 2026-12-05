@@ -220,7 +220,12 @@ function createSyncApi({ db, games, tokens, log = console }) {
           ON CONFLICT (game_id, user_id) DO UPDATE SET score = excluded.score, updated_at = excluded.updated_at`);
         for (const h of humans) {
           const x = ratings.get(h.user.id);
-          const stats = { finalCash: h.seat.finalCash, timedOutTurns: h.seat.timedOutTurns, leftEarly: !!h.seat.leftEarly };
+          // Built-in seat numbers plus any numeric stats the game reports (seat.stats). The manifest picks what is shown.
+          const extra = {};
+          if (h.seat.stats && typeof h.seat.stats === 'object') {
+            for (const [k, v] of Object.entries(h.seat.stats).slice(0, 50)) if (/^[A-Za-z0-9_]{1,40}$/.test(k) && Number.isFinite(v)) extra[k] = v;
+          }
+          const stats = { ...extra, finalCash: h.seat.finalCash, timedOutTurns: h.seat.timedOutTurns, leftEarly: !!h.seat.leftEarly };
           insert.run(localId, h.user.id, h.place, h.place === bestPlace ? 1 : 0, JSON.stringify(stats), x?.before ?? null, x?.after ?? null);
           // The launcher's own game page and profile cards show the primary ladder.
           if (x && r.ladder === primary) score.run(id, h.user.id, x.after, Date.now());

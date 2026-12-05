@@ -274,6 +274,10 @@ function createApi({ db, games, tokens, secureCookies = false }) {
     res.json({
       game: publicManifest(g.manifest),
       leaderboard: stats.leaderboard(db, g.manifest, req.user.family_id),
+      // OpenSkill games: one family leaderboard per ladder (Classic, Quick, Marathon...).
+      ladders: g.manifest.ranking.type === 'openskill'
+        ? g.manifest.ranking.ladders.map((l) => ({ key: l.key, label: l.label, rows: skill.board(db, `${g.manifest.id}:${l.key}`, req.user.family_id, 20) }))
+        : null,
       familyTotals: stats.familyTotals(db, g.manifest, req.user.family_id),
       me: mine ? stats.profileCard(g.manifest, mine) : null,
       recent: stats.recentMatches(db, req.user.family_id, games, 50).filter((m) => m.gameId === g.manifest.id).slice(0, 8),
