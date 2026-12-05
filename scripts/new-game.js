@@ -57,6 +57,8 @@ services:
     build:
       context: \${${ENV}_SRC:-${repo}}
       dockerfile: ${dockerfile}
+      # args:
+      #   VITE_BASE: /play/${id}/   # if the game's page build needs to know its path
     image: ${id}:local
     restart: unless-stopped
     depends_on:

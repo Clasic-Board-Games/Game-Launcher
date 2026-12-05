@@ -6,8 +6,11 @@ services:
     build:
       context: ${SKYLINE_SYNDICATE_SRC:-../Acquire}
       dockerfile: deploy/Dockerfile
+      args:
+        VITE_BASE: /play/skyline-syndicate/   # the page is served under this path
     image: skyline-syndicate:local
     restart: unless-stopped
+    # Exactly one copy: tables live in memory.
     depends_on:
       - launcher
     environment:
