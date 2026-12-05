@@ -1,0 +1,25 @@
+# Caddy serves the site over HTTPS and gets/renews the certificate from
+# Let's Encrypt automatically. The domain comes from SITE_ADDRESS in .env.
+# Optional: to get Let's Encrypt expiry emails, add this block at the very top:
+#   {
+#   	email you@example.com
+#   }
+
+{$SITE_ADDRESS:games.hardynetworks.net} {
+	encode zstd gzip
+
+	# Web pages, the API and the game's live connection (WebSockets) all go to the launcher.
+	reverse_proxy launcher:3000
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}
