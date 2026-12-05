@@ -1,0 +1,42 @@
+# Family game launcher + Caddy (HTTPS).
+#   cp .env.example .env    # set your domain
+#   docker compose up -d
+services:
+  launcher:
+    build: .
+    image: family-game-launcher
+    restart: unless-stopped
+    environment:
+      PORT: 3000
+      DATABASE_FILE: /app/data/launcher.db
+      SECURE_COOKIES: "1"
+    volumes:
+      - launcher-data:/app/data
+    expose:
+      - "3000"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - launcher
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-games.hardynetworks.net}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  launcher-data:   # the SQLite database (accounts, results, stats)
+  caddy-data:      # HTTPS certificates
+  caddy-config:

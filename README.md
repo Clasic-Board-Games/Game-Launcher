@@ -72,6 +72,12 @@ Settings (environment variables):
 
 ## Deploy it
 
+**Own server with Docker (recommended):** `docker compose up -d` runs the launcher
+behind Caddy, which handles HTTPS certificates for games.hardynetworks.net automatically.
+Step by step: **[docs/DEPLOY.md](docs/DEPLOY.md)**.
+
+Other options:
+
 It's one Node process with one SQLite file, so any host that runs a Docker
 container with a **persistent disk** works. Live rooms are kept in memory, so run
 **one instance** (no horizontal scaling) and expect games in progress to end if
