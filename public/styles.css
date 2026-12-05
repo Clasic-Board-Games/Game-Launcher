@@ -93,6 +93,9 @@ input:focus, select:focus, button:focus-visible, a:focus-visible { outline: 3px 
 .game-card { background: #fff; border-radius: 20px; overflow: hidden; border: 1px solid var(--line); display: flex; flex-direction: column; }
 .game-cover { height: 140px; position: relative; }
 .game-cover .badge { position: absolute; top: 12px; left: 12px; }
+.game-title { display: flex; align-items: center; gap: 10px; }
+.game-icon { flex: none; border-radius: 22%; box-shadow: 0 2px 8px rgba(0,0,0,.18); }
+.game-banner { aspect-ratio: 24 / 7; max-height: 340px; width: 100%; border-radius: 20px; margin: 4px 0 22px; }
 .game-body { padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
 .game-body h3 { font-size: 20px; }
 .game-body .btn { margin-top: auto; align-self: flex-start; }

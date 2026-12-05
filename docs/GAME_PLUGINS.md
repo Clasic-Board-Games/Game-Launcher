@@ -9,6 +9,8 @@ games/my-game/
   client/
     index.html      what players see (runs full screen inside the launcher)
     ...             any other files the page needs (js, css, images)
+  assets/           optional: icon and cover art named in the manifest,
+                    served at /game-assets/my-game/
 ```
 
 Restart the server and the game appears in the library. Nothing in the launcher
@@ -46,7 +48,13 @@ sockets or accounts.
   "players": { "min": 2, "max": 6 },
   "durationMinutes": 30,
   "ages": "8+",
-  "cover": { "colors": ["#1D4ED8", "#B91C1C", "#15803D"] },   // stripes on the library card
+  "icon": "assets/icon.svg",       // optional square icon (512 px or SVG), shown next to the name
+  "banner": "assets/banner.jpg",   // optional wide art (24:7, about 2400 x 700) across the top of the game page
+  "cover": {                       // the library card, the featured hero and the game page banner
+    "image": "assets/cover.jpg",   // optional 16:9 art, about 1600 x 900; keep the subject in the middle
+    "position": "center 38%",      // optional CSS background-position for the crop (cards are about 2:1)
+    "colors": ["#1D4ED8", "#B91C1C", "#15803D"]   // stripes shown while the image loads, or when there is none
+  },
   "server": "server.js",           // default
   "client": "client/index.html",   // default; the whole client/ folder is served
 
@@ -238,6 +246,7 @@ Some-Game/                 (repo root, or the folder named by "path")
   client/
     index.html             the board; includes /sdk/launcher-sdk.js
     game.js, style.css...  anything else the page needs
+  assets/                  optional: icon and cover art named in the manifest
   package.json             optional: npm dependencies for server.js (installed on sync)
   test/                    optional, recommended: tests for the rules
 ```
