@@ -1,0 +1,5 @@
+# Tantrum: https://<site>/play/tantrum/ goes to its container, prefix stripped.
+redir /play/tantrum /play/tantrum/ 308
+handle_path /play/tantrum/* {
+	reverse_proxy tantrum:2567
+}

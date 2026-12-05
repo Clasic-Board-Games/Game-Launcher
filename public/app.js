@@ -16,9 +16,9 @@ const av = (u, size = 36) => `<span class="av" aria-hidden="true" style="width:$
 const rankBadge = (r) => (r ? `<span class="badge" style="background:${esc(r.color)};color:${esc(r.textColor)}">${esc(r.label)}</span>` : '');
 const roleLabel = { parent: 'Parent', player: 'Player', kid: 'Kid account (PIN sign-in)', guest: 'Guest' };
 const gameById = (id) => S.games.find((g) => g.id === id);
-// Hex Track logo: an H monogram on a game hex, joined by a track of spaces.
-// onDark draws the hex with a gold outline so it stands out on the navy header.
-const logoMark = (size, onDark = false) => `<svg width="${size}" height="${size}" viewBox="0 0 120 120" aria-hidden="true"><path d="M60 10 L103 35 L103 85 L60 110 L17 85 L17 35 Z" fill="${onDark ? '#2E3358' : '#1F2340'}" stroke="${onDark ? '#F5C46B' : '#1F2340'}" stroke-width="${onDark ? 7 : 12}" stroke-linejoin="round"></path><rect x="34" y="32" width="15" height="56" rx="7.5" fill="#F59E0B"></rect><rect x="71" y="32" width="15" height="56" rx="7.5" fill="#F59E0B"></rect><circle cx="54" cy="60" r="4.5" fill="#5EEAD4"></circle><circle cx="60" cy="60" r="4.5" fill="#5EEAD4"></circle><circle cx="66" cy="60" r="4.5" fill="#5EEAD4"></circle></svg>`;
+// Game-night crest: a hex badge holding a fan of cards and a rolled die (built by scripts/brand/build.py).
+const LOGO_INNER = { light: '<path d="M60 6 L107 33 L107 87 L60 114 L13 87 L13 33 Z" fill="#1F2340" stroke="#F59E0B" stroke-width="7" stroke-linejoin="round"/><path d="M60 16 L98 38 L98 82 L60 104 L22 82 L22 38 Z" fill="none" stroke="#ffffff1a" stroke-width="2" stroke-linejoin="round"/><g transform="rotate(-24 52 92)"><rect x="34" y="30" width="36" height="52" rx="6" fill="#0F766E" stroke="#1F2340" stroke-width="4"/><path d="M52 44 l7 12 -7 12 -7 -12z" fill="#FFF8EE"/></g><g transform="rotate(-6 52 92)"><rect x="34" y="30" width="36" height="52" rx="6" fill="#F5C46B" stroke="#1F2340" stroke-width="4"/><path d="M52 44 l7 12 -7 12 -7 -12z" fill="#1F2340"/></g><g transform="rotate(12 52 92)"><rect x="34" y="30" width="36" height="52" rx="6" fill="#FFF8EE" stroke="#1F2340" stroke-width="4"/><path d="M52 44 l7 12 -7 12 -7 -12z" fill="#F59E0B"/></g><g transform="translate(76 76) rotate(16)"><rect x="-19" y="-19" width="38" height="38" rx="9" fill="#fff" stroke="#1F2340" stroke-width="4"/><circle cx="0" cy="0" r="3.6" fill="#1F2340"/><circle cx="-9" cy="-9" r="3.6" fill="#1F2340"/><circle cx="9" cy="-9" r="3.6" fill="#1F2340"/><circle cx="-9" cy="9" r="3.6" fill="#1F2340"/><circle cx="9" cy="9" r="3.6" fill="#1F2340"/></g><path d="M93 20 l2.6 6.4 6.4 2.6 -6.4 2.6 -2.6 6.4 -2.6 -6.4 -6.4 -2.6 6.4 -2.6z" fill="#F5C46B"/><path d="M24 22 l1.8 4.2 4.2 1.8 -4.2 1.8 -1.8 4.2 -1.8 -4.2 -4.2 -1.8 4.2 -1.8z" fill="#5EEAD4"/>', dark: '<path d="M60 6 L107 33 L107 87 L60 114 L13 87 L13 33 Z" fill="#2E3358" stroke="#F59E0B" stroke-width="7" stroke-linejoin="round"/><path d="M60 16 L98 38 L98 82 L60 104 L22 82 L22 38 Z" fill="none" stroke="#ffffff1a" stroke-width="2" stroke-linejoin="round"/><g transform="rotate(-24 52 92)"><rect x="34" y="30" width="36" height="52" rx="6" fill="#0F766E" stroke="#1F2340" stroke-width="4"/><path d="M52 44 l7 12 -7 12 -7 -12z" fill="#FFF8EE"/></g><g transform="rotate(-6 52 92)"><rect x="34" y="30" width="36" height="52" rx="6" fill="#F5C46B" stroke="#1F2340" stroke-width="4"/><path d="M52 44 l7 12 -7 12 -7 -12z" fill="#1F2340"/></g><g transform="rotate(12 52 92)"><rect x="34" y="30" width="36" height="52" rx="6" fill="#FFF8EE" stroke="#1F2340" stroke-width="4"/><path d="M52 44 l7 12 -7 12 -7 -12z" fill="#F59E0B"/></g><g transform="translate(76 76) rotate(16)"><rect x="-19" y="-19" width="38" height="38" rx="9" fill="#fff" stroke="#1F2340" stroke-width="4"/><circle cx="0" cy="0" r="3.6" fill="#1F2340"/><circle cx="-9" cy="-9" r="3.6" fill="#1F2340"/><circle cx="9" cy="-9" r="3.6" fill="#1F2340"/><circle cx="-9" cy="9" r="3.6" fill="#1F2340"/><circle cx="9" cy="9" r="3.6" fill="#1F2340"/></g><path d="M93 20 l2.6 6.4 6.4 2.6 -6.4 2.6 -2.6 6.4 -2.6 -6.4 -6.4 -2.6 6.4 -2.6z" fill="#F5C46B"/><path d="M24 22 l1.8 4.2 4.2 1.8 -4.2 1.8 -1.8 4.2 -1.8 -4.2 -4.2 -1.8 4.2 -1.8z" fill="#5EEAD4"/>' };
+const logoMark = (size, onDark = false) => `<svg width="${size}" height="${size}" viewBox="0 0 120 120" aria-hidden="true">${onDark ? LOGO_INNER.dark : LOGO_INNER.light}</svg>`;
 const brand = () => (S.family ? `${S.family.name.replace(/^the\s+/i, '').replace(/\s+family$/i, '')} Family Games` : 'Family Games');
 
 function fmt(kind, value) {
@@ -136,8 +136,9 @@ const routes = [
 async function route() {
   const path = location.pathname;
   // Leaving a game page: drop the playing layout, and close an in-launcher game unless we're on its room.
-  document.body.classList.remove('playing');
+  document.body.classList.remove('playing', 'phone-play', 'phone-top');
   S.playingGame = null;
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   if (S.playOpen && path !== `/room/${S.roomCode}`) { closePlay(); S.autoOpen = false; }
   for (const [re, fn, opts] of routes) {
     const m = path.match(re);
@@ -641,9 +642,42 @@ async function pagePlayExternal(id) {
   S.playingGame = g;
   document.body.classList.add('playing');
   renderTop();
-  show(`<iframe class="game-frame" id="gameFrame" title="${esc(g.name)}" src="${esc(url)}"
-    allow="fullscreen; microphone; camera; autoplay; clipboard-write; display-capture" allowfullscreen></iframe>`);
+  const phone = isPhone();
+  document.body.classList.toggle('phone-play', phone);
+  show(`<div class="game-stage" id="gameStage">
+    <iframe class="game-frame" id="gameFrame" title="${esc(g.name)}" src="${esc(url)}"
+      allow="fullscreen; microphone; camera; autoplay; clipboard-write; display-capture; screen-wake-lock" allowfullscreen></iframe>
+    ${phone ? `<button type="button" class="tap-to-play" id="tapToPlay">Tap to play full screen</button>
+      <button type="button" class="corner-menu" id="cornerMenu" aria-label="Show the launcher menu" aria-pressed="false">☰</button>` : ''}
+  </div>`);
   document.getElementById('gameFrame').focus();
+  if (phone) setupPhonePlay();
+}
+
+// Phones: the launcher header hides during play so the board gets the whole screen.
+// The first tap goes full screen (taps inside the game frame never reach this page,
+// so a one-time cover catches it). A corner button brings the header back.
+function isPhone() {
+  return matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600;
+}
+
+async function enterPhoneFullscreen() {
+  const stage = document.getElementById('gameStage');
+  try { if (!document.fullscreenElement && stage?.requestFullscreen) await stage.requestFullscreen({ navigationUI: 'hide' }); } catch { /* not allowed (iPhone Safari) */ }
+  try { await screen.orientation?.lock?.('landscape'); } catch { /* only works in full screen, on some phones */ }
+}
+
+function setupPhonePlay() {
+  const cover = document.getElementById('tapToPlay');
+  const corner = document.getElementById('cornerMenu');
+  cover.onclick = async () => { cover.remove(); await enterPhoneFullscreen(); document.getElementById('gameFrame')?.focus(); };
+  corner.onclick = async () => {
+    const showing = document.body.classList.toggle('phone-top');
+    corner.setAttribute('aria-pressed', String(showing));
+    corner.setAttribute('aria-label', showing ? 'Hide the launcher menu' : 'Show the launcher menu');
+    if (showing) { if (document.fullscreenElement) await document.exitFullscreen().catch(() => {}); }
+    else await enterPhoneFullscreen();
+  };
 }
 
 async function pageRoom(code) {

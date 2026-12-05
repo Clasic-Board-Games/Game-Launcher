@@ -1,0 +1,142 @@
+{
+  "id": "tantrum",
+  "name": "Tantrum",
+  "version": "0.1.0",
+  "status": "beta",
+  "tagline": "Bid your tricks, take exactly that many, and wreck everyone else's plans.",
+  "description": "A loud bid-your-tricks card game. Each round you say how many tricks you'll take, then try to hit it exactly while Flares, Swaps, Snuffs, Gifts and Grudges fly. Ten rounds, from ten cards down to one. Voice at the table and bots to fill empty seats. It runs on its own game server with its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
+  "category": "Card game",
+  "players": {
+    "min": 2,
+    "max": 6
+  },
+  "durationMinutes": 30,
+  "icon": "assets/icon.svg",
+  "banner": "assets/banner-wide.jpg",
+  "cover": {
+    "image": "assets/cover.jpg",
+    "position": "center 40%",
+    "colors": [
+      "#FF3B2F",
+      "#FFB21A",
+      "#2D7FF0"
+    ]
+  },
+  "external": {
+    "url": "/play/tantrum",
+    "$comment": "The game runs on the same server: Caddy sends this path to the tantrum container. GAME_URL_TANTRUM overrides it (a path or a full address). Code: https://github.com/Clasic-Board-Games/Rage"
+  },
+  "stats": [
+    {
+      "key": "finalScore",
+      "label": "Best final score",
+      "aggregate": "max"
+    },
+    {
+      "key": "exactBids",
+      "label": "Bids hit exactly",
+      "aggregate": "sum"
+    },
+    {
+      "key": "tricksWon",
+      "label": "Tricks won",
+      "aggregate": "sum"
+    },
+    {
+      "key": "bestRound",
+      "label": "Best round",
+      "aggregate": "max"
+    },
+    {
+      "key": "giftPoints",
+      "label": "Gift and Grudge points",
+      "aggregate": "sum"
+    },
+    {
+      "key": "timedOutTurns",
+      "label": "Moves timed out",
+      "aggregate": "sum"
+    }
+  ],
+  "ranking": {
+    "type": "openskill",
+    "label": "Classic rating",
+    "description": "OpenSkill rating on the Classic ladder (Quick and Cutthroat are ranked separately in the game)",
+    "ladders": [
+      {
+        "key": "classic",
+        "label": "Classic"
+      },
+      {
+        "key": "quick",
+        "label": "Quick"
+      },
+      {
+        "key": "cutthroat",
+        "label": "Cutthroat"
+      }
+    ],
+    "primaryLadder": "classic",
+    "tiers": [
+      {
+        "min": 0,
+        "name": "Hothead",
+        "color": "#FFE1D6",
+        "textColor": "#8A1C0F"
+      },
+      {
+        "min": 1300,
+        "name": "Firebrand",
+        "color": "#FFE9C2",
+        "textColor": "#7A4100"
+      },
+      {
+        "min": 1450,
+        "name": "Wildfire",
+        "color": "#FFD3CC",
+        "textColor": "#9E1F0B"
+      },
+      {
+        "min": 1600,
+        "name": "Inferno",
+        "color": "#2A1D1F",
+        "textColor": "#FFB21A"
+      }
+    ]
+  },
+  "leaderboard": {
+    "columns": [
+      "rank",
+      "score",
+      "played",
+      "wins",
+      "winRate",
+      "stat:finalScore",
+      "stat:exactBids"
+    ],
+    "sortBy": "score"
+  },
+  "profileStats": [
+    "stat:finalScore",
+    "stat:exactBids",
+    "stat:tricksWon",
+    "winRate"
+  ],
+  "familyTotals": [
+    {
+      "stat": "finalScore",
+      "aggregate": "max",
+      "label": "Highest score"
+    },
+    {
+      "stat": "exactBids",
+      "aggregate": "sum",
+      "label": "Bids nailed"
+    },
+    {
+      "stat": "tricksWon",
+      "aggregate": "sum",
+      "label": "Tricks taken"
+    }
+  ]
+}

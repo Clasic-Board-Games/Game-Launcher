@@ -181,6 +181,25 @@ body.playing .view { max-width: none; width: 100%; padding: 0; flex: 1; min-heig
 .playing-chip { background: var(--ink-2); border-radius: 999px; padding: 6px 12px; font-weight: 800; font-size: 14px; }
 .fs-btn { white-space: nowrap; background: var(--ink-2); color: var(--cream); border: 0; border-radius: 12px; padding: 8px 14px; font-weight: 800; min-height: 44px; }
 @media (max-width: 640px) { .playing-chip { display: none; } }
+/* Phones during an external game: no launcher header, the game fills the screen.
+   The corner button (☰) brings the header back. */
+.game-stage { position: relative; flex: 1; display: flex; min-height: 0; width: 100%; background: var(--ink); }
+body.phone-play .topbar { display: none; }
+body.phone-play.phone-top .topbar { display: block; }
+body.phone-play .game-frame { height: 100dvh; }
+body.phone-play.phone-top .game-frame { height: auto; }
+.game-stage:fullscreen .game-frame { height: 100%; }
+.tap-to-play { position: absolute; inset: 0; z-index: 2; border: 0; background: rgba(20, 22, 40, .72); color: var(--cream);
+  font: inherit; font-size: 20px; font-weight: 800; cursor: pointer; }
+.corner-menu { position: absolute; z-index: 3; left: max(6px, env(safe-area-inset-left)); bottom: max(6px, env(safe-area-inset-bottom));
+  width: 40px; height: 40px; border-radius: 50%; border: 0; background: rgba(20, 22, 40, .7); color: var(--cream);
+  font-size: 18px; line-height: 40px; padding: 0; opacity: .8; }
+/* When the header is brought back on a phone, keep it to one slim row (phones held sideways are wider than 640px). */
+body.phone-play .topbar-inner { padding: 6px 10px; gap: 6px; flex-wrap: nowrap; }
+body.phone-play .brand span, body.phone-play .me-chip, body.phone-play .playing-chip, body.phone-play .fs-btn { display: none; }
+body.phone-play .nav { flex-wrap: nowrap; gap: 2px; }
+body.phone-play .nav a { padding: 8px 10px; }
+.corner-menu[aria-pressed="true"] { opacity: 1; background: var(--amber, #F59E0B); color: var(--ink); }
 /* On phones, keep the header to one slim row while a game is open. */
 @media (max-width: 640px) {
   body.playing .topbar-inner, body.in-game .topbar-inner { padding: 6px 10px; gap: 6px; flex-wrap: nowrap; }
