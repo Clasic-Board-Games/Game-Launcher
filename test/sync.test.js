@@ -117,7 +117,8 @@ test('external game sync: tokens, settings, results, ratings', async (t) => {
     schema: 1, matchId: 'm-1', game: GAME, ranked: true, ladder: 'classic', tableName: 'Saturday', rules: { cash: 6000 },
     startedAt: new Date(Date.now() - 3600e3).toISOString(), endedAt: new Date().toISOString(), endReason: 'Dad called it', rounds: 19, seed: 1,
     seats: [
-      { seat: 0, playerId: String(dadUser.id), displayName: 'Dad', bot: false, botLevel: null, place: 1, finalCash: 61200, timedOutTurns: 0, leftEarly: false },
+      { seat: 0, playerId: String(dadUser.id), displayName: 'Dad', bot: false, botLevel: null, place: 1, finalCash: 61200, timedOutTurns: 0, leftEarly: false,
+        stats: { chainsFounded: 2, mergersStarted: 1, bonusesEarned: 15000, 'bad key': 5, note: 'x' } },
       { seat: 1, playerId: null, displayName: 'Teo', bot: true, botLevel: 2, place: 2, finalCash: 54800, timedOutTurns: 0, leftEarly: false },
       { seat: 2, playerId: String(momUser.id), displayName: 'Mom', bot: false, botLevel: null, place: 3, finalCash: 40100, timedOutTurns: 1, leftEarly: false },
     ],
@@ -161,6 +162,15 @@ test('external game sync: tokens, settings, results, ratings', async (t) => {
   // The launcher's own pages see the match too.
   const page = await dad('GET', `/games/${GAME}`);
   assert.equal(page.leaderboard.rows[0].user.name, 'Dad');
+  assert.deepEqual(page.ladders.map((l) => [l.key, l.rows.length]), [['classic', 2], ['quick', 0], ['marathon', 0]]);
+  const totals = Object.fromEntries(page.familyTotals.map((t) => [t.label, t.value]));
+  assert.equal(totals['Games played'], 2);
+  assert.equal(totals['Hotels founded'], 4, 'two matches with chainsFounded 2 each');
+  assert.equal(totals['Bonuses paid out'], 30000);
+  assert.equal(totals['Richest finish'], 61200);
+  const stored = JSON.parse(srv.db.prepare('SELECT stats FROM match_players LIMIT 1').get().stats);
+  assert.equal(stored['bad key'], undefined);
+  assert.equal(stored.note, undefined);
   const prof = await dad('GET', `/players/${dadUser.id}`);
   assert.equal(prof.overall.rating, dadR.overallAfter);
 
