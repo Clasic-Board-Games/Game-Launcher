@@ -16,6 +16,9 @@ const av = (u, size = 36) => `<span class="av" aria-hidden="true" style="width:$
 const rankBadge = (r) => (r ? `<span class="badge" style="background:${esc(r.color)};color:${esc(r.textColor)}">${esc(r.label)}</span>` : '');
 const roleLabel = { parent: 'Parent', player: 'Player', kid: 'Kid account (PIN sign-in)', guest: 'Guest' };
 const gameById = (id) => S.games.find((g) => g.id === id);
+// Hex Track logo: an H monogram on a game hex, joined by a track of spaces.
+// onDark draws the hex with a gold outline so it stands out on the navy header.
+const logoMark = (size, onDark = false) => `<svg width="${size}" height="${size}" viewBox="0 0 120 120" aria-hidden="true"><path d="M60 10 L103 35 L103 85 L60 110 L17 85 L17 35 Z" fill="${onDark ? '#2E3358' : '#1F2340'}" stroke="${onDark ? '#F5C46B' : '#1F2340'}" stroke-width="${onDark ? 7 : 12}" stroke-linejoin="round"></path><rect x="34" y="32" width="15" height="56" rx="7.5" fill="#F59E0B"></rect><rect x="71" y="32" width="15" height="56" rx="7.5" fill="#F59E0B"></rect><circle cx="54" cy="60" r="4.5" fill="#5EEAD4"></circle><circle cx="60" cy="60" r="4.5" fill="#5EEAD4"></circle><circle cx="66" cy="60" r="4.5" fill="#5EEAD4"></circle></svg>`;
 const brand = () => (S.family ? `${S.family.name.replace(/^the\s+/i, '').replace(/\s+family$/i, '')} Family Games` : 'Family Games');
 
 function fmt(kind, value) {
@@ -147,7 +150,7 @@ function renderTop() {
   const p = location.pathname;
   const on = (test) => (test ? ' class="on" aria-current="page"' : '');
   $top.innerHTML = `<div class="topbar-inner">
-    <a class="brand" href="/"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect x="3" y="3" width="28" height="28" rx="8" fill="#F59E0B"></rect><circle cx="12" cy="12" r="2.6" fill="#1F2340"></circle><circle cx="22" cy="22" r="2.6" fill="#1F2340"></circle><circle cx="17" cy="17" r="2.6" fill="#1F2340"></circle></svg><span>${esc(brand())}</span></a>
+    <a class="brand" href="/">${logoMark(36, true)}<span>${esc(brand())}</span></a>
     <nav class="nav" aria-label="Main">
       <a href="/"${on(p === '/' || p.startsWith('/game/') || p.startsWith('/room/'))}>Library</a>
       <a href="/players"${on(p.startsWith('/players'))}>Players</a>
@@ -202,7 +205,7 @@ function pageAuth(tab) {
     </form>`;
   }
   show(`<div class="auth">
-    <div class="row" style="justify-content:center;margin-bottom:18px"><svg width="44" height="44" viewBox="0 0 34 34" aria-hidden="true"><rect x="3" y="3" width="28" height="28" rx="8" fill="#F59E0B"></rect><circle cx="12" cy="12" r="2.6" fill="#1F2340"></circle><circle cx="22" cy="22" r="2.6" fill="#1F2340"></circle><circle cx="17" cy="17" r="2.6" fill="#1F2340"></circle></svg><h1 style="font-size:32px">Family Games</h1></div>
+    <div class="row" style="justify-content:center;margin-bottom:18px">${logoMark(56)}<h1 style="font-size:32px">Family Games</h1></div>
     <div class="card">
       <div class="tabs" role="tablist">${tabBtn('signin', 'Sign in')}${tabBtn('kid', 'Kid sign-in')}${tabBtn('new', 'New family')}</div>
       ${body}
