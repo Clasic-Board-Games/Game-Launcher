@@ -1,8 +1,11 @@
 # Skyline Syndicate's container. Included from the launcher's docker-compose.yml,
 # with paths relative to the launcher folder. Code comes from a checkout of the
 # Acquire repo next to the launcher (SKYLINE_SYNDICATE_SRC to change it).
+# Only starts when COMPOSE_PROFILES in .env includes "skyline-syndicate", so the
+# launcher still deploys before the game's checkout and secret are in place.
 services:
   skyline-syndicate:
+    profiles: [skyline-syndicate]
     build:
       context: ${SKYLINE_SYNDICATE_SRC:-../Acquire}
       dockerfile: deploy/Dockerfile
@@ -22,7 +25,7 @@ services:
       LAUNCHER_JWKS_URL: http://launcher:3000/api/v1/jwks.json
       LAUNCHER_ISSUER: ${LAUNCHER_ISSUER:-family-game-launcher}
       LAUNCHER_AUDIENCE: skyline-syndicate
-      LAUNCHER_RESULT_SECRET: ${GAME_RESULT_SECRET_SKYLINE_SYNDICATE:?set GAME_RESULT_SECRET_SKYLINE_SYNDICATE in .env}
+      LAUNCHER_RESULT_SECRET: ${GAME_RESULT_SECRET_SKYLINE_SYNDICATE:-}   # empty = the launcher refuses its results
       # Shared voice server (voice/compose.yml).
       LIVEKIT_URL: wss://${VOICE_ADDRESS:-voice.hardynetworks.net}
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-family}

@@ -58,6 +58,10 @@ Everything runs on one Docker server, from this folder's `docker-compose.yml`:
    ```
 4. **Secrets in `.env`:** fill `LIVEKIT_API_SECRET` and `GAME_RESULT_SECRET_SKYLINE_SYNDICATE`
    (`openssl rand -hex 32` for each). That one file feeds every container.
+   Then turn the optional parts on: `COMPOSE_PROFILES=voice,skyline-syndicate`.
+   Voice and each game container only start when their name is in `COMPOSE_PROFILES`,
+   so with it empty you still get a working launcher and Caddy (handy for a first
+   deploy, or before a game's checkout and secret exist).
 5. **Start:** `docker compose up -d --build`, then open https://games.hardynetworks.net.
 
 ## Updating
@@ -81,7 +85,8 @@ npm run new-game -- card-castle --name "Card Castle" --port 3000 --repo ../Card-
 That makes `games/card-castle/` (manifest, compose service, route), adds it to
 `docker-compose.yml`, and prints the secret line for `.env`. Then:
 
-1. Add the printed `GAME_RESULT_SECRET_CARD_CASTLE=...` line to `.env`.
+1. Add the printed `GAME_RESULT_SECRET_CARD_CASTLE=...` line to `.env`, and add
+   `card-castle` to `COMPOSE_PROFILES` there (for example `COMPOSE_PROFILES=voice,skyline-syndicate,card-castle`).
 2. `git clone` the game's repo to `../Card-Castle`.
 3. Edit `games/card-castle/manifest.json` (players, stats, ladders).
 4. Commit the new folder, then on the server: `git pull && docker compose up -d --build`.

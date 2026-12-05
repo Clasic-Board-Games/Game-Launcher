@@ -52,8 +52,10 @@ fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify({
 
 fs.writeFileSync(path.join(dir, 'compose.yml'), `# ${name}'s container. Included from the launcher's docker-compose.yml, with paths
 # relative to the launcher folder. Code comes from ${repo} (${ENV}_SRC to change it).
+# Only starts when COMPOSE_PROFILES in .env includes "${id}".
 services:
   ${id}:
+    profiles: [${id}]
     build:
       context: \${${ENV}_SRC:-${repo}}
       dockerfile: ${dockerfile}
@@ -70,7 +72,7 @@ services:
       LAUNCHER_JWKS_URL: http://launcher:3000/api/v1/jwks.json
       LAUNCHER_ISSUER: \${LAUNCHER_ISSUER:-family-game-launcher}
       LAUNCHER_AUDIENCE: ${id}
-      LAUNCHER_RESULT_SECRET: \${GAME_RESULT_SECRET_${ENV}:?set GAME_RESULT_SECRET_${ENV} in .env}
+      LAUNCHER_RESULT_SECRET: \${GAME_RESULT_SECRET_${ENV}:-}   # empty = the launcher refuses its results
       # Uncomment if the game uses voice:
       # LIVEKIT_URL: wss://\${VOICE_ADDRESS:-voice.hardynetworks.net}
       # LIVEKIT_API_KEY: \${LIVEKIT_API_KEY:-family}
@@ -103,7 +105,7 @@ const secret = crypto.randomBytes(32).toString('hex');
 console.log(`Made games/${id}/ (manifest.json, compose.yml, route.caddy) and added it to docker-compose.yml.
 
 Next:
-  1. Add this line to .env on the server:
+  1. Add this line to .env on the server, and add ${id} to COMPOSE_PROFILES there:
        GAME_RESULT_SECRET_${ENV}=${secret}
   2. Check out the game's repo at ${repo} (or set ${ENV}_SRC in .env).
   3. Edit games/${id}/manifest.json (name, players, stats, ladders).
