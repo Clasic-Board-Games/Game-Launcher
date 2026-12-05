@@ -3,9 +3,12 @@
 port: 7880
 rtc:
   tcp_port: 7881
-  port_range_start: 50000
-  port_range_end: 60000
+  # One UDP port for every call (ICE mux), so Docker only has to publish one port.
+  udp_port: 7882
+  # Advertise the server's public IP (found with STUN) rather than the container's.
   use_external_ip: true
+  # Docker's port forwarding may not let the server reach itself on its public IP.
+  skip_external_ip_validation: true
 room:
   empty_timeout: 300
   max_participants: 60
