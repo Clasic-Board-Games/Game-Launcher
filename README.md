@@ -40,11 +40,13 @@ contract is in [docs/GAME_PLUGINS.md](docs/GAME_PLUGINS.md#each-game-in-its-own-
 | Full-screen play | The game's own page opens full screen inside the launcher, with a thin bar for whose turn it is, End game (host) and Back to launcher. You can leave and come back to a running game. |
 | Results and stats | When a game ends it reports a result. The launcher stores it, updates that game's ranking, and shows results, leaderboards, family totals and per-player profiles. |
 
-Sample games included:
+The library starts with one game, **Skyline Syndicate** (`games/skyline-syndicate`): an external game from the [Acquire repo](https://github.com/Clasic-Board-Games/Acquire). It runs on its own server with its own lobby; the launcher signs players in, keeps their settings and ranks, and records results. It becomes playable once `GAME_URL_SKYLINE_SYNDICATE` is set ([docs/LAUNCHER_SYNC.md](docs/LAUNCHER_SYNC.md)). Plug-in games are added from their own repos (see below).
+Example plug-ins to copy from are in `examples/` and aren't shown in the library:
 
-* **Dice Dash** (`games/dice-dash`): a push-your-luck dice game for 1–6 players. This is the reference plug-in. One player is enough, so you can test on your own.
-* **Tic-Tac-Toe** (`games/tic-tac-toe`): 2 players, shows the XP-and-levels ranking style.
-* **Skyline Syndicate** (`games/skyline-syndicate`): an external game from the [Acquire repo](https://github.com/Clasic-Board-Games/Acquire). It runs on its own server with its own lobby; the launcher signs players in, keeps their settings and ranks, and records results. It becomes playable once `GAME_URL_SKYLINE_SYNDICATE` is set ([docs/LAUNCHER_SYNC.md](docs/LAUNCHER_SYNC.md)).
+* **Dice Dash** (`examples/dice-dash`): a push-your-luck dice game for 1–6 players. This is the reference plug-in.
+* **Tic-Tac-Toe** (`examples/tic-tac-toe`): 2 players, shows the XP-and-levels ranking style.
+
+To try the launcher with the examples: `GAMES_DIR=examples npm start`. Dice Dash works with one player, so you can test on your own.
 
 ## Run it locally
 
@@ -126,7 +128,8 @@ server/
   db.js        SQLite schema
 public/        the launcher's web pages (plain JavaScript, no build step)
   sdk/launcher-sdk.js   the script game pages include to talk to the launcher
-games/         bundled game plug-ins (samples + placeholders)
+games/         game plug-ins dropped in directly (empty by default)
+examples/      example plug-ins to copy (not loaded)
 games.json     games that live in their own repos
 scripts/sync-games.js   fetches those into .games/
 docs/GAME_PLUGINS.md    how to write a game plug-in

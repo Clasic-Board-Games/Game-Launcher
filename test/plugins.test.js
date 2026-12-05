@@ -6,12 +6,17 @@ const { loadGames, normalizeManifest } = require('../server/games');
 
 const silent = { warn: () => {} };
 
-test('every bundled game plug-in loads', () => {
+test('the library ships with only Skyline Syndicate', () => {
   const games = loadGames(path.join(__dirname, '..', 'games'), { log: { warn: (m) => assert.fail(m) } });
-  assert.deepEqual([...games.keys()].sort(), ['dice-dash', 'skyline-syndicate', 'tic-tac-toe']);
-  // External game with no GAME_URL_SKYLINE_SYNDICATE set: listed, not playable yet.
+  // Only the real family game, which runs on its own server. With no GAME_URL_SKYLINE_SYNDICATE set it is listed, not playable.
+  assert.deepEqual([...games.keys()], ['skyline-syndicate']);
   assert.equal(games.get('skyline-syndicate').manifest.kind, 'external');
   assert.equal(games.get('skyline-syndicate').manifest.playable, !!process.env.GAME_URL_SKYLINE_SYNDICATE);
+});
+
+test('every example game plug-in loads', () => {
+  const games = loadGames(path.join(__dirname, '..', 'examples'), { log: { warn: (m) => assert.fail(m) } });
+  assert.deepEqual([...games.keys()].sort(), ['dice-dash', 'tic-tac-toe']);
   assert.equal(games.get('dice-dash').manifest.playable, true);
 });
 
@@ -38,7 +43,7 @@ function seqRandom(values) {
 }
 
 test('dice dash: roll, bust, bank and win', () => {
-  const dd = require('../games/dice-dash/server');
+  const dd = require('../examples/dice-dash/server');
   const players = [{ id: 1, name: 'A', seat: 0 }, { id: 2, name: 'B', seat: 1 }];
   let s = dd.setup({ players, options: { target: 10 } });
   assert.equal(dd.turn(s), 1);
@@ -58,7 +63,7 @@ test('dice dash: roll, bust, bank and win', () => {
 });
 
 test('tic-tac-toe: win a round and report xp', () => {
-  const t = require('../games/tic-tac-toe/server');
+  const t = require('../examples/tic-tac-toe/server');
   let s = t.setup({ players: [{ id: 1, name: 'A' }, { id: 2, name: 'B' }], options: { bestOf: 1 } });
   for (const [p, c] of [[1, 0], [2, 3], [1, 1], [2, 4]]) s = t.move(s, p, { cell: c });
   assert.throws(() => t.move(s, 1, { cell: 0 }), /empty square/);
@@ -74,7 +79,7 @@ test('a game synced from its own repo replaces a bundled placeholder with the sa
   const fs = require('node:fs');
   const os = require('node:os');
   const ext = fs.mkdtempSync(path.join(os.tmpdir(), 'ext-games-'));
-  fs.cpSync(path.join(__dirname, '..', 'games', 'dice-dash'), path.join(ext, 'skyline-syndicate'), { recursive: true });
+  fs.cpSync(path.join(__dirname, '..', 'examples', 'dice-dash'), path.join(ext, 'skyline-syndicate'), { recursive: true });
   const mf = path.join(ext, 'skyline-syndicate', 'manifest.json');
   const m = JSON.parse(fs.readFileSync(mf, 'utf8'));
   fs.writeFileSync(mf, JSON.stringify({ ...m, id: 'skyline-syndicate', name: 'Skyline Syndicate', status: 'beta' }));
