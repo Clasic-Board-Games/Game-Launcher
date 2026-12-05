@@ -380,6 +380,7 @@ function describeManifest(g) {
   const lines = [`game: "${g.id}"`, 'rank:', `  type: ${r.type}`, `  label: ${r.label}`];
   if (r.tiers?.length) lines.push(`  titles: ${r.tiers.map((t) => t.name).join(', ')}`);
   if (r.levelEvery) lines.push(`  level every: ${r.levelEvery}`);
+  if (r.ladders?.length) lines.push(`  ladders: ${r.ladders.map((l) => l.label).join(', ')}`);
   if (r.stat) lines.push(`  from stat: ${r.stat}`);
   lines.push('stats:');
   for (const s of g.stats) lines.push(`  - ${s.key} (${s.aggregate})`);
@@ -418,6 +419,12 @@ async function pageGame(id) {
               ${r.cells.map((c) => `<td>${cell(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
             : '<p class="muted" style="padding:0 14px 10px">Nobody has played yet. The leaderboard fills in after the first game.</p>'}
         </div>
+        ${d.ladders ? `<div class="card tight"><h2 style="padding:12px 14px 0">Ladders</h2>
+          <p class="small muted" style="margin:2px 14px 8px">Ranked games with two or more people move these ratings. Each ladder is rated separately.</p>
+          <div class="table-wrap"><table><thead><tr><th>Ladder</th><th>#</th><th>Player</th><th>Rating</th><th>Played</th><th>Wins</th></tr></thead><tbody>
+          ${d.ladders.map((l) => (l.rows.length ? l.rows : [null]).map((r, i) => `<tr>${i === 0 ? `<td rowspan="${Math.max(1, l.rows.length)}" style="font-weight:800">${esc(l.label)}</td>` : ''}
+            ${r ? `<td>${i + 1}</td><td>${esc(r.displayName)}</td><td style="font-weight:800">${r.rating}</td><td>${r.games}</td><td>${r.wins}</td>` : '<td colspan="5" class="muted">No ranked games yet</td>'}</tr>`).join('')).join('')}
+          </tbody></table></div></div>` : ''}
         ${d.recent.length ? `<div class="card"><h2 style="margin-bottom:6px">Recent games</h2>${d.recent.map((m) => `<div class="list-row">
           <div style="flex:1"><div style="font-weight:800">${m.players.map((p) => `${esc(p.name)}${p.winner ? ' (won)' : ''}`).join(', ')}</div>
           <div class="tiny muted">${relDate(m.endedAt)}${m.ranked ? '' : ' · unranked'}${m.summary?.text ? ' · ' + esc(m.summary.text) : ''}</div></div></div>`).join('')}</div>` : ''}
