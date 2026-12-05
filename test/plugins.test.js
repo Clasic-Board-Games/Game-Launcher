@@ -7,15 +7,18 @@ const { loadGames, normalizeManifest } = require('../server/games');
 
 const silent = { warn: () => {} };
 
-test('the library ships with only Skyline Syndicate', () => {
+test('the library ships with Skyline Syndicate and Tantrum', () => {
   const games = loadGames(path.join(__dirname, '..', 'games'), { log: { warn: (m) => assert.fail(m) } });
-  // Only the real family game, which runs in its own container on the same server, under /play/<id>.
-  assert.deepEqual([...games.keys()], ['skyline-syndicate']);
-  const m = games.get('skyline-syndicate').manifest;
-  assert.equal(m.kind, 'external');
-  assert.equal(m.playable, true);
-  assert.equal(m.external.url, process.env.GAME_URL_SKYLINE_SYNDICATE || '/play/skyline-syndicate');
-  assert.equal(m.external.origin, null, 'same site, so no cross-site access is opened');
+  // The real family games, each running in its own container on the same server, under /play/<id>.
+  assert.deepEqual([...games.keys()].sort(), ['skyline-syndicate', 'tantrum']);
+  for (const [id, env] of [['skyline-syndicate', 'GAME_URL_SKYLINE_SYNDICATE'], ['tantrum', 'GAME_URL_TANTRUM']]) {
+    const m = games.get(id).manifest;
+    assert.equal(m.kind, 'external');
+    assert.equal(m.playable, true);
+    assert.equal(m.external.url, process.env[env] || `/play/${id}`);
+    assert.equal(m.external.origin, null, 'same site, so no cross-site access is opened');
+  }
+  assert.equal(games.get('tantrum').manifest.ranking.primaryLadder, 'classic');
 });
 
 test('every example game plug-in loads', () => {
