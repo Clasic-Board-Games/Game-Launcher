@@ -15,7 +15,7 @@
   "banner": "assets/banner-wide.jpg",
   "cover": {
     "image": "assets/cover.jpg",
-    "position": "center 45%",
+    "position": "left center",
     "colors": [
       "#FF5A36",
       "#1F8A9E",
