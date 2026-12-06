@@ -1,0 +1,5 @@
+# Pipstorm: https://<site>/play/pipstorm/ goes to its container, prefix stripped.
+redir /play/pipstorm /play/pipstorm/ 308
+handle_path /play/pipstorm/* {
+	reverse_proxy pipstorm:2567
+}
