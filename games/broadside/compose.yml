@@ -1,0 +1,37 @@
+# Broadside's container. Included from the launcher's docker-compose.yml, with paths
+# relative to the launcher folder. scripts/setup.sh checks the code out into game-src/broadside.
+# source: https://github.com/Clasic-Board-Games/Battleship.git main
+# Only starts when COMPOSE_PROFILES in .env includes "broadside".
+services:
+  broadside:
+    profiles: [broadside]
+    build:
+      context: ${BROADSIDE_SRC:-./game-src/broadside}
+      dockerfile: deploy/Dockerfile
+      args:
+        VITE_BASE: /play/broadside/   # the page is served under this path
+    image: broadside:local
+    restart: unless-stopped
+    # Exactly one copy: tables live in memory.
+    depends_on:
+      - launcher
+    environment:
+      PORT: 2567
+      DATA_DIR: /data
+      CLIENT_ORIGINS: https://${SITE_ADDRESS:-games.hardynetworks.net}
+      LAUNCHER_API_URL: http://launcher:3000/api
+      LAUNCHER_JWKS_URL: http://launcher:3000/api/v1/jwks.json
+      LAUNCHER_ISSUER: ${LAUNCHER_ISSUER:-family-game-launcher}
+      LAUNCHER_AUDIENCE: broadside
+      LAUNCHER_RESULT_SECRET: ${GAME_RESULT_SECRET_BROADSIDE:-}   # empty = the launcher refuses its results
+      # Shared voice server (voice/compose.yml).
+      LIVEKIT_URL: wss://${VOICE_ADDRESS:-voice.hardynetworks.net}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-family}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
+    volumes:
+      - broadside-data:/data   # results waiting to be sent, reports
+    expose:
+      - "2567"
+
+volumes:
+  broadside-data:

@@ -1,0 +1,5 @@
+# Broadside: https://<site>/play/broadside/ goes to its container, prefix stripped.
+redir /play/broadside /play/broadside/ 308
+handle_path /play/broadside/* {
+	reverse_proxy broadside:2567
+}
