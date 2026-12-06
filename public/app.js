@@ -1,5 +1,6 @@
 // Family game launcher: single-page front end. No build step.
 import { initFriends, attachSocket, reportPresence, topbarButton, bindTopbar, pageFriends, handleClick as friendsClick, handleSubmit as friendsSubmit, reloadFriends, clearFriends, refreshFriends, friendState } from './friends.js';
+import { initAv, avRoute, clearAv, pageAudioVideo, openAvPanel, gearSvg } from './av.js';
 const S = {
   me: null, family: null, colors: [], hasFamilies: true,
   games: [], socket: null, room: null, roomCode: null, game: null, playOpen: false, endArmed: false,
@@ -135,6 +136,7 @@ const routes = [
   [/^\/rankings$/, () => pageRankings()],
   [/^\/family$/, () => pageFamily()],
   [/^\/me$/, () => pageMe()],
+  [/^\/settings\/audio-video$/, () => pageAudioVideo()],
   [/^\/friends$/, () => pageFriends()],
   [/^\/room\/([A-Za-z0-9]+)$/, (m) => pageRoom(m[1].toUpperCase())],
 ];
@@ -150,6 +152,7 @@ async function route() {
     const m = path.match(re);
     if (!m) continue;
     if (!S.me && !opts?.public) return pageAuth();
+    if (S.me) avRoute();
     renderTop();
     try { await fn(m); } catch (e) { show(`<div class="card"><h2>Something went wrong</h2><p class="muted">${esc(e.message)}</p><a class="btn primary" href="/">Back to the library</a></div>`); }
     reportPresence();
@@ -175,11 +178,14 @@ function renderTop() {
       ${S.me.admin ? '<a href="/admin">Admin</a>' : ''}
     </nav>
     ${S.playingGame ? `<span class="playing-chip">Playing ${esc(S.playingGame.name)}</span>
+      <button type="button" class="fs-btn av-top-btn" id="gameAvBtn" aria-label="Audio and video settings" title="Audio and video settings">${gearSvg(18)}<span class="label">Audio &amp; video</span></button>
       <button type="button" class="fs-btn" id="gameFsBtn">Full screen</button>` : ''}
     ${topbarButton()}
     <a class="me-chip" href="/me">${av(S.me, 32)}<span>${esc(S.me.name)}</span></a>
   </div>`;
   bindTopbar();
+  const avBtn = document.getElementById('gameAvBtn');
+  if (avBtn) avBtn.onclick = () => openAvPanel();
   const fs = document.getElementById('gameFsBtn');
   if (fs) fs.onclick = () => {
     // The stage (game frame plus the friends bubble) goes full screen, not the bare frame.
@@ -689,7 +695,6 @@ async function copy(text) {
 
 // ---------- my profile ----------
 async function pageMe() {
-  const { shared } = await api('GET', '/me/settings').catch(() => ({ shared: { micVolume: 80, speakerVolume: 70, noiseSuppression: true } }));
   show(`<div class="auth" style="margin-top:0">
     <form class="card" data-submit="save">
       <h1 style="font-size:30px">Your profile</h1>
@@ -699,14 +704,11 @@ async function pageMe() {
       <p class="form-error" role="alert"></p>
       <button class="btn primary" type="submit">Save</button>
     </form>
-    <form class="card stack" data-submit="saveAv" style="margin-top:16px">
-      <h2>Voice and video</h2>
-      <p class="small muted" style="margin:0">Used by every game with voice chat. Which microphone, speaker and camera to use is picked in the game, on each device.</p>
-      <label class="field">Microphone volume <input type="range" name="micVolume" min="0" max="100" value="${Number(shared.micVolume)}"></label>
-      <label class="field">Speaker volume <input type="range" name="speakerVolume" min="0" max="100" value="${Number(shared.speakerVolume)}"></label>
-      <label class="check"><input type="checkbox" name="noiseSuppression" ${shared.noiseSuppression ? 'checked' : ''}> Reduce background noise</label>
-      <button class="btn primary" type="submit" style="align-self:flex-start">Save voice settings</button>
-    </form>
+    <div class="card stack" style="margin-top:16px">
+      <h2>Audio and video</h2>
+      <p class="small muted" style="margin:0">Your microphone, speakers, camera, volumes and push-to-talk, set once for every game.</p>
+      <a class="btn outline" href="/settings/audio-video" style="align-self:flex-start">${gearSvg(18)} Audio &amp; video settings</a>
+    </div>
     <div class="row" style="margin-top:16px;justify-content:space-between">
       <a class="btn outline" href="/players/${S.me.id}">See my stats</a>
       <button class="btn soft" data-act="logout">Sign out</button>
@@ -718,14 +720,11 @@ async function pageMe() {
       const r = await api('PATCH', `/members/${S.me.id}`, body);
       S.me = { ...S.me, ...r.member }; renderTop(); toast('Saved.');
     },
-    saveAv: async (f) => {
-      await api('PUT', '/me/settings', { shared: { micVolume: Number(f.micVolume), speakerVolume: Number(f.speakerVolume), noiseSuppression: !!f.noiseSuppression } });
-      toast('Voice settings saved.');
-    },
     logout: async () => {
       await api('POST', '/logout');
       S.socket?.disconnect(); S.socket = null; S.me = null; S.family = null;
       clearFriends();
+      clearAv();
       go('/', { replace: true });
     },
   });
@@ -1075,5 +1074,6 @@ if (window.self !== window.top) {
   document.getElementById('view').innerHTML = '<div class="card" style="max-width:520px;margin:40px auto"><h2>This game isn\'t available right now</h2><p class="muted" style="margin:0">It may still be starting. Go back to the library and try again in a minute.</p></div>';
 } else {
   initFriends({ S, emit, esc, av, go, toast, gameById, show, games: () => S.games });
+  initAv({ S, api, esc, toast, show });
   boot().catch((e) => show(`<div class="card"><h2>Can't reach the server</h2><p class="muted">${esc(e.message)}</p></div>`));
 }
