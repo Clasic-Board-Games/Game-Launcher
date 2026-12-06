@@ -1,0 +1,152 @@
+{
+  "id": "pipstorm",
+  "name": "Pipstorm",
+  "version": "0.1.0",
+  "status": "beta",
+  "tagline": "Five dice, three rolls, thirteen boxes. Roll five of a kind and the table lights up.",
+  "description": "A 3D five-dice scoring game with the standard rules: roll up to three times a turn, hold what you like, then fill one of thirteen boxes. Four ways to play: Classic, Triple Storm (three columns scored x1, x2, x3), Blitz with a 20 second turn clock, and Pip Pals for kids with the best box shown. Up to six players, bots at four levels, on phones and computers. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
+  "category": "Dice game",
+  "players": {
+    "min": 2,
+    "max": 6
+  },
+  "durationMinutes": 20,
+  "cover": {
+    "image": "assets/cover.jpg",
+    "position": "left center",
+    "colors": [
+      "#6B4BFF",
+      "#FFD23F",
+      "#14161B"
+    ]
+  },
+  "external": {
+    "url": "/play/pipstorm",
+    "$comment": "The game runs on the same server: Caddy sends this path to the pipstorm container. GAME_URL_PIPSTORM overrides it (a path or a full address)."
+  },
+  "stats": [
+    {
+      "key": "finalCash",
+      "label": "Best score",
+      "aggregate": "max"
+    },
+    {
+      "key": "storms",
+      "label": "Pipstorms rolled",
+      "aggregate": "sum"
+    },
+    {
+      "key": "upperBonus",
+      "label": "Top bonus points",
+      "aggregate": "sum"
+    },
+    {
+      "key": "upperTotal",
+      "label": "Best top section",
+      "aggregate": "max"
+    },
+    {
+      "key": "lowerTotal",
+      "label": "Best bottom section",
+      "aggregate": "max"
+    },
+    {
+      "key": "zeroes",
+      "label": "Boxes scratched",
+      "aggregate": "sum"
+    }
+  ],
+  "ranking": {
+    "type": "openskill",
+    "label": "Classic rating",
+    "description": "OpenSkill rating on the Classic ladder (each mode is ranked separately in the game)",
+    "ladders": [
+      {
+        "key": "classic",
+        "label": "Classic"
+      },
+      {
+        "key": "triple",
+        "label": "Triple Storm"
+      },
+      {
+        "key": "blitz",
+        "label": "Blitz"
+      },
+      {
+        "key": "pals",
+        "label": "Pip Pals"
+      }
+    ],
+    "primaryLadder": "classic",
+    "tiers": [
+      {
+        "min": 0,
+        "name": "Drizzle",
+        "color": "#E0F2FE",
+        "textColor": "#075985"
+      },
+      {
+        "min": 1250,
+        "name": "Gust",
+        "color": "#E5E7EB",
+        "textColor": "#374151"
+      },
+      {
+        "min": 1400,
+        "name": "Thunder",
+        "color": "#EDE9FE",
+        "textColor": "#4C1D95"
+      },
+      {
+        "min": 1550,
+        "name": "Tempest",
+        "color": "#DBEAFE",
+        "textColor": "#1E3A8A"
+      },
+      {
+        "min": 1700,
+        "name": "Stormcaller",
+        "color": "#FEF3C7",
+        "textColor": "#92400E"
+      }
+    ]
+  },
+  "leaderboard": {
+    "columns": [
+      "rank",
+      "score",
+      "played",
+      "wins",
+      "winRate",
+      "stat:finalCash",
+      "stat:storms"
+    ],
+    "sortBy": "score"
+  },
+  "icon": "assets/icon.svg",
+  "profileStats": [
+    "stat:finalCash",
+    "stat:storms",
+    "stat:upperBonus",
+    "winRate"
+  ],
+  "familyTotals": [
+    {
+      "stat": "finalCash",
+      "aggregate": "max",
+      "label": "Best score"
+    },
+    {
+      "stat": "storms",
+      "aggregate": "sum",
+      "label": "Pipstorms rolled"
+    },
+    {
+      "stat": "upperBonus",
+      "aggregate": "sum",
+      "label": "Top bonus points"
+    }
+  ],
+  "banner": "assets/banner-wide.jpg"
+}
