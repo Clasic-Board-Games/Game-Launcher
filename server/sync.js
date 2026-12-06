@@ -138,13 +138,15 @@ function createSyncApi({ db, games, tokens, log = console }) {
     res.json({ ladders, overall: skill.summary(db, req.player.id, skill.OVERALL), casual: { wins: casual.wins, losses: casual.losses }, recent });
   });
 
-  // /leaderboards/<game>/<ladder>, or /leaderboards/all/overall for the family-wide rank. Family only.
+  // /leaderboards/<game>/<ladder>, or /leaderboards/all/overall for the overall rank. Everyone on the
+  // site by default (rows carry familyName); ?scope=family limits it to the caller's family.
   api.get('/leaderboards/:game/:ladder', player, (req, res) => {
     const { game, ladder } = req.params;
-    if (ladder === 'overall') return res.json(skill.board(db, skill.OVERALL, req.player.family_id));
+    const fam = req.query.scope === 'family' ? req.player.family_id : null;
+    if (ladder === 'overall') return res.json(skill.board(db, skill.OVERALL, fam));
     const g = gameOf(game);
     if (!g || !(g.manifest.ranking.ladders || []).some((l) => l.key === ladder)) return bad(res, 'No such leaderboard.', 404);
-    res.json(skill.board(db, `${game}:${ladder}`, req.player.family_id));
+    res.json(skill.board(db, `${game}:${ladder}`, fam));
   });
 
   // ---- Signed calls from game servers ----------------------------------------
@@ -174,7 +176,7 @@ function createSyncApi({ db, games, tokens, log = console }) {
     const seen = db.prepare('SELECT reply FROM external_results WHERE match_key = ?').get(key);
     if (seen) return res.status(200).json(JSON.parse(seen.reply));
 
-    // Human seats that are family members. Unknown ids (for example a dev sign-in) are kept in the
+    // Human seats that are players on this site (any family). Unknown ids (for example a dev sign-in) are kept in the
     // summary but don't get a record.
     const humans = [];
     for (const s of r.seats) {
@@ -184,8 +186,9 @@ function createSyncApi({ db, games, tokens, log = console }) {
       if (humans.some((h) => h.user.id === user.id)) return bad(res, `Player ${s.playerId} is in two seats.`, 422);
       humans.push({ user, seat: s, place: Math.max(1, Number(s.place) || 1) });
     }
+    // Tables can mix families. The match is filed under the first seated player's family; each
+    // player's own stats and ranks count wherever they played.
     const familyId = humans[0]?.user.family_id ?? null;
-    if (humans.some((h) => h.user.family_id !== familyId)) return bad(res, 'Players from different families cannot share a ranked result.', 422);
 
     // Rating order: people who left early count as last.
     const lastPlace = Math.max(0, ...humans.map((h) => h.place)) + 1;

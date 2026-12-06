@@ -131,14 +131,27 @@ function statScore(db, manifest, userId) {
   return aggregate(rows.map((r) => JSON.parse(r.stats)[key]), def.aggregate) || 0;
 }
 
-/** Per-player aggregates for one game in one family. */
-function playerSummaries(db, manifest, familyId) {
-  const users = db.prepare(`SELECT id, name, color, role FROM users WHERE family_id = ? AND status = 'active'`).all(familyId);
+/**
+ * Per-player aggregates for one game. familyId limits it to one family's players; null means
+ * everyone on the site. A player's stats count every game they played, whoever they played with.
+ */
+function playerSummaries(db, manifest, familyId = null, { userId = null } = {}) {
+  const users = db.prepare(`SELECT u.id, u.name, u.color, u.role, u.family_id, f.name AS family_name FROM users u
+    JOIN families f ON f.id = u.family_id
+    WHERE u.status = 'active' AND (? IS NULL OR u.family_id = ?) AND (? IS NULL OR u.id = ?)`).all(familyId, familyId, userId, userId);
   const rows = db.prepare(`SELECT mp.user_id, mp.place, mp.is_winner, mp.stats, m.ended_at FROM match_players mp
-    JOIN matches m ON m.id = mp.match_id WHERE m.game_id = ? AND m.family_id = ? ORDER BY m.ended_at`).all(manifest.id, familyId);
+    JOIN matches m ON m.id = mp.match_id JOIN users u ON u.id = mp.user_id
+    WHERE m.game_id = ? AND (? IS NULL OR u.family_id = ?) AND (? IS NULL OR u.id = ?) ORDER BY m.ended_at`)
+    .all(manifest.id, familyId, familyId, userId, userId);
+  const byUser = new Map();
+  for (const r of rows) {
+    if (!byUser.has(r.user_id)) byUser.set(r.user_id, []);
+    byUser.get(r.user_id).push(r);
+  }
   const scores = new Map(db.prepare('SELECT user_id, score FROM ratings WHERE game_id = ?').all(manifest.id).map((r) => [r.user_id, r.score]));
-  return users.map((u) => {
-    const mine = rows.filter((r) => r.user_id === u.id);
+  return users.map((row) => {
+    const u = { id: row.id, name: row.name, color: row.color, role: row.role, familyId: row.family_id, familyName: row.family_name };
+    const mine = byUser.get(u.id) || [];
     const statsList = mine.map((r) => JSON.parse(r.stats));
     const stats = {};
     for (const s of manifest.stats) stats[s.key] = aggregate(statsList.map((x) => x[s.key]), s.aggregate);
@@ -177,8 +190,8 @@ function cellFor(manifest, summary, col) {
   }
 }
 
-/** The leaderboard exactly as the game's manifest asks for it. */
-function leaderboard(db, manifest, familyId) {
+/** The leaderboard exactly as the game's manifest asks for it (everyone, or one family). */
+function leaderboard(db, manifest, familyId = null) {
   const sortBy = manifest.leaderboard.sortBy || 'score';
   const val = (s) => (sortBy === 'score' ? s.score : sortBy === 'wins' ? s.wins
     : sortBy.startsWith('stat:') ? (s.stats[sortBy.slice(5)] ?? -Infinity) : s.score);
@@ -192,16 +205,51 @@ function leaderboard(db, manifest, familyId) {
   };
 }
 
+// Matches at least one member of the family played (tables can mix families).
+const FAMILY_MATCHES = `SELECT DISTINCT m.id FROM matches m JOIN match_players mp ON mp.match_id = m.id
+  JOIN users u ON u.id = mp.user_id WHERE u.family_id = ?`;
+
 function familyTotals(db, manifest, familyId) {
-  const rows = db.prepare(`SELECT mp.stats FROM match_players mp JOIN matches m ON m.id = mp.match_id
-    WHERE m.game_id = ? AND m.family_id = ?`).all(manifest.id, familyId).map((r) => JSON.parse(r.stats));
-  const matches = db.prepare('SELECT COUNT(*) AS n FROM matches WHERE game_id = ? AND family_id = ?').get(manifest.id, familyId).n;
+  const rows = db.prepare(`SELECT mp.stats FROM match_players mp JOIN matches m ON m.id = mp.match_id JOIN users u ON u.id = mp.user_id
+    WHERE m.game_id = ? AND u.family_id = ?`).all(manifest.id, familyId).map((r) => JSON.parse(r.stats));
+  const matches = db.prepare(`SELECT COUNT(*) AS n FROM matches WHERE game_id = ? AND id IN (${FAMILY_MATCHES})`).get(manifest.id, familyId).n;
   const out = [{ label: 'Games played', kind: 'number', value: matches }];
   for (const t of manifest.familyTotals) {
     const def = manifest.stats.find((s) => s.key === t.stat);
     out.push({ label: t.label || def.label, kind: def.format, value: aggregate(rows.map((r) => r[t.stat]), t.aggregate) });
   }
   return out;
+}
+
+/**
+ * Families ranked in one game: the average score of each family's best skill.TOP_N players who
+ * have played it (fewer if the family has fewer), plus wins and games played.
+ */
+function familyBoard(db, manifest) {
+  const byFamily = new Map();
+  for (const s of playerSummaries(db, manifest, null)) {
+    if (!s.played) continue;
+    const key = s.user.familyId;
+    if (!byFamily.has(key)) byFamily.set(key, { family: { id: key, name: s.user.familyName }, players: [] });
+    byFamily.get(key).players.push(s);
+  }
+  const games = db.prepare(`SELECT u.family_id AS fid, COUNT(DISTINCT m.id) AS n FROM matches m JOIN match_players mp ON mp.match_id = m.id
+    JOIN users u ON u.id = mp.user_id WHERE m.game_id = ? GROUP BY u.family_id`).all(manifest.id);
+  const played = new Map(games.map((g) => [g.fid, g.n]));
+  return [...byFamily.values()].map((f) => {
+    const sorted = f.players.sort((a, b) => b.score - a.score || b.wins - a.wins);
+    const top = sorted.slice(0, skill.TOP_N);
+    const score = top.reduce((a, p) => a + Number(p.score || 0), 0) / top.length;
+    return {
+      family: f.family,
+      score: Math.round(score),
+      rank: rankFor(manifest, score),
+      top: top.map((p) => ({ id: p.user.id, name: p.user.name, color: p.user.color, score: Math.round(p.score), rank: p.rank })),
+      players: f.players.length,
+      wins: f.players.reduce((a, p) => a + p.wins, 0),
+      played: played.get(f.family.id) || 0,
+    };
+  }).sort((a, b) => b.score - a.score || b.wins - a.wins).map((r, i) => ({ position: i + 1, ...r }));
 }
 
 /** One player's card for a game: rank plus the stats the game picked for profiles. */
@@ -214,16 +262,22 @@ function profileCard(manifest, summary) {
   };
 }
 
-function recentMatches(db, familyId, games, limit = 10) {
-  const matches = db.prepare('SELECT * FROM matches WHERE family_id = ? ORDER BY ended_at DESC LIMIT ?').all(familyId, limit);
-  const players = db.prepare(`SELECT mp.*, u.name, u.color FROM match_players mp JOIN users u ON u.id = mp.user_id
-    WHERE mp.match_id = ? ORDER BY mp.place`);
+/** Latest matches: ones a family played in (familyId), or everyone's (null). */
+function recentMatches(db, familyId, games, limit = 10, { gameId = null, userId = null } = {}) {
+  const matches = userId != null
+    ? db.prepare(`SELECT m.* FROM matches m JOIN match_players mp ON mp.match_id = m.id WHERE mp.user_id = ? ORDER BY m.ended_at DESC LIMIT ?`).all(userId, limit)
+    : familyId == null
+    ? db.prepare('SELECT * FROM matches WHERE (? IS NULL OR game_id = ?) ORDER BY ended_at DESC LIMIT ?').all(gameId, gameId, limit)
+    : db.prepare(`SELECT * FROM matches WHERE id IN (${FAMILY_MATCHES}) AND (? IS NULL OR game_id = ?) ORDER BY ended_at DESC LIMIT ?`).all(familyId, gameId, gameId, limit);
+  const players = db.prepare(`SELECT mp.*, u.name, u.color, u.family_id, f.name AS family_name FROM match_players mp
+    JOIN users u ON u.id = mp.user_id JOIN families f ON f.id = u.family_id WHERE mp.match_id = ? ORDER BY mp.place`);
   return matches.map((m) => ({
     id: m.id, gameId: m.game_id, game: games.get(m.game_id)?.manifest.name || m.game_id,
     ranked: !!m.ranked, startedAt: m.started_at, endedAt: m.ended_at, summary: JSON.parse(m.summary),
     players: players.all(m.id).map((p) => ({ id: p.user_id, name: p.name, color: p.color, place: p.place, winner: !!p.is_winner,
+      familyId: p.family_id, familyName: p.family_name,
       stats: JSON.parse(p.stats), delta: p.score_after != null && p.score_before != null ? Math.round(p.score_after - p.score_before) : null })),
   }));
 }
 
-module.exports = { eloDeltas, aggregate, rankFor, recordMatch, playerSummaries, leaderboard, familyTotals, profileCard, recentMatches };
+module.exports = { eloDeltas, aggregate, rankFor, recordMatch, playerSummaries, leaderboard, familyTotals, familyBoard, profileCard, recentMatches };

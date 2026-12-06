@@ -6,6 +6,8 @@ const F = {
   incoming: new Map(), // invite id -> invite sent to me
   outgoing: new Map(), // friend id -> latest invite I sent them
   privacy: { visible: true, showGame: true, invites: true },
+  requests: { incoming: [], outgoing: [] }, // friend requests from / to other families
+  canAddAcross: false, search: null, // last search: { q, players }
   open: false, pickerFor: null, pickerScope: null, loaded: false, wasPlaying: false,
   table: null, // { gameId, id, name, status, openSeats }: my table in the external game open in the frame
   lobby: null, // last table:lobby from the server, passed on to the game frame
@@ -59,6 +61,10 @@ export function attachSocket(s) {
     refresh();
   });
   s.on('friends:invite', (inv) => { F.incoming.set(inv.id, inv); renderCards(); });
+  s.on('friends:changed', () => load());
+  s.on('friends:request', (r) => {
+    C.toast(`${C.esc(r.from.name)} sent you a friend request.`, { ms: 8000, actions: [{ label: 'See', run: () => C.go('/friends') }] });
+  });
   s.on('friends:invite-update', (inv) => {
     if (inv.from.id === C.S.me?.id) F.outgoing.set(inv.to.id, inv);
     if (inv.to.id === C.S.me?.id) {
@@ -125,10 +131,19 @@ async function load() {
     F.incoming = new Map(r.invites.incoming.map((i) => [i.id, i]));
     F.outgoing = new Map(r.invites.outgoing.map((i) => [i.to.id, i]));
     F.privacy = r.privacy;
+    F.requests = r.requests || { incoming: [], outgoing: [] };
+    F.canAddAcross = !!r.canAddAcross;
     F.loaded = true;
     refresh();
     renderCards();
   } catch { /* signed out */ }
+}
+/** 'friends' | 'sent' | 'incoming' | 'none' for another player. */
+export function friendState(userId) {
+  if (F.list.has(userId)) return 'friends';
+  if (F.requests.outgoing.some((r) => r.user.id === userId)) return 'sent';
+  if (F.requests.incoming.some((r) => r.user.id === userId)) return 'incoming';
+  return 'none';
 }
 export const reloadFriends = () => { if (C?.S.me) load(); };
 export function clearFriends() {
@@ -243,7 +258,7 @@ function picker(f) {
 function friendRow(f, scope) {
   return `<div class="fr-row ${f.presence.status === 'offline' ? 'off' : ''}">
     <div class="fr-main">${avDot(f, f.presence.status === 'offline' ? 34 : 40)}
-      <div class="fr-text"><div class="fr-name">${C.esc(f.name)}${f.role === 'kid' ? ' <span class="tiny muted">· kid</span>' : f.role === 'guest' ? ' <span class="tiny muted">· guest</span>' : ''}</div>
+      <div class="fr-text"><div class="fr-name">${C.esc(f.name)}${f.role === 'kid' ? ' <span class="tiny muted">· kid</span>' : f.role === 'guest' ? ' <span class="tiny muted">· guest</span>' : ''}${f.sameFamily === false ? ` <span class="fr-fam">${C.esc(f.familyName)}</span>` : ''}</div>
       <div class="tiny muted">${describe(f.presence)}</div>${outgoingNote(f)}</div>
       <div class="fr-acts">${actions(f, scope)}</div></div>
     ${F.pickerFor === f.id && F.pickerScope === scope ? picker(f) : ''}
@@ -253,7 +268,7 @@ function friendRow(f, scope) {
 export function listHtml({ compact = false, scope = 'drawer' } = {}) {
   if (!F.loaded) return '<p class="muted small">Loading friends…</p>';
   const all = friends();
-  if (!all.length) return '<p class="muted small" style="margin:0">No friends yet. Everyone who joins your family shows up here.</p>';
+  if (!all.length) return '<p class="muted small" style="margin:0">No friends yet. Everyone who joins your family shows up here, and you can add players from other families on the Friends page.</p>';
   const groups = [
     ['Playing now', all.filter((f) => ['playing', 'watching', 'lobby'].includes(f.presence.status))],
     ['Online', all.filter((f) => ['online', 'away'].includes(f.presence.status))],
@@ -277,8 +292,9 @@ function renderDrawer() {
   drawer.innerHTML = `<div class="fr-head"><h2>Friends</h2><span class="fr-online"><span class="fr-pip"></span>${n} online</span>
       <button type="button" class="fr-close" data-fr="close" aria-label="Close friends">×</button></div>
     ${F.privacy.visible ? '' : '<p class="fr-hidden">You appear offline. <a href="/friends">Change</a></p>'}
+    ${F.requests.incoming.length ? `<a class="fr-reqs" href="/friends">${F.requests.incoming.length} friend request${F.requests.incoming.length === 1 ? '' : 's'} waiting</a>` : ''}
     <div class="fr-scroll">${listHtml()}</div>
-    <div class="fr-foot"><a class="btn sm soft" href="/friends">Friends page</a><a class="btn sm soft" href="/family">Invite someone new</a></div>`;
+    <div class="fr-foot"><a class="btn sm soft" href="/friends">Friends page</a><a class="btn sm soft" href="/friends#add">Add friends</a></div>`;
 }
 
 export function refreshFriends() { refresh(); }
@@ -288,6 +304,15 @@ function refresh() {
   if (card) card.innerHTML = listHtml({ compact: true, scope: 'card' });
   const page = document.getElementById('friendsPageList');
   if (page) page.innerHTML = listHtml({ scope: 'page' });
+  const reqs = document.getElementById('friendRequests');
+  if (reqs) reqs.innerHTML = requestsHtml();
+  const found = document.getElementById('frSearchResults');
+  if (found) found.innerHTML = searchHtml();
+  const across = document.getElementById('friendsAcross');
+  if (across) across.innerHTML = acrossHtml();
+  const add = document.getElementById('frAdd');
+  const can = F.loaded && F.canAddAcross ? '1' : '0';
+  if (add && (add.dataset.can !== can || !F.loaded || add.querySelector('p:only-child'))) { add.dataset.can = can; add.innerHTML = addHtml(); }
   const n = onlineCount();
   const c = document.getElementById('friendsCount');
   if (c) c.textContent = String(n);
@@ -352,7 +377,74 @@ export function handleClick(e) {
   if (act === 'unpick') { F.pickerFor = null; refresh(); }
   if (act === 'join' || act === 'watch') goToRoom(el.dataset.code);
   if (act === 'jointable') goToTable(el.dataset.game, el.dataset.table);
+  if (['request', 'accept', 'decline', 'remove'].includes(act)) friendAction(act, Number(el.dataset.id), el);
   return true;
+}
+
+// ---------- friends from other families ----------
+async function friendAction(act, userId, el) {
+  if (act === 'remove' && el.dataset.confirm && !el.dataset.armed) {
+    el.dataset.armed = '1'; el.textContent = 'Tap again to remove';
+    setTimeout(() => { if (el.isConnected) { delete el.dataset.armed; el.textContent = 'Remove friend'; } }, 4000);
+    return;
+  }
+  el.disabled = true;
+  try {
+    const ev = { request: 'friends:request', accept: 'friends:accept', decline: 'friends:remove', remove: 'friends:remove' }[act];
+    const r = await C.emit(ev, { userId });
+    if (F.search) {
+      const p = F.search.players.find((x) => x.id === userId);
+      if (p) p.state = act === 'request' ? (r.request?.status === 'accepted' ? 'friends' : 'sent') : act === 'accept' ? 'friends' : 'none';
+    }
+    if (act === 'request') C.toast(r.request?.status === 'accepted' ? 'You are now friends.' : 'Friend request sent.', { ms: 3000 });
+    if (act === 'accept') C.toast('You are now friends.', { ms: 3000 });
+    await load();
+  } catch (ex) { C.toast(C.esc(ex.message), { error: true }); el.disabled = false; }
+}
+
+function requestsHtml() {
+  const { incoming, outgoing } = F.requests;
+  if (!incoming.length && !outgoing.length) return '';
+  const who = (u) => `<a href="/players/${u.id}" style="display:flex;gap:10px;align-items:center;flex:1;text-decoration:none;color:inherit">${C.av(u, 36)}<div class="fr-text"><div class="fr-name">${C.esc(u.name)}</div><div class="tiny muted">${C.esc(u.familyName)}</div></div></a>`;
+  return `<div class="card stack"><h2>Friend requests</h2>
+    ${incoming.map((r) => `<div class="fr-row"><div class="fr-main">${who(r.user)}<div class="fr-acts">
+      <button class="btn sm primary" data-fr="accept" data-id="${r.user.id}">Accept</button><button class="btn sm soft" data-fr="decline" data-id="${r.user.id}">Decline</button></div></div></div>`).join('')}
+    ${outgoing.map((r) => `<div class="fr-row"><div class="fr-main">${who(r.user)}<div class="fr-acts">
+      <span class="tiny muted" style="font-weight:800">Request sent</span><button class="btn sm soft" data-fr="decline" data-id="${r.user.id}">Cancel</button></div></div></div>`).join('')}
+  </div>`;
+}
+
+function acrossHtml() {
+  const across = [...F.list.values()].filter((f) => f.sameFamily === false).sort((a, b) => a.name.localeCompare(b.name));
+  if (!across.length) return '';
+  return `<div class="card stack"><h2>Friends from other families</h2>
+    ${across.map((f) => `<div class="fr-row"><div class="fr-main">${C.av(f, 34)}<div class="fr-text"><div class="fr-name">${C.esc(f.name)}</div><div class="tiny muted">${C.esc(f.familyName)}</div></div>
+    <div class="fr-acts"><a class="btn sm soft" href="/players/${f.id}">Stats</a><button class="btn sm soft" data-fr="remove" data-confirm="1" data-id="${f.id}">Remove friend</button></div></div></div>`).join('')}</div>`;
+}
+
+function addHtml() {
+  if (!F.loaded) return '<p class="small muted" style="margin:0">Loading…</p>';
+  if (!F.canAddAcross) return '<p class="small muted" style="margin:0">Kid and guest accounts are friends with their own family. A parent can add friends from other families.</p>';
+  return `<form class="row" data-submit="findPlayers" style="gap:8px">
+      <label class="sr-only" for="frSearch">Player or family name</label>
+      <input id="frSearch" name="q" minlength="2" maxlength="40" placeholder="Player or family name" required style="flex:1" value="${C.esc(F.search?.q || '')}">
+      <button class="btn sm primary" type="submit">Search</button></form>
+    <div id="frSearchResults" class="stack" style="gap:4px">${searchHtml()}</div>
+    <p class="tiny muted" style="margin:0">They get a friend request. Once they accept, you see each other online and what you're playing, and can send game invites. Kid accounts aren't listed.</p>`;
+}
+
+function searchHtml() {
+  if (!F.search) return '';
+  if (!F.search.players.length) return `<p class="small muted" style="margin:0">Nobody in another family matches "${C.esc(F.search.q)}".</p>`;
+  const btn = (p) => ({
+    none: `<button class="btn sm primary" data-fr="request" data-id="${p.id}">Add friend</button>`,
+    sent: '<span class="tiny muted" style="font-weight:800">Request sent</span>',
+    incoming: `<button class="btn sm primary" data-fr="accept" data-id="${p.id}">Accept</button>`,
+    friends: '<span class="tiny muted" style="font-weight:800">Friends</span>',
+  }[p.state] || '');
+  return F.search.players.map((p) => `<div class="fr-row"><div class="fr-main">
+    <a href="/players/${p.id}" style="display:flex;gap:10px;align-items:center;flex:1;text-decoration:none;color:inherit">${C.av(p, 36)}<div class="fr-text"><div class="fr-name">${C.esc(p.name)}</div><div class="tiny muted">${C.esc(p.familyName)}</div></div></a>
+    <div class="fr-acts">${btn(p)}</div></div></div>`).join('');
 }
 function onDrawerSubmit(e) { handleSubmit(e); }
 export async function handleSubmit(e) {
@@ -461,11 +553,19 @@ function updateBubble() {
 export function pageFriends() {
   const p = F.privacy;
   C.show(`<div class="section-head"><div><h1 style="font-size:36px">Friends</h1>
-      <p class="muted" style="margin:4px 0 0">Everyone in your family is your friend. See who's on, invite them to a game, or watch theirs.</p></div>
-      <a class="btn outline" href="/family">Invite someone new</a></div>
+      <p class="muted" style="margin:4px 0 0">Everyone in your family is your friend, and you can add players from other families too. See who's on, invite them to a game, or watch theirs.</p></div>
+      <a class="btn outline" href="/players">Browse all players</a></div>
     <div class="split">
-      <div class="main card stack" id="friendsPageList">${listHtml({ scope: 'page' })}</div>
+      <div class="main stack">
+        <div id="friendRequests" class="stack">${requestsHtml()}</div>
+        <div class="card stack" id="friendsPageList">${listHtml({ scope: 'page' })}</div>
+        <div id="friendsAcross">${acrossHtml()}</div>
+      </div>
       <aside class="side stack">
+        <div class="card stack" id="add">
+          <h2>Add friends from other families</h2>
+          <div id="frAdd" class="stack" data-can="${F.loaded && F.canAddAcross ? 1 : 0}">${addHtml()}</div>
+        </div>
         <form class="card stack" data-submit="privacy">
           <h2>Privacy</h2>
           <label class="check"><input type="checkbox" name="visible" ${p.visible ? 'checked' : ''}> Show me as online</label>
@@ -481,6 +581,12 @@ export function pageFriends() {
         </div>
       </aside>
     </div>`, {
+    findPlayers: async (f) => {
+      const q = String(f.q || '').trim();
+      const r = await C.emit('friends:search', { q });
+      F.search = { q, players: r.players };
+      refresh();
+    },
     privacy: async (f) => {
       const r = await C.emit('friends:privacy', { visible: !!f.visible, showGame: !!f.showGame, invites: !!f.invites });
       F.privacy = r.privacy; refresh(); C.toast('Saved.', { ms: 2500 });

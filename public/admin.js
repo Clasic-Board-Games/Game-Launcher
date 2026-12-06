@@ -411,7 +411,7 @@ function confirmInline(form, text, act) {
 // ---------- Families ----------
 async function pageFamilies() {
   await loadUsers();
-  $view.innerHTML = `${head('Families', 'Each family is its own group: its own family code, leaderboards and friends list. People only see and invite others in their own family.', '<button class="btn primary" data-act="add-family">+ New family</button>')}
+  $view.innerHTML = `${head('Families', 'Each family has its own family code and family leaderboard. All families share the same games and tables, rank against each other on the Rankings page, and can add friends across families. "Games" counts games the family's members have played.', '<button class="btn primary" data-act="add-family">+ New family</button>')}
   <div class="grid g2">${S.families.map((f) => {
     const members = S.users.filter((u) => u.family.id === f.id);
     return `<div class="card fam">

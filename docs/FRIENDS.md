@@ -1,9 +1,32 @@
 # Friends
 
-Everyone in your family is your friend. People join a family with an invite link or
-the family code (a parent approves kids), so there are no friend requests to manage.
-A site admin can make more families from the admin panel (docs/ADMIN.md); each one is
-its own group, so people only see and invite friends in their own family.
+Everyone in your family is your friend automatically. People join a family with an invite
+link or the family code (a parent approves kids). A site admin can make more families from
+the admin panel (docs/ADMIN.md). All families share the same games, tables and leaderboards.
+
+**Friends from other families.** On the Friends page (or a player's profile) a parent or
+player account can search for players in other families by name or family name and send a
+friend request. Once the other person accepts, each shows up in the other's friends list
+with live presence (online, playing what) and they can invite each other to games. Either
+can remove the friendship. Kid and guest accounts can't send or receive requests from other
+families and aren't listed in search; they're friends with their own family only. Anyone can
+still sit at any table if they have its room code.
+
+Socket events: `friends:search { q }`, `friends:request { userId }` (accepts if they already
+asked you), `friends:accept { userId }`, `friends:remove { userId }`; the server sends
+`friends:request` to the person asked and `friends:changed` to both when the list changes.
+Stored in the `friendships` table (one row per pair, `pending` or `accepted`).
+
+## Families on one site
+
+- **Players page** (`/players`) lists everyone on the site, grouped by family. Every profile
+  (`/players/:id`) is visible to everyone: ranks per game, overall rank and position, recent games.
+- **Game page** leaderboards have three tabs: Everyone, your family, and Families.
+- **Family rankings** (`/rankings`): families ranked overall and in each game. A family's score
+  is the average of its best 3 players (fewer if fewer have played), so bigger families don't
+  win on headcount. Wins and games played are shown alongside.
+- Tables can mix families. Every player's stats and ranks count wherever they played; the match
+  is filed under the host's family (external games: the first seated player's).
 
 ## What players see
 
