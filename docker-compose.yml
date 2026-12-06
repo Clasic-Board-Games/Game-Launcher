@@ -22,6 +22,7 @@ include:
   - path: games/tessera/compose.yml
     project_directory: .
   - path: games/warcrown/compose.yml
+  - path: games/broadside/compose.yml
     project_directory: .
 
 services:

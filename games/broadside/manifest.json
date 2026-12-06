@@ -1,0 +1,159 @@
+{
+  "id": "broadside",
+  "name": "Broadside",
+  "version": "0.1.0",
+  "status": "beta",
+  "tagline": "Hide your fleet, call your shots and sink theirs first, with three ranked modes and four bot levels.",
+  "description": "A naval strike game on tilted 3D oceans. Place five ships on a 10 by 10 grid, then trade shots with your opponent: missiles streak in, hits burst into flame, and sunk ships slip under the waves. Play Classic (one shot a turn), Salvo (a shot for every ship still afloat) or Hidden Salvo (you only hear how many hit), each on its own ranked ladder, or set up a casual or kids table with house rules, the aim helper and a turn timer. Practise against bots from Easy to Expert. Plays upright on phones and side by side on computers. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
+  "category": "Board game",
+  "players": {
+    "min": 2,
+    "max": 2
+  },
+  "durationMinutes": 15,
+  "cover": {
+    "image": "assets/cover.jpg",
+    "position": "left center",
+    "colors": [
+      "#FF5A36",
+      "#E8A91C",
+      "#0B2338"
+    ]
+  },
+  "external": {
+    "url": "/play/broadside",
+    "$comment": "The game runs on the same server: Caddy sends this path to the broadside container. GAME_URL_BROADSIDE overrides it (a path or a full address)."
+  },
+  "stats": [
+    {
+      "key": "won",
+      "label": "Wins",
+      "aggregate": "sum"
+    },
+    {
+      "key": "shipsSunk",
+      "label": "Ships sunk",
+      "aggregate": "sum"
+    },
+    {
+      "key": "hits",
+      "label": "Hits",
+      "aggregate": "sum"
+    },
+    {
+      "key": "shotsFired",
+      "label": "Shots fired",
+      "aggregate": "sum"
+    },
+    {
+      "key": "accuracy",
+      "label": "Best accuracy %",
+      "aggregate": "max"
+    },
+    {
+      "key": "shipsLeft",
+      "label": "Most ships left in a win",
+      "aggregate": "max"
+    }
+  ],
+  "ranking": {
+    "type": "openskill",
+    "label": "Classic rating",
+    "description": "OpenSkill rating on the Classic ladder (Salvo and Hidden Salvo are ranked separately in the game)",
+    "ladders": [
+      {
+        "key": "classic",
+        "label": "Classic"
+      },
+      {
+        "key": "salvo",
+        "label": "Salvo"
+      },
+      {
+        "key": "hidden",
+        "label": "Hidden Salvo"
+      }
+    ],
+    "primaryLadder": "classic",
+    "tiers": [
+      {
+        "min": 0,
+        "name": "Deckhand",
+        "color": "#E5E7EB",
+        "textColor": "#374151"
+      },
+      {
+        "min": 1000,
+        "name": "Ensign",
+        "color": "#DCEBF5",
+        "textColor": "#0B3858"
+      },
+      {
+        "min": 1200,
+        "name": "Lieutenant",
+        "color": "#DBEAFE",
+        "textColor": "#1E3A8A"
+      },
+      {
+        "min": 1400,
+        "name": "Captain",
+        "color": "#FDE7C7",
+        "textColor": "#7A4100"
+      },
+      {
+        "min": 1600,
+        "name": "Commodore",
+        "color": "#FFE1D8",
+        "textColor": "#9A2A12"
+      },
+      {
+        "min": 1800,
+        "name": "Admiral",
+        "color": "#14161B",
+        "textColor": "#E8A91C"
+      }
+    ]
+  },
+  "leaderboard": {
+    "columns": [
+      "rank",
+      "score",
+      "played",
+      "wins",
+      "winRate",
+      "stat:shipsSunk",
+      "stat:accuracy"
+    ],
+    "sortBy": "score"
+  },
+  "icon": "assets/icon.svg",
+  "profileStats": [
+    "stat:shipsSunk",
+    "stat:accuracy",
+    "stat:hits",
+    "winRate"
+  ],
+  "familyTotals": [
+    {
+      "stat": "shipsSunk",
+      "aggregate": "sum",
+      "label": "Ships sunk"
+    },
+    {
+      "stat": "shotsFired",
+      "aggregate": "sum",
+      "label": "Shots fired"
+    },
+    {
+      "stat": "hits",
+      "aggregate": "sum",
+      "label": "Hits"
+    },
+    {
+      "stat": "accuracy",
+      "aggregate": "max",
+      "label": "Best accuracy %"
+    }
+  ],
+  "banner": "assets/banner-wide.jpg"
+}
