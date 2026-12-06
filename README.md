@@ -11,6 +11,8 @@ rating" with titles, Tic-Tac-Toe ranks by XP and levels, and Skyline Syndicate
 and Low Tide each rank by OpenSkill on their own Classic, Quick and Marathon ladders. On top of that,
 every ranked game with two or more people feeds one family-wide **Family rank**.
 
+Kids can be signed in by the family's **Family Hub** (the 🎲 Family Games tile on their computers): **[docs/FAMILY_HUB.md](docs/FAMILY_HUB.md)**.
+
 Writing a game? Read **[docs/GAME_PLUGINS.md](docs/GAME_PLUGINS.md)**. A game
 that runs on its own server (like Skyline Syndicate) connects as an **external
 game** instead: see **[docs/LAUNCHER_SYNC.md](docs/LAUNCHER_SYNC.md)**.
@@ -129,6 +131,7 @@ server/
   skill.js     OpenSkill ratings (external games' ladders and the family rank)
   sync.js      /api/v1 sync API for external games (tokens, settings, results)
   tokens.js    signs player tokens (ES256) and publishes /api/v1/jwks.json
+  hub.js       Family Hub sign-in for the kids' computers (docs/FAMILY_HUB.md)
   auth.js      passwords, PINs, sessions
   db.js        SQLite schema
 public/        the launcher's web pages (plain JavaScript, no build step)

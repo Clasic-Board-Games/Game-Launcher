@@ -13,6 +13,7 @@ const { createSyncApi } = require('./sync');
 const { createFriends } = require('./friends');
 const { createAdmin } = require('./admin');
 const { createLoadMonitor, defaultDataDir } = require('./load');
+const { createHub } = require('./hub');
 
 const ROOT = path.join(__dirname, '..');
 
@@ -39,6 +40,11 @@ function createApp({
   // Admin panel API; wired up below once sockets and rooms exist.
   let adminApi = null;
   app.use('/api/admin', (req, res, next) => adminApi(req, res, next));
+  // Family Hub sign-in for the kids' computers (docs/FAMILY_HUB.md).
+  let roomManager = null;
+  const hub = createHub({ db, games, tokens, secureCookies, log, getRooms: () => roomManager?.rooms });
+  app.use('/api/hub', hub.router);
+  app.get('/hub-login', hub.loginPage);
   app.use('/api', createApi({ db, games, tokens, secureCookies }));
 
   // Each playable game's client folder is served at /games/<id>/<client folder>/.
@@ -62,17 +68,17 @@ function createApp({
   // it inside its game frame, and a second launcher menu there is confusing.
   app.get(/^\/play(?:\/|$)/, (req, res) => res.status(503).type('html').send(gameDownPage(games, req.path)));
   // Single-page app: every other page loads the shell.
-  app.get(/^\/(?!api\/|games\/|game-assets\/|socket\.io\/|play(?:\/|$)|admin(?:\/|$)).*/, (_req, res) => res.sendFile(path.join(ROOT, 'public', 'index.html')));
+  app.get(/^\/(?!api\/|games\/|game-assets\/|socket\.io\/|hub-login$|play(?:\/|$)|admin(?:\/|$)).*/, (_req, res) => res.sendFile(path.join(ROOT, 'public', 'index.html')));
 
   const server = http.createServer(app);
   const io = new Server(server);
   let friends = null;
-  const roomManager = createRoomManager({ io, db, games, log, onUsers: (ids) => friends?.touch(ids) });
+  roomManager = createRoomManager({ io, db, games, log, onUsers: (ids) => friends?.touch(ids) });
   friends = createFriends({ io, db, games, rooms: roomManager.rooms, log });
   const load = createLoadMonitor({ dataDir: defaultDataDir(dbFile), games, io, rooms: roomManager.rooms });
   adminApi = createAdmin({ db, games, io, rooms: roomManager.rooms, friends, load, secureCookies, adminPassword });
   server.on('close', () => load.stop());
-  return { app, server, io, db, games, tokens, roomManager, friends, load };
+  return { app, server, io, db, games, tokens, roomManager, friends, load, hub };
 }
 
 if (require.main === module) {
