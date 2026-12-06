@@ -1,0 +1,164 @@
+{
+  "id": "kingfall",
+  "name": "Kingfall",
+  "version": "0.1.0",
+  "status": "beta",
+  "tagline": "3D chess with real clocks, a ranked ladder for every speed and four bot levels.",
+  "description": "Classic chess on a tilted 3D board, with every official rule: castling, en passant, promotion, check and mate, stalemate, repetition and 50-move draws, draw offers and flag fall. Play the family on Blitz, Rapid or Classical clocks (each its own ladder, Pawn to King), set up a casual table with any clock, or practise against bots from Easy to Expert with hints and takebacks. Plays on phones and computers. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
+  "category": "Board game",
+  "players": {
+    "min": 2,
+    "max": 2
+  },
+  "durationMinutes": 20,
+  "cover": {
+    "image": "assets/cover.jpg",
+    "position": "left center",
+    "colors": [
+      "#E8A91C",
+      "#FF5A36",
+      "#14161B"
+    ]
+  },
+  "external": {
+    "url": "/play/kingfall",
+    "$comment": "The game runs on the same server: Caddy sends this path to the kingfall container. GAME_URL_KINGFALL overrides it (a path or a full address)."
+  },
+  "stats": [
+    {
+      "key": "won",
+      "label": "Wins",
+      "aggregate": "sum"
+    },
+    {
+      "key": "drawn",
+      "label": "Draws",
+      "aggregate": "sum"
+    },
+    {
+      "key": "checkmates",
+      "label": "Checkmates",
+      "aggregate": "sum"
+    },
+    {
+      "key": "captures",
+      "label": "Pieces captured",
+      "aggregate": "sum"
+    },
+    {
+      "key": "checks",
+      "label": "Checks given",
+      "aggregate": "sum"
+    },
+    {
+      "key": "promotions",
+      "label": "Promotions",
+      "aggregate": "sum"
+    },
+    {
+      "key": "moves",
+      "label": "Moves played",
+      "aggregate": "sum"
+    }
+  ],
+  "ranking": {
+    "type": "openskill",
+    "label": "Blitz rating",
+    "description": "OpenSkill rating on the Blitz ladder (Rapid and Classical are ranked separately in the game)",
+    "ladders": [
+      {
+        "key": "blitz",
+        "label": "Blitz 3+2"
+      },
+      {
+        "key": "rapid",
+        "label": "Rapid 10+5"
+      },
+      {
+        "key": "classical",
+        "label": "Classical 30+20"
+      }
+    ],
+    "primaryLadder": "blitz",
+    "tiers": [
+      {
+        "min": 0,
+        "name": "Pawn",
+        "color": "#F5DCCB",
+        "textColor": "#7C2D12"
+      },
+      {
+        "min": 1100,
+        "name": "Knight",
+        "color": "#E5E7EB",
+        "textColor": "#374151"
+      },
+      {
+        "min": 1250,
+        "name": "Bishop",
+        "color": "#DCFCE7",
+        "textColor": "#14532D"
+      },
+      {
+        "min": 1400,
+        "name": "Rook",
+        "color": "#DBEAFE",
+        "textColor": "#1E3A8A"
+      },
+      {
+        "min": 1600,
+        "name": "Queen",
+        "color": "#EDE9FE",
+        "textColor": "#4C1D95"
+      },
+      {
+        "min": 1800,
+        "name": "King",
+        "color": "#FDE7C7",
+        "textColor": "#7A4100"
+      }
+    ]
+  },
+  "leaderboard": {
+    "columns": [
+      "rank",
+      "score",
+      "played",
+      "wins",
+      "winRate",
+      "stat:checkmates",
+      "stat:drawn"
+    ],
+    "sortBy": "score"
+  },
+  "icon": "assets/icon.svg",
+  "profileStats": [
+    "stat:checkmates",
+    "stat:captures",
+    "stat:drawn",
+    "winRate"
+  ],
+  "familyTotals": [
+    {
+      "stat": "won",
+      "aggregate": "sum",
+      "label": "Games won"
+    },
+    {
+      "stat": "checkmates",
+      "aggregate": "sum",
+      "label": "Checkmates"
+    },
+    {
+      "stat": "captures",
+      "aggregate": "sum",
+      "label": "Pieces captured"
+    },
+    {
+      "stat": "moves",
+      "aggregate": "sum",
+      "label": "Moves played"
+    }
+  ],
+  "banner": "assets/banner-wide.jpg"
+}

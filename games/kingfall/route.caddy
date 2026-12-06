@@ -1,0 +1,5 @@
+# Kingfall: https://<site>/play/kingfall/ goes to its container, prefix stripped.
+redir /play/kingfall /play/kingfall/ 308
+handle_path /play/kingfall/* {
+	reverse_proxy kingfall:2567
+}
