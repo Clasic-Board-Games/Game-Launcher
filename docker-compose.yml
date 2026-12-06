@@ -27,6 +27,8 @@ include:
     project_directory: .
   - path: games/pipstorm/compose.yml
     project_directory: .
+  - path: games/last-card/compose.yml
+    project_directory: .
 
 services:
   launcher:

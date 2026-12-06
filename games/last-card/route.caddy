@@ -1,0 +1,5 @@
+# Last Card: https://<site>/play/last-card/ goes to its container, prefix stripped.
+redir /play/last-card /play/last-card/ 308
+handle_path /play/last-card/* {
+	reverse_proxy last-card:2567
+}
