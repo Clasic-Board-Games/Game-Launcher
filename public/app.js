@@ -1,4 +1,5 @@
 // Family game launcher: single-page front end. No build step.
+import { initFriends, attachSocket, reportPresence, topbarButton, bindTopbar, pageFriends, handleClick as friendsClick, handleSubmit as friendsSubmit, reloadFriends, clearFriends, refreshFriends } from './friends.js';
 const S = {
   me: null, family: null, colors: [], hasFamilies: true,
   games: [], socket: null, room: null, roomCode: null, game: null, playOpen: false, endArmed: false,
@@ -81,10 +82,12 @@ function show(html, h = {}) {
   if (focus) focus.focus();
 }
 $view.addEventListener('click', (e) => {
+  if (friendsClick(e)) return;
   const el = e.target.closest('[data-act]');
   if (el && handlers[el.dataset.act]) { e.preventDefault(); handlers[el.dataset.act](el, e); }
 });
 $view.addEventListener('submit', async (e) => {
+  if (e.target.closest('form.fr-picker')) { friendsSubmit(e); return; }
   const form = e.target.closest('form[data-submit]');
   if (!form || !handlers[form.dataset.submit]) return;
   e.preventDefault();
@@ -130,6 +133,7 @@ const routes = [
   [/^\/players(?:\/(\d+))?$/, (m) => pagePlayer(m[1] ? Number(m[1]) : S.me.id)],
   [/^\/family$/, () => pageFamily()],
   [/^\/me$/, () => pageMe()],
+  [/^\/friends$/, () => pageFriends()],
   [/^\/room\/([A-Za-z0-9]+)$/, (m) => pageRoom(m[1].toUpperCase())],
 ];
 
@@ -146,6 +150,7 @@ async function route() {
     if (!S.me && !opts?.public) return pageAuth();
     renderTop();
     try { await fn(m); } catch (e) { show(`<div class="card"><h2>Something went wrong</h2><p class="muted">${esc(e.message)}</p><a class="btn primary" href="/">Back to the library</a></div>`); }
+    reportPresence();
     return;
   }
   if (!S.me) return pageAuth();
@@ -167,12 +172,15 @@ function renderTop() {
     </nav>
     ${S.playingGame ? `<span class="playing-chip">Playing ${esc(S.playingGame.name)}</span>
       <button type="button" class="fs-btn" id="gameFsBtn">Full screen</button>` : ''}
+    ${topbarButton()}
     <a class="me-chip" href="/me">${av(S.me, 32)}<span>${esc(S.me.name)}</span></a>
   </div>`;
+  bindTopbar();
   const fs = document.getElementById('gameFsBtn');
   if (fs) fs.onclick = () => {
-    const frame = document.getElementById('gameFrame');
-    try { frame?.requestFullscreen?.().catch(() => {}); } catch { /* not allowed */ }
+    // The stage (game frame plus the friends bubble) goes full screen, not the bare frame.
+    const stage = document.getElementById('gameStage') || document.getElementById('gameFrame');
+    try { stage?.requestFullscreen?.().catch(() => {}); } catch { /* not allowed */ }
   };
   sizePlayOverlay();
 }
@@ -355,6 +363,11 @@ async function pageLibrary() {
           : '<p class="muted">No games yet. Host one and the results show up here.</p>'}
       </div>
       <div class="card stack">
+        <div class="row" style="justify-content:space-between"><h2>Friends</h2><span class="small" style="font-weight:800;color:#166534" id="friendsCardCount"></span></div>
+        <div id="friendsCard" class="stack" style="gap:4px"></div>
+        <a class="btn sm outline" href="/friends" style="align-self:flex-start">All friends</a>
+      </div>
+      <div class="card stack">
         <h2>Family</h2>
         <p class="muted" style="margin:0">${fam.members.length} member${fam.members.length === 1 ? '' : 's'}${fam.invites.length ? ` · ${fam.invites.length} invite${fam.invites.length === 1 ? '' : 's'} pending` : ''}${fam.pending.length ? ` · ${fam.pending.length} waiting for approval` : ''}</p>
         <div class="row" style="gap:8px">${fam.members.map((m) => `<a href="/players/${m.id}" title="${esc(m.name)}">${av(m)}</a>`).join('')}</div>
@@ -376,6 +389,7 @@ async function pageLibrary() {
     host: (el) => hostRoom(el.dataset.game),
     joinRoom: async (f) => go(`/room/${f.code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '')}`),
   });
+  refreshFriends();
 }
 
 // ---------- game detail ----------
@@ -573,6 +587,7 @@ async function pageMe() {
     logout: async () => {
       await api('POST', '/logout');
       S.socket?.disconnect(); S.socket = null; S.me = null; S.family = null;
+      clearFriends();
       go('/', { replace: true });
     },
   });
@@ -603,9 +618,7 @@ function socket() {
     postToFrame({ type: 'state', view: payload.view, ctx: payload.ctx });
     if (S.playOpen) { renderPlayBar(); renderResultsLayer(); }
   });
-  s.on('invite', (inv) => {
-    toast(`${esc(inv.from)} invited you to play ${esc(inv.gameName)}.`, { ms: 30000, actions: [{ label: 'Join', run: () => go(`/room/${inv.code}`) }] });
-  });
+  attachSocket(s);
   return s;
 }
 
@@ -716,7 +729,7 @@ function renderLobby() {
   };
   handlers = {
     copyLink: () => copy(`${location.origin}/room/${r.code}`),
-    invite: async (el) => { try { await emit('room:invite', { userId: Number(el.dataset.id) }); toast(`Invite sent to ${esc(el.dataset.name)}.`); } catch (e) { toast(esc(e.message), { error: true }); } },
+    invite: async (el) => { try { await emit('friends:invite', { userId: Number(el.dataset.id), roomCode: r.code }); toast(`Invite sent to ${esc(el.dataset.name)}.`); } catch (e) { toast(esc(e.message), { error: true }); } },
     kick: (el) => emit('room:kick', { userId: Number(el.dataset.id) }).catch((e) => toast(esc(e.message), { error: true })),
     opt: (el) => {
       const o = g.options.find((x) => x.key === el.dataset.key);
@@ -903,13 +916,14 @@ async function boot(path) {
   if (S.me) {
     socket();
     await refreshFamilyCache();
+    if (!S.games.length) S.games = (await api('GET', '/games').catch(() => ({ games: [] }))).games;
     document.title = brand();
   }
   if (path) go(path, { replace: true }); else route();
 }
 
 // Keep the room's lobby fresh when people join the family mid-session.
-window.addEventListener('focus', () => { if (S.me) refreshFamilyCache(); });
+window.addEventListener('focus', () => { if (S.me) { refreshFamilyCache(); reloadFriends(); } });
 
 // The launcher never runs inside a frame. If it lands in one (a game's address that
 // fell back to the launcher, or any page framed by mistake), show a short note
@@ -917,4 +931,7 @@ window.addEventListener('focus', () => { if (S.me) refreshFamilyCache(); });
 if (window.self !== window.top) {
   document.getElementById('topbar').hidden = true;
   document.getElementById('view').innerHTML = '<div class="card" style="max-width:520px;margin:40px auto"><h2>This game isn\'t available right now</h2><p class="muted" style="margin:0">It may still be starting. Go back to the library and try again in a minute.</p></div>';
-} else boot().catch((e) => show(`<div class="card"><h2>Can't reach the server</h2><p class="muted">${esc(e.message)}</p></div>`));
+} else {
+  initFriends({ S, emit, esc, av, go, toast, gameById, show, games: () => S.games });
+  boot().catch((e) => show(`<div class="card"><h2>Can't reach the server</h2><p class="muted">${esc(e.message)}</p></div>`));
+}

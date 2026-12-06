@@ -137,6 +137,7 @@ examples/      example plug-ins to copy (not loaded)
 games.json     games that live in their own repos
 scripts/sync-games.js   fetches those into .games/
 docs/GAME_PLUGINS.md    how to write a game plug-in
+docs/FRIENDS.md         friends: who's online, invites, watching
 test/          node:test suites
 ```
 
