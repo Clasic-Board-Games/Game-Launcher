@@ -5,6 +5,7 @@ const stats = require('./stats');
 const { publicManifest } = require('./games');
 const { tx, ensureAdmin } = require('./db');
 const skill = require('./skill');
+const { SHARED_DEFAULTS } = require('./sync');
 
 const COLORS = ['#1D4ED8', '#B4235A', '#0F766E', '#7C3AED', '#B45309', '#334155', '#BE123C', '#15803D'];
 const INVITE_DAYS = 7;
@@ -356,11 +357,17 @@ function createApi({ db, games, tokens, secureCookies = false }) {
     res.json({ url: `${g.manifest.external.url}/#lt=${encodeURIComponent(token)}`, expiresIn: tokens.ttlSeconds });
   });
 
-  // Mic, camera and volume settings shared by every game (games read them through the sync API).
-  const SHARED_KEYS = { micVolume: 'volume', speakerVolume: 'volume', noiseSuppression: 'boolean' };
+  // Audio & video settings shared by every game (public/av.js; games read them through the sync API
+  // and from the launcher, see docs/LAUNCHER_SYNC.md "Audio & video"). Which mic, speakers and camera
+  // to use is NOT here: device ids differ per computer, so the browser keeps those.
+  const SHARED_KEYS = {
+    micVolume: 'volume', speakerVolume: 'volume', gameVolume: 'volume',
+    noiseSuppression: 'boolean', echoCancellation: 'boolean', autoGainControl: 'boolean',
+    pushToTalk: 'boolean', joinMuted: 'boolean', joinCamera: 'boolean', pttKey: 'key',
+  };
   const sharedSettings = (userId) => {
     const row = db.prepare(`SELECT data FROM user_settings WHERE user_id = ? AND scope = 'shared'`).get(userId);
-    return { micVolume: 80, speakerVolume: 70, noiseSuppression: true, ...(row ? JSON.parse(row.data) : {}) };
+    return { ...SHARED_DEFAULTS, ...(row ? JSON.parse(row.data) : {}) };
   };
   api.get('/me/settings', auth.requireUser, (req, res) => res.json({ shared: sharedSettings(req.user.id) }));
   api.put('/me/settings', auth.requireUser, (req, res) => {
@@ -369,6 +376,7 @@ function createApi({ db, games, tokens, secureCookies = false }) {
       const v = req.body?.shared?.[k];
       if (v === undefined) continue;
       if (kind === 'volume') next[k] = Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
+      else if (kind === 'key') { if (typeof v === 'string' && /^[A-Za-z0-9]{1,24}$/.test(v)) next[k] = v; }
       else next[k] = !!v;
     }
     db.prepare(`INSERT INTO user_settings (user_id, scope, data, updated_at) VALUES (?, 'shared', ?, ?)

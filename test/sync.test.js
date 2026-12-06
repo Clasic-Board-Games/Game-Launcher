@@ -103,7 +103,7 @@ test('external game sync: tokens, settings, results, ratings', async (t) => {
 
   // Settings: defaults, merge, unknown keys kept, shared settings visible to the launcher's own page.
   let s = await dadApi('GET', `/me/settings?game=${GAME}`);
-  assert.deepEqual(s.body, { shared: { micVolume: 80, speakerVolume: 70, noiseSuppression: true }, game: {} });
+  assert.deepEqual(s.body, { shared: { micVolume: 80, speakerVolume: 70, gameVolume: 80, noiseSuppression: true, echoCancellation: true, autoGainControl: true, pushToTalk: false, pttKey: 'Space', joinMuted: false, joinCamera: false }, game: {} });
   s = await dadApi('PUT', `/me/settings?game=${GAME}`, { shared: { micVolume: 40 }, game: { avatar: 'tower', futureKey: [1, 2] } });
   assert.equal(s.body.shared.micVolume, 40);
   assert.equal(s.body.shared.speakerVolume, 70);
@@ -111,6 +111,18 @@ test('external game sync: tokens, settings, results, ratings', async (t) => {
   assert.deepEqual(s.body.game, { avatar: 'tower', futureKey: [1, 2], seatColor: '#ff5a36' });
   assert.equal((await dad('GET', '/me/settings')).shared.micVolume, 40);
   assert.equal((await dadApi('GET', '/me/settings?game=dice-dash')).status, 403);
+
+  // The launcher's Audio & video page: new keys are checked, bad values are ignored or clamped.
+  let av = await dad('PUT', '/me/settings', { shared: { pushToTalk: 1, pttKey: 'KeyV', joinMuted: true, gameVolume: 250, speakerVolume: -4, nope: 1 } });
+  assert.equal(av.shared.pushToTalk, true);
+  assert.equal(av.shared.pttKey, 'KeyV');
+  assert.equal(av.shared.joinMuted, true);
+  assert.equal(av.shared.gameVolume, 100);
+  assert.equal(av.shared.speakerVolume, 0);
+  assert.equal(av.shared.nope, undefined);
+  av = await dad('PUT', '/me/settings', { shared: { pttKey: '<script>' } });
+  assert.equal(av.shared.pttKey, 'KeyV');
+  assert.equal((await dadApi('GET', `/me/settings?game=${GAME}`)).body.shared.pttKey, 'KeyV');
 
   // Results: bad signature, then a ranked match with a bot.
   const result = {

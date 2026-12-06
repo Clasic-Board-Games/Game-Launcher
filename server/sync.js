@@ -12,7 +12,12 @@ const skill = require('./skill');
 const { avatarUrl } = require('./avatar');
 
 const SIGNATURE_WINDOW_S = 300;
-const SHARED_DEFAULTS = { micVolume: 80, speakerVolume: 70, noiseSuppression: true };
+// Audio & video settings every game uses (set on the launcher's Audio & video page).
+const SHARED_DEFAULTS = {
+  micVolume: 80, speakerVolume: 70, gameVolume: 80,
+  noiseSuppression: true, echoCancellation: true, autoGainControl: true,
+  pushToTalk: false, pttKey: 'Space', joinMuted: false, joinCamera: false,
+};
 const MAX_SETTINGS_BYTES = 16 * 1024;
 
 const envKey = (id) => id.toUpperCase().replace(/-/g, '_');
@@ -257,4 +262,4 @@ function createSyncApi({ db, games, tokens, log = console }) {
   return api;
 }
 
-module.exports = { createSyncApi, signatureOk, resultSecret };
+module.exports = { SHARED_DEFAULTS, createSyncApi, signatureOk, resultSecret };

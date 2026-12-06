@@ -82,6 +82,35 @@ table id. Accepting opens `/game/<id>/play?join=<table>`, which opens the game a
 `<game url>/#lt=<token>&join=<table>`; the game joins that table as soon as its lobby connects.
 Once the invited friend sits down, their invite turns `seated` and drops off the list.
 
+## Audio & video (one settings page for every game)
+
+Players set their microphone, speakers, camera, volumes and voice options once, on the launcher's
+**Audio & video** page (`/settings/audio-video`, linked from Your profile). During play the same
+settings open as a pop-up from the gear button in the top bar, or the gear bubble in full screen.
+Games don't keep their own copies; they read these and apply changes live, even mid-call.
+
+| Setting | Where it's kept | Notes |
+| --- | --- | --- |
+| `micId`, `speakerId`, `camId` | this browser only (`localStorage` `fgl-av-device`) | Device ids differ per computer. `''` = system default. Old per-game picks (`ss-device`, `ih-device`, …) are taken over once. |
+| `speakerVolume`, `gameVolume`, `micVolume` (0–100) | account (`user_settings` scope `shared`) | `speakerVolume` = voice chat, `gameVolume` = the game's own sounds. |
+| `noiseSuppression`, `echoCancellation`, `autoGainControl` | account | Passed to the browser's mic capture. |
+| `pushToTalk`, `pttKey` | account | `pttKey` is a `KeyboardEvent.code` (`Space`, `KeyV`, …). |
+| `joinMuted`, `joinCamera` | account | Join a table's voice muted; turn the camera on when joining (games with cameras). |
+
+How a game gets them (all games run on this site under `/play/<id>/`, so they share storage):
+
+- At start: `localStorage` `fgl-av` holds the combined settings (the launcher writes it).
+- Live: the browser's `storage` event, plus `{ fgl: 1, type: 'av', settings }` posted to the game frame
+  when the game says `hello` and after every change.
+- The game opens the pop-up with `{ fgl: 1, type: 'av-open' }` (outside the launcher it opens the page in a new tab).
+- Fallback: `GET /api/v1/me/settings` → `shared` has the account settings (no device ids).
+
+Game side: `packages/client/src/launcher-av.ts` (same file in every game repo) with `av.get()`,
+`av.onChange()`, `av.open()` and `av.showSummary()`. The shared `voice.ts` reads it for LiveKit's
+capture options, switches devices with `switchActiveDevice` and restarts the mic track when an option
+changes, and handles the push-to-talk key. Keep `adaptiveStream: false` there (camera cards are painted
+onto the 3D canvas, so LiveKit would pause them). Launcher side: `public/av.js`.
+
 ## Adding an external game
 
 `games/<id>/manifest.json` with an `external` block and (usually) `openskill` ranking. No
