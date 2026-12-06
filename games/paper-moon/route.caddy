@@ -1,0 +1,5 @@
+# Paper Moon Casino: https://<site>/play/paper-moon/ goes to its container, prefix stripped.
+redir /play/paper-moon /play/paper-moon/ 308
+handle_path /play/paper-moon/* {
+	reverse_proxy paper-moon:2567
+}

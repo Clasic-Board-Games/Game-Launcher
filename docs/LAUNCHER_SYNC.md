@@ -156,3 +156,46 @@ another server needs that block removed from the `Caddyfile`.
 
 The signing key is created on first start and kept in the database (`signing_keys`), so back up
 the database file as usual. If it is lost, players just reopen the game from the launcher.
+
+## Casino chip bank
+
+Paper Moon Casino (`games/paper-moon`, code in Clasic-Board-Games/Casino) is one external game with five tables.
+Its manifest has a `casino` block, which tells the launcher:
+
+* **Kid accounts need a parent's switch.** A kid sees nothing of the casino (no tile, no game page, no launch,
+  no player token) until a parent turns on **Casino** next to them on the Family page (`PATCH /api/members/:id
+  { casinoEnabled }`, stored in `users.casino_enabled`).
+* **Chips instead of ranks.** The casino's game page shows your chip bank, how to earn chips, the chip boards for
+  your family and everyone (chips now, biggest table win this week) and your recent bank entries (`GET /api/casino`).
+  Profiles show a player's chips. The casino posts no match results.
+* **The launcher owns every wallet** (`server/casino.js`, tables `casino_wallets`, `casino_ledger`,
+  `casino_settlements`). Play money only: chips are never sold, bought or cashed out.
+
+| Rule | Chips |
+| --- | --- |
+| First time in the casino | 10,000 |
+| Daily streak bonus (first casino visit each day) | days 1 to 7: 100, 150, 200, 300, 400, 500, 1,000; day 7 repeats while the streak lasts; a missed day restarts at day 1 |
+| Daily top-up, once a day, when under 5,000 | back up to 5,000 |
+| Rescue grant, once a day, at zero | +1,000 |
+| Winning any other game | +250 ranked win, +50 win against bots (added to the `/v1/matches` reply as `chipBonuses`) |
+
+Days roll over at midnight in `CASINO_TIME_ZONE` (default `America/Denver`). A bank never goes below zero.
+
+The casino's game server calls these, all `POST` and signed exactly like match results (`X-Game-Id: paper-moon`,
+`X-Game-Signature`, secret `GAME_RESULT_SECRET_PAPER_MOON`). Only a game whose manifest has `casino` may call them.
+
+```
+POST /v1/casino/wallets      { playerIds: ["12", ...], checkin?: true }
+  → { wallets: { "12": { allowed: true, chips, streak, checkedInToday, nextStreakBonus, streakTable,
+                         canTopUp, topUpTo, toppedUpToday, canRescue, rescue, rescuedToday,
+                         checkin: { bonus, day } | null } } }        (a kid without the switch: { allowed: false })
+POST /v1/casino/claim        { playerId, kind: "topup" | "rescue" }      → 200 { ok, added, wallet } | 409 { ok: false, error, wallet }
+POST /v1/casino/settle       { ref, entries: [ { playerId, delta, note? } ] }
+  → 201 { ref, balances: { "12": 11000 } }    (same ref again → 200 with the first reply; nothing moves twice)
+POST /v1/casino/leaderboard  { playerId, board: "chips" | "win", scope: "family" | "site" } → { rows: [ { playerId, displayName, familyName, value } ] }
+POST /v1/casino/history      { playerId }   → { entries: [ { delta, balance, reason, note, at } ] }   (last 25)
+```
+
+The casino server keeps one in-memory view of each seated player's bank for all its tables, takes bets against
+it, and settles each finished round with one `settle` call (ref = table id + round number), retrying from its
+outbox until the launcher confirms.

@@ -10,6 +10,7 @@ const express = require('express');
 const { tx } = require('./db');
 const skill = require('./skill');
 const { avatarUrl } = require('./avatar');
+const { createCasino, casinoAllowed, isCasinoGame } = require('./casino');
 
 const SIGNATURE_WINDOW_S = 300;
 // Audio & video settings every game uses (set on the launcher's Audio & video page).
@@ -35,7 +36,7 @@ function signatureOk(header, rawBody, secret) {
   return crypto.timingSafeEqual(want, Buffer.from(m[2], 'hex'));
 }
 
-function createSyncApi({ db, games, tokens, log = console }) {
+function createSyncApi({ db, games, tokens, casino = createCasino({ db }), log = console }) {
   const api = express.Router();
   const external = () => [...games.values()].filter((g) => g.manifest.kind === 'external');
 
@@ -71,7 +72,8 @@ function createSyncApi({ db, games, tokens, log = console }) {
     let claims;
     try { claims = tokens.verify(h.slice(7)); } catch { return bad(res, 'Sign in again.', 401); }
     const user = db.prepare(`SELECT * FROM users WHERE id = ? AND status = 'active'`).get(Number(claims.sub));
-    if (!user || !gameOf(claims.aud)) return bad(res, 'Sign in again.', 401);
+    if (!user || user.disabled || !gameOf(claims.aud)) return bad(res, 'Sign in again.', 401);
+    if (isCasinoGame(gameOf(claims.aud).manifest) && !casinoAllowed(user)) return bad(res, 'A parent needs to switch the casino on for you.', 403);
     req.player = user; req.tokenGame = claims.aud;
     next();
   }
@@ -240,7 +242,17 @@ function createSyncApi({ db, games, tokens, log = console }) {
           if (x && r.ladder === primary) score.run(id, h.user.id, x.after, Date.now());
         }
       }
-      const out = { matchId: r.matchId, ratings: [...ratings.values()] };
+      // Paper Moon Casino chips for winning any other game: +250 ranked, +50 beating bots.
+      const chipBonuses = [];
+      if (!isCasinoGame(g.manifest)) {
+        const vsBots = r.seats.some((s) => s.bot);
+        for (const h of humans) {
+          if (h.place !== bestPlace) continue;
+          const chips = casino.creditWin(h.user.id, { ranked: rateIt, vsBots, gameName: g.manifest.name, ref: key });
+          if (chips) chipBonuses.push({ playerId: String(h.user.id), chips });
+        }
+      }
+      const out = { matchId: r.matchId, ratings: [...ratings.values()], ...(chipBonuses.length ? { chipBonuses } : {}) };
       db.prepare('INSERT INTO external_results (match_key, game_id, local_match_id, reply, received_at) VALUES (?, ?, ?, ?, ?)')
         .run(key, id, localId, JSON.stringify(out), Date.now());
       return out;
@@ -256,6 +268,82 @@ function createSyncApi({ db, games, tokens, log = console }) {
     db.prepare('INSERT INTO reports (game_id, family_id, from_user, about_user, body, received_at) VALUES (?, ?, ?, ?, ?, ?)')
       .run(req.game.manifest.id, fam, from, num(b.about?.id ?? b.about), JSON.stringify(b).slice(0, 32 * 1024), Date.now());
     res.status(202).json({ ok: true });
+  });
+
+  // ---- Casino chip bank (signed calls from the casino's game server) ---------
+  // The casino server reads and moves chips for players at its tables. All calls are POST so the
+  // body is signed. See docs/LAUNCHER_SYNC.md "Casino chip bank".
+  function casinoGame(req, res, next) {
+    if (!isCasinoGame(req.game.manifest)) return bad(res, 'Only the casino can use the chip bank.', 403);
+    next();
+  }
+  const casinoPlayer = (res, id) => {
+    const u = /^\d+$/.test(String(id ?? '')) ? db.prepare('SELECT * FROM users WHERE id = ?').get(Number(id)) : null;
+    if (!u) { bad(res, 'Unknown player.', 404); return null; }
+    if (!casinoAllowed(u) || u.disabled || u.status !== 'active') { bad(res, 'That player can’t use the casino.', 403); return null; }
+    return u;
+  };
+
+  // { playerIds: [...], checkin?: true } -> { wallets: { <id>: summary + checkin } }. Players who can't use the
+  // casino (kids without the parent switch) come back as { allowed: false }.
+  api.post('/casino/wallets', signed, casinoGame, (req, res) => {
+    const ids = Array.isArray(req.body?.playerIds) ? req.body.playerIds.slice(0, 50) : [];
+    const wallets = {};
+    for (const id of ids) {
+      const u = /^\d+$/.test(String(id)) ? db.prepare('SELECT * FROM users WHERE id = ?').get(Number(id)) : null;
+      if (!u || !casinoAllowed(u) || u.disabled || u.status !== 'active') { wallets[id] = { allowed: false }; continue; }
+      const checkin = req.body.checkin ? casino.checkin(u.id) : null;
+      wallets[id] = { allowed: true, ...casino.summary(u.id), checkin };
+    }
+    res.json({ wallets });
+  });
+
+  // { playerId, kind: 'topup' | 'rescue' }
+  api.post('/casino/claim', signed, casinoGame, (req, res) => {
+    const u = casinoPlayer(res, req.body?.playerId);
+    if (!u) return;
+    const r = casino.claim(u.id, String(req.body.kind || ''));
+    res.status(r.ok ? 200 : 409).json({ ...r, wallet: casino.summary(u.id) });
+  });
+
+  // { ref, entries: [{ playerId, delta, note? }] }: one table round. Idempotent on ref.
+  api.post('/casino/settle', signed, casinoGame, (req, res) => {
+    const b = req.body || {};
+    if (typeof b.ref !== 'string' || !b.ref || b.ref.length > 100 || !Array.isArray(b.entries) || b.entries.length > 50) {
+      return bad(res, 'Settlement needs ref and entries.', 422);
+    }
+    const entries = [];
+    for (const e of b.entries) {
+      const u = /^\d+$/.test(String(e?.playerId ?? '')) ? db.prepare('SELECT * FROM users WHERE id = ?').get(Number(e.playerId)) : null;
+      if (!u) { log.warn(`[casino] settle ${b.ref}: unknown player ${e?.playerId}, skipped`); continue; }
+      if (!Number.isFinite(Number(e.delta))) return bad(res, 'Every entry needs a numeric delta.', 422);
+      entries.push({ userId: u.id, delta: Number(e.delta), note: e.note, reason: 'table' });
+    }
+    try {
+      const r = casino.settle(b.ref, entries, req.game.manifest.id);
+      const balances = {};
+      for (const [k, v] of Object.entries(r.balances)) balances[String(k)] = v;
+      res.status(r.duplicate ? 200 : 201).json({ ref: b.ref, balances });
+    } catch (e) {
+      if (e.status) return bad(res, e.message, e.status);
+      throw e;
+    }
+  });
+
+  // { playerId, board: 'chips' | 'win', scope: 'family' | 'site' }
+  api.post('/casino/leaderboard', signed, casinoGame, (req, res) => {
+    const u = casinoPlayer(res, req.body?.playerId);
+    if (!u) return;
+    const board = req.body.board === 'win' ? 'win' : 'chips';
+    res.json({ board, scope: req.body.scope === 'family' ? 'family' : 'site', familyName: db.prepare('SELECT name FROM families WHERE id = ?').get(u.family_id)?.name,
+      rows: casino.leaderboard({ board, familyId: req.body.scope === 'family' ? u.family_id : null, limit: 50 }) });
+  });
+
+  // { playerId } -> the last 25 chip bank entries.
+  api.post('/casino/history', signed, casinoGame, (req, res) => {
+    const u = casinoPlayer(res, req.body?.playerId);
+    if (!u) return;
+    res.json({ entries: casino.history(u.id) });
   });
 
   api.use((_req, res) => bad(res, 'Not found.', 404));

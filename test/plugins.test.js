@@ -10,7 +10,7 @@ const silent = { warn: () => {} };
 test('the library ships with Low Tide, Skyline Syndicate and Tantrum', () => {
   const games = loadGames(path.join(__dirname, '..', 'games'), { log: { warn: (m) => assert.fail(m) } });
   // The real family games, each in its own container on the same server, under /play/<id>.
-  assert.deepEqual([...games.keys()].sort(), ['broadside', 'iron-horizon', 'kingfall', 'last-card', 'low-tide', 'orbitfall', 'pipstorm', 'rebound-rush', 'skyline-syndicate', 'sugar-trail', 'tantrum', 'tessera', 'warcrown']);
+  assert.deepEqual([...games.keys()].sort(), ['broadside', 'iron-horizon', 'kingfall', 'last-card', 'low-tide', 'orbitfall', 'paper-moon', 'pipstorm', 'rebound-rush', 'skyline-syndicate', 'sugar-trail', 'tantrum', 'tessera', 'warcrown']);
   const lt = games.get('low-tide').manifest;
   assert.equal(lt.kind, 'external');
   assert.equal(lt.playable, true);
