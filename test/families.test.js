@@ -101,8 +101,14 @@ test('families share tables, add friends across families and rank against each o
   // Mom (not Ana's friend) can still sit at a table with a room code.
   await emit(ms, 'room:join', { code: room.code });
 
-  // Kid accounts can't add friends from other families.
-  await assert.rejects(emit(ds, 'friends:request', { userId: kitUser.id }), /can't take friend requests/);
+  // Mom sees the other-family player sitting with her, ready for Add friend; family members aren't listed.
+  let sug = await emit(ms, 'friends:suggest');
+  assert.deepEqual(sug.table.map((p) => [p.name, p.familyName, p.state, p.canAdd]), [['Ana', 'North Meridian', 'none', true]]);
+
+  // Kids friend across families like everyone else (Cade, 2026-12-06), and show up in search.
+  const kidReq = await emit(ds, 'friends:request', { userId: kitUser.id });
+  assert.equal(kidReq.request.status, 'pending');
+  assert.ok((await emit(ms, 'friends:search', { q: 'kit' })).players.some((p) => p.id === kitUser.id));
 
   // A mixed-family match counts for everyone; families rank by their best players.
   const dice = app.games.get('dice-dash').manifest;
@@ -117,6 +123,15 @@ test('families share tables, add friends across families and rank against each o
   assert.equal(page.families[1].top.length, 2);
   assert.equal(page.families[0].played, 1);
   assert.equal(page.recent[0].players.length, 3);
+
+  // After the game, Mom's "Played with recently" has Ana (Dad is family, so not listed).
+  sug = await emit(ms, 'friends:suggest');
+  assert.deepEqual(sug.recent.map((p) => p.name), ['Ana']);
+  assert.equal(sug.recent[0].lastPlayed.game, 'Dice Dash');
+  assert.equal(sug.recent[0].lastPlayed.games, 1);
+  // Mom sends a request and the suggestion shows it as sent.
+  await emit(ms, 'friends:request', { userId: anaUser.id });
+  assert.equal((await emit(ms, 'friends:suggest')).recent[0].state, 'sent');
 
   const rankings = await ana.call('GET', '/rankings/families');
   assert.equal(rankings.games[0].rows[0].family.name, 'North Meridian');

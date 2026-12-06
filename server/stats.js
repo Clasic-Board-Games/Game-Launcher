@@ -269,13 +269,13 @@ function recentMatches(db, familyId, games, limit = 10, { gameId = null, userId 
     : familyId == null
     ? db.prepare('SELECT * FROM matches WHERE (? IS NULL OR game_id = ?) ORDER BY ended_at DESC LIMIT ?').all(gameId, gameId, limit)
     : db.prepare(`SELECT * FROM matches WHERE id IN (${FAMILY_MATCHES}) AND (? IS NULL OR game_id = ?) ORDER BY ended_at DESC LIMIT ?`).all(familyId, gameId, gameId, limit);
-  const players = db.prepare(`SELECT mp.*, u.name, u.color, u.family_id, f.name AS family_name FROM match_players mp
+  const players = db.prepare(`SELECT mp.*, u.name, u.color, u.role, u.family_id, f.name AS family_name FROM match_players mp
     JOIN users u ON u.id = mp.user_id JOIN families f ON f.id = u.family_id WHERE mp.match_id = ? ORDER BY mp.place`);
   return matches.map((m) => ({
     id: m.id, gameId: m.game_id, game: games.get(m.game_id)?.manifest.name || m.game_id,
     ranked: !!m.ranked, startedAt: m.started_at, endedAt: m.ended_at, summary: JSON.parse(m.summary),
     players: players.all(m.id).map((p) => ({ id: p.user_id, name: p.name, color: p.color, place: p.place, winner: !!p.is_winner,
-      familyId: p.family_id, familyName: p.family_name,
+      familyId: p.family_id, familyName: p.family_name, role: p.role,
       stats: JSON.parse(p.stats), delta: p.score_after != null && p.score_before != null ? Math.round(p.score_after - p.score_before) : null })),
   }));
 }

@@ -8,6 +8,7 @@ const F = {
   privacy: { visible: true, showGame: true, invites: true },
   requests: { incoming: [], outgoing: [] }, // friend requests from / to other families
   canAddAcross: false, search: null, // last search: { q, players }
+  suggest: { table: [], recent: [] }, // other-family players at my table now / played with lately
   open: false, pickerFor: null, pickerScope: null, loaded: false, wasPlaying: false,
   table: null, // { gameId, id, name, status, openSeats }: my table in the external game open in the frame
   lobby: null, // last table:lobby from the server, passed on to the game frame
@@ -63,7 +64,11 @@ export function attachSocket(s) {
   s.on('friends:invite', (inv) => { F.incoming.set(inv.id, inv); renderCards(); });
   s.on('friends:changed', () => load());
   s.on('friends:request', (r) => {
-    C.toast(`${C.esc(r.from.name)} sent you a friend request.`, { ms: 8000, actions: [{ label: 'See', run: () => C.go('/friends') }] });
+    const fam = r.from.familyName ? ` (${C.esc(r.from.familyName)})` : '';
+    C.toast(`${C.esc(r.from.name)}${fam} wants to be friends.`, { ms: 15000, actions: [
+      { label: 'Accept', run: () => quickFriend('accept', r.from.id) },
+      { label: 'Profile', run: () => C.go(`/players/${r.from.id}`) },
+    ] });
   });
   s.on('friends:invite-update', (inv) => {
     if (inv.from.id === C.S.me?.id) F.outgoing.set(inv.to.id, inv);
@@ -80,6 +85,7 @@ export function attachSocket(s) {
   s.on('table:lobby', (data) => {
     if (!F.table || data.gameId !== F.table.gameId || data.tableId !== F.table.id) return;
     F.lobby = data;
+    loadSuggest(); // someone sat down or left: refresh "At your table"
     postToGame({ type: 'lobby', tableId: data.tableId, members: data.members, invites: data.invites });
   });
   if (s.connected) { load(); reportPresence(); }
@@ -136,7 +142,43 @@ async function load() {
     F.loaded = true;
     refresh();
     renderCards();
+    loadSuggest();
   } catch { /* signed out */ }
+}
+/** People from other families you could add: at your table now, and played with lately. */
+let suggestTimer = null;
+function loadSuggest() {
+  clearTimeout(suggestTimer);
+  suggestTimer = setTimeout(async () => {
+    if (!C?.S.me) return;
+    try { const r = await C.emit('friends:suggest'); F.suggest = { table: r.table || [], recent: r.recent || [] }; refresh(); } catch { /* signed out */ }
+  }, 300);
+}
+/**
+ * The Add friend button for any player shown anywhere (seats, results, leaderboards, players page).
+ * Nothing for yourself, your own family or existing friends; guests can't be added.
+ * Pages drop in addFriendSlot(p); refresh() re-renders every slot when requests change.
+ */
+export function addFriendButton(p) {
+  if (!F.loaded || !F.canAddAcross || !p || p.id === C.S.me?.id || p.role === 'guest') return '';
+  if (p.familyId !== undefined && p.familyId === C.S.me?.familyId) return '';
+  switch (friendState(p.id)) {
+    case 'friends': return '';
+    case 'sent': return '<span class="af-done">Requested</span>';
+    case 'incoming': return `<button type="button" class="af-btn" data-fr="accept" data-id="${p.id}">Accept friend</button>`;
+    default: return `<button type="button" class="af-btn" data-fr="request" data-id="${p.id}" aria-label="Add ${C.esc(p.name || 'player')} as a friend">+ Add friend</button>`;
+  }
+}
+export function addFriendSlot(p) {
+  if (!p || p.id == null) return '';
+  return `<span class="af-slot" data-af="${Number(p.id)}" data-role="${C.esc(p.role || '')}" data-fam="${p.familyId ?? ''}" data-name="${C.esc(p.name || '')}">${addFriendButton(p)}</span>`;
+}
+function refreshSlots() {
+  for (const el of document.querySelectorAll('[data-af]')) {
+    const p = { id: Number(el.dataset.af), role: el.dataset.role || undefined, name: el.dataset.name, familyId: el.dataset.fam === '' ? undefined : Number(el.dataset.fam) };
+    const html = addFriendButton(p);
+    if (el.innerHTML !== html) el.innerHTML = html;
+  }
 }
 /** 'friends' | 'sent' | 'incoming' | 'none' for another player. */
 export function friendState(userId) {
@@ -268,7 +310,7 @@ function friendRow(f, scope) {
 export function listHtml({ compact = false, scope = 'drawer' } = {}) {
   if (!F.loaded) return '<p class="muted small">Loading friends…</p>';
   const all = friends();
-  if (!all.length) return '<p class="muted small" style="margin:0">No friends yet. Everyone who joins your family shows up here, and you can add players from other families on the Friends page.</p>';
+  if (!all.length) return `<p class="muted small" style="margin:0">${F.suggest.table.length || F.suggest.recent.length ? 'No friends yet. Tap + Add friend next to anyone here to send a request.' : 'No friends yet. Everyone who joins your family shows up here, and you can add players from other families on the Friends page.'}</p>`;
   const groups = [
     ['Playing now', all.filter((f) => ['playing', 'watching', 'lobby'].includes(f.presence.status))],
     ['Online', all.filter((f) => ['online', 'away'].includes(f.presence.status))],
@@ -282,7 +324,7 @@ export function toggleDrawer(force) {
   F.open = force ?? !F.open;
   if (!F.open) F.pickerFor = null;
   drawer.hidden = !F.open;
-  if (F.open) { renderDrawer(); drawer.querySelector('.fr-close')?.focus(); }
+  if (F.open) { renderDrawer(); drawer.querySelector('.fr-close')?.focus(); loadSuggest(); }
   document.getElementById('friendsBtn')?.setAttribute('aria-expanded', String(F.open));
 }
 
@@ -292,14 +334,51 @@ function renderDrawer() {
   drawer.innerHTML = `<div class="fr-head"><h2>Friends</h2><span class="fr-online"><span class="fr-pip"></span>${n} online</span>
       <button type="button" class="fr-close" data-fr="close" aria-label="Close friends">×</button></div>
     ${F.privacy.visible ? '' : '<p class="fr-hidden">You appear offline. <a href="/friends">Change</a></p>'}
-    ${F.requests.incoming.length ? `<a class="fr-reqs" href="/friends">${F.requests.incoming.length} friend request${F.requests.incoming.length === 1 ? '' : 's'} waiting</a>` : ''}
-    <div class="fr-scroll">${listHtml()}</div>
+    <div class="fr-scroll">${drawerRequestsHtml()}${suggestHtml('table')}${listHtml()}${suggestHtml('recent', 3)}</div>
     <div class="fr-foot"><a class="btn sm soft" href="/friends">Friends page</a><a class="btn sm soft" href="/friends#add">Add friends</a></div>`;
+}
+
+// Friend requests right in the drawer, with one-tap Accept.
+function drawerRequestsHtml() {
+  const list = F.requests.incoming;
+  if (!list.length) return '';
+  return `<div class="fr-group">Friend requests</div>${list.map((r) => `<div class="fr-row"><div class="fr-main">
+    <a href="/players/${r.user.id}" class="fr-who">${C.av(r.user, 36)}<div class="fr-text"><div class="fr-name">${C.esc(r.user.name)} <span class="fr-fam">${C.esc(r.user.familyName)}</span></div><div class="tiny muted">Wants to be friends</div></div></a>
+    <div class="fr-acts"><button class="btn sm primary" data-fr="accept" data-id="${r.user.id}">Accept</button><button class="btn sm soft" data-fr="decline" data-id="${r.user.id}" aria-label="Decline">✕</button></div></div></div>`).join('')}`;
+}
+
+// "At your table" and "Played with recently": other-family players with an Add friend button.
+function suggestHtml(kind, max = 12) {
+  if (!F.canAddAcross) return '';
+  const list = (F.suggest[kind] || []).filter((p) => p.canAdd !== false && friendState(p.id) !== 'friends').slice(0, max);
+  if (!list.length) return '';
+  const title = kind === 'table' ? 'At your table' : 'Played with recently';
+  const sub = (p) => {
+    if (kind === 'table') return 'Sitting with you now';
+    const lp = p.lastPlayed;
+    return lp ? `Played ${C.esc(lp.game)} ${agoShort(lp.at)}${lp.games > 1 ? ` · ${lp.games} games together` : ''}` : '';
+  };
+  return `<div class="fr-group">${title}</div>${list.map((p) => `<div class="fr-row"><div class="fr-main">
+    <a href="/players/${p.id}" class="fr-who">${C.av(p, 36)}<div class="fr-text"><div class="fr-name">${C.esc(p.name)} <span class="fr-fam">${C.esc(p.familyName)}</span></div><div class="tiny muted">${sub(p)}</div></div></a>
+    <div class="fr-acts">${addFriendButton(p)}</div></div></div>`).join('')}`;
+}
+function agoShort(ms) {
+  const min = Math.round((Date.now() - ms) / 60000);
+  if (min < 60) return 'just now';
+  const h = Math.round(min / 60);
+  if (h < 24) return `${h} hour${h === 1 ? '' : 's'} ago`;
+  const d = Math.round(h / 24);
+  return d === 1 ? 'yesterday' : `${d} days ago`;
 }
 
 export function refreshFriends() { refresh(); }
 function refresh() {
   renderDrawer();
+  refreshSlots();
+  const recent = document.getElementById('frRecent');
+  if (recent) { const html = suggestHtml('recent'); recent.innerHTML = html ? `<div class="card stack" style="gap:2px"><h2>Played with recently</h2><p class="small muted" style="margin:0 0 4px">Players from other families you shared a table with in the last 30 days.</p>${html.replace(/^<div class="fr-group">[^<]*<\/div>/, '')}</div>` : ''; }
+  const atTable = document.getElementById('frAtTable');
+  if (atTable) { const html = suggestHtml('table'); atTable.innerHTML = html ? `<div class="card stack" style="gap:2px"><h2>At your table</h2>${html.replace(/^<div class="fr-group">[^<]*<\/div>/, '')}</div>` : ''; }
   const card = document.getElementById('friendsCard');
   if (card) card.innerHTML = listHtml({ compact: true, scope: 'card' });
   const page = document.getElementById('friendsPageList');
@@ -377,30 +456,36 @@ export function handleClick(e) {
   if (act === 'unpick') { F.pickerFor = null; refresh(); }
   if (act === 'join' || act === 'watch') goToRoom(el.dataset.code);
   if (act === 'jointable') goToTable(el.dataset.game, el.dataset.table);
+  if (act === 'sharelink') {
+    const url = `${location.origin}/players/${C.S.me.id}?add=1`;
+    (navigator.clipboard?.writeText(url) || Promise.reject()).then(
+      () => C.toast('Link copied. Anyone who opens it gets an Add friend button for you.', { ms: 4000 }),
+      () => C.toast(`Your friend link: ${C.esc(url)}`, { ms: 10000 }));
+  }
   if (['request', 'accept', 'decline', 'remove'].includes(act)) friendAction(act, Number(el.dataset.id), el);
   return true;
 }
 
 // ---------- friends from other families ----------
 async function friendAction(act, userId, el) {
-  if (act === 'remove' && el.dataset.confirm && !el.dataset.armed) {
+  if (act === 'remove' && el?.dataset.confirm && !el.dataset.armed) {
     el.dataset.armed = '1'; el.textContent = 'Tap again to remove';
     setTimeout(() => { if (el.isConnected) { delete el.dataset.armed; el.textContent = 'Remove friend'; } }, 4000);
     return;
   }
-  el.disabled = true;
+  if (el) el.disabled = true;
   try {
     const ev = { request: 'friends:request', accept: 'friends:accept', decline: 'friends:remove', remove: 'friends:remove' }[act];
     const r = await C.emit(ev, { userId });
-    if (F.search) {
-      const p = F.search.players.find((x) => x.id === userId);
-      if (p) p.state = act === 'request' ? (r.request?.status === 'accepted' ? 'friends' : 'sent') : act === 'accept' ? 'friends' : 'none';
-    }
-    if (act === 'request') C.toast(r.request?.status === 'accepted' ? 'You are now friends.' : 'Friend request sent.', { ms: 3000 });
+    const nextState = act === 'request' ? (r.request?.status === 'accepted' ? 'friends' : 'sent') : act === 'accept' ? 'friends' : 'none';
+    for (const p of [...(F.search?.players || []), ...F.suggest.table, ...F.suggest.recent]) if (p.id === userId) p.state = nextState;
+    if (act === 'request') C.toast(r.request?.status === 'accepted' ? 'You are now friends.' : 'Friend request sent. They can accept with one tap.', { ms: 3000 });
     if (act === 'accept') C.toast('You are now friends.', { ms: 3000 });
     await load();
-  } catch (ex) { C.toast(C.esc(ex.message), { error: true }); el.disabled = false; }
+  } catch (ex) { C.toast(C.esc(ex.message), { error: true }); if (el) el.disabled = false; }
 }
+/** Accept / add from a toast, where there's no button to disable. */
+function quickFriend(act, userId) { friendAction(act, Number(userId), null); }
 
 function requestsHtml() {
   const { incoming, outgoing } = F.requests;
@@ -424,13 +509,14 @@ function acrossHtml() {
 
 function addHtml() {
   if (!F.loaded) return '<p class="small muted" style="margin:0">Loading…</p>';
-  if (!F.canAddAcross) return '<p class="small muted" style="margin:0">Kid and guest accounts are friends with their own family. A parent can add friends from other families.</p>';
+  if (!F.canAddAcross) return '<p class="small muted" style="margin:0">Guest accounts are friends with their own family. Ask a parent to make you a player or kid account to add friends from other families.</p>';
   return `<form class="row" data-submit="findPlayers" style="gap:8px">
       <label class="sr-only" for="frSearch">Player or family name</label>
-      <input id="frSearch" name="q" minlength="2" maxlength="40" placeholder="Player or family name" required style="flex:1" value="${C.esc(F.search?.q || '')}">
+      <input id="frSearch" name="q" type="search" minlength="2" maxlength="40" placeholder="Type a player or family name" autocomplete="off" required style="flex:1" value="${C.esc(F.search?.q || '')}">
       <button class="btn sm primary" type="submit">Search</button></form>
     <div id="frSearchResults" class="stack" style="gap:4px">${searchHtml()}</div>
-    <p class="tiny muted" style="margin:0">They get a friend request. Once they accept, you see each other online and what you're playing, and can send game invites. Kid accounts aren't listed.</p>`;
+    <p class="tiny muted" style="margin:0">They get a friend request and can accept with one tap. Once they do, you see each other online and what you're playing, and can send game invites. You can also tap + Add friend next to anyone at your table, on results, leaderboards and the Players page.</p>
+    <button type="button" class="btn sm soft" data-fr="sharelink" style="align-self:flex-start">Copy my friend link</button>`;
 }
 
 function searchHtml() {
@@ -558,6 +644,8 @@ export function pageFriends() {
     <div class="split">
       <div class="main stack">
         <div id="friendRequests" class="stack">${requestsHtml()}</div>
+        <div id="frAtTable"></div>
+        <div id="frRecent"></div>
         <div class="card stack" id="friendsPageList">${listHtml({ scope: 'page' })}</div>
         <div id="friendsAcross">${acrossHtml()}</div>
       </div>
@@ -592,4 +680,23 @@ export function pageFriends() {
       F.privacy = r.privacy; refresh(); C.toast('Saved.', { ms: 2500 });
     },
   });
+  loadSuggest();
+  refresh();
+  if (location.hash === '#add') setTimeout(() => document.getElementById('frSearch')?.focus(), 50);
 }
+
+// Search as you type on the Friends page (debounced), no Search press needed.
+let searchTimer = null; let searchSeq = 0;
+document.addEventListener('input', (e) => {
+  if (e.target.id !== 'frSearch') return;
+  clearTimeout(searchTimer);
+  const q = e.target.value.trim();
+  searchTimer = setTimeout(async () => {
+    const seq = ++searchSeq;
+    if (q.length < 2) { F.search = null; refresh(); return; }
+    try {
+      const r = await C.emit('friends:search', { q });
+      if (seq === searchSeq) { F.search = { q, players: r.players }; refresh(); }
+    } catch { /* ignore */ }
+  }, 250);
+});

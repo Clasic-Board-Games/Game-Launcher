@@ -4,16 +4,33 @@ Everyone in your family is your friend automatically. People join a family with 
 link or the family code (a parent approves kids). A site admin can make more families from
 the admin panel (docs/ADMIN.md). All families share the same games, tables and leaderboards.
 
-**Friends from other families.** On the Friends page (or a player's profile) a parent or
-player account can search for players in other families by name or family name and send a
-friend request. Once the other person accepts, each shows up in the other's friends list
-with live presence (online, playing what) and they can invite each other to games. Either
-can remove the friendship. Kid and guest accounts can't send or receive requests from other
-families and aren't listed in search; they're friends with their own family only. Anyone can
+**Friends from other families.** Any parent, player or kid account can send a friend
+request to a player in another family (kids too, no parent approval: Cade's call,
+2026-12-06). Once the other person accepts, each shows up in the other's friends list with
+live presence (online, playing what) and they can invite each other to games. Either can
+remove the friendship. Guest accounts are friends with their own family only. Anyone can
 still sit at any table if they have its room code.
 
-Socket events: `friends:search { q }`, `friends:request { userId }` (accepts if they already
-asked you), `friends:accept { userId }`, `friends:remove { userId }`; the server sends
+Quick ways to add someone (every one sends a request; the other person accepts with one tap):
+
+- **At your table**: the Friends drawer (and the in-game bubble) lists everyone from another
+  family sitting at your table right now, in any game, including the casino and games with
+  their own server, with **+ Add friend**. Launcher rooms also show it on the seat cards.
+- **Played with recently**: the drawer (top 3) and the Friends page list other-family players
+  you finished a game with in the last 30 days, with the game and when.
+- **+ Add friend** next to other-family players on results, leaderboards, ladders, casino chip
+  boards, recent games, the Players page and profiles.
+- **Search as you type** on the Friends page (player or family name, 2+ letters).
+- **Friend link**: "Copy my friend link" on the Friends page gives `/players/<you>?add=1`;
+  whoever opens it sees your profile with an Add friend button.
+- **Accepting**: the request pop-up has **Accept** right on it, and waiting requests sit at the
+  top of the Friends drawer with Accept / ✕.
+
+Front end: `addFriendSlot(player)` in `public/friends.js` drops a button anywhere; every slot
+re-renders when requests change.
+
+Socket events: `friends:search { q }`, `friends:suggest` (-> `{ table, recent }`, the two
+lists above), `friends:request { userId }` (accepts if they already asked you), `friends:accept { userId }`, `friends:remove { userId }`; the server sends
 `friends:request` to the person asked and `friends:changed` to both when the list changes.
 Stored in the `friendships` table (one row per pair, `pending` or `accepted`).
 

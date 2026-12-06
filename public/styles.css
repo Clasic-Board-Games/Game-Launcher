@@ -239,6 +239,18 @@ body.phone-play .nav a { padding: 8px 10px; }
 .fr-fam { display: inline-block; font-size: 11px; font-weight: 800; color: var(--teal-ink); background: var(--teal-soft); border-radius: 999px; padding: 1px 8px; margin-left: 4px; vertical-align: 2px; }
 .fr-reqs { display: block; margin: 0 16px 6px; background: var(--teal-soft); color: var(--teal-ink); border-radius: 12px; padding: 8px 12px; font-size: 14px; font-weight: 800; text-decoration: none; }
 .fam-tag { font-size: 12px; font-weight: 700; color: var(--muted); }
+.fr-who { display: flex; gap: 10px; align-items: center; flex: 1; min-width: 0; text-decoration: none; color: inherit; }
+/* + Add friend: shown next to other-family players anywhere (seats, results, boards, players page). */
+.af-slot:empty { display: none; }
+.af-slot { display: inline-flex; vertical-align: middle; margin-left: 6px; }
+.af-btn { border: 2px solid var(--teal); background: #fff; color: var(--teal-ink); border-radius: 999px; padding: 3px 10px; min-height: 32px; font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; white-space: nowrap; }
+.af-btn:hover { background: var(--teal-soft); }
+.af-btn[data-fr="accept"] { background: var(--teal); color: #fff; }
+.af-btn:disabled { opacity: .6; cursor: default; }
+.af-done { font-size: 12px; font-weight: 800; color: var(--muted); white-space: nowrap; }
+.af-big .af-slot, .seat-af .af-slot { margin-left: 0; }
+.seat-af .af-slot:not(:empty) { margin-top: 4px; }
+.af-big .af-btn { min-height: 40px; padding: 6px 16px; font-size: 15px; background: var(--teal); color: #fff; }
 .tabs { display: flex; gap: 6px; flex-wrap: wrap; padding: 10px 14px 0; }
 .tab { border: 2px solid var(--line); background: #fff; color: var(--ink); border-radius: 999px; padding: 6px 14px; font-weight: 800; font-size: 14px; cursor: pointer; min-height: 40px; font-family: inherit; }
 .tab[aria-selected="true"] { border-color: var(--teal); background: var(--teal-soft); color: var(--teal-ink); }
