@@ -8,7 +8,7 @@ const stats = require('./stats');
 
 const ROOM_IDLE_MS = 6 * 60 * 60 * 1000;
 
-function createRoomManager({ io, db, games, log = console }) {
+function createRoomManager({ io, db, games, log = console, onUsers = () => {} }) {
   const rooms = new Map();
 
   function defaultOptions(manifest) {
@@ -49,6 +49,10 @@ function createRoomManager({ io, db, games, log = console }) {
   function broadcastRoom(room) {
     room.lastActivity = Date.now();
     io.to(`room:${room.code}`).emit('room:update', publicRoom(room));
+    // Friends see lobby / playing / watching, so tell presence who this touched.
+    const ids = new Set(room.seats.map((s) => s.userId));
+    for (const sid of io.sockets.adapter.rooms.get(`room:${room.code}`) || []) ids.add(io.sockets.sockets.get(sid)?.data.user?.id);
+    onUsers([...ids]);
   }
 
   function turnOf(room, game) {
@@ -184,15 +188,7 @@ function createRoomManager({ io, db, games, log = console }) {
         else if (room.hostId === me.id) room.hostId = room.seats[0].userId;
       }
       if (rooms.has(room.code)) broadcastRoom(room);
-      ok(ack);
-    });
-
-    socket.on('room:invite', ({ userId } = {}, ack) => {
-      const room = currentRoom();
-      if (!room) return err(ack, 'You are not in a room.');
-      const target = db.prepare(`SELECT id FROM users WHERE id = ? AND family_id = ? AND status = 'active'`).get(userId, me.family_id);
-      if (!target) return err(ack, 'That person is not in your family.');
-      io.to(`user:${userId}`).emit('invite', { code: room.code, gameName: games.get(room.gameId).manifest.name, from: me.name });
+      onUsers([me.id]);
       ok(ack);
     });
 

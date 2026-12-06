@@ -10,6 +10,7 @@ const { createRoomManager } = require('./rooms');
 const auth = require('./auth');
 const { createTokens } = require('./tokens');
 const { createSyncApi } = require('./sync');
+const { createFriends } = require('./friends');
 
 const ROOT = path.join(__dirname, '..');
 
@@ -56,8 +57,10 @@ function createApp({
 
   const server = http.createServer(app);
   const io = new Server(server);
-  const roomManager = createRoomManager({ io, db, games, log });
-  return { app, server, io, db, games, tokens, roomManager };
+  let friends = null;
+  const roomManager = createRoomManager({ io, db, games, log, onUsers: (ids) => friends?.touch(ids) });
+  friends = createFriends({ io, db, games, rooms: roomManager.rooms, log });
+  return { app, server, io, db, games, tokens, roomManager, friends };
 }
 
 if (require.main === module) {
