@@ -1,0 +1,117 @@
+diff --git a/README.md b/README.md
+index 5c61c30..a625f0f 100644
+--- a/README.md
++++ b/README.md
+@@ -11,6 +11,8 @@ rating" with titles, Tic-Tac-Toe ranks by XP and levels, and Skyline Syndicate
+ and Low Tide each rank by OpenSkill on their own Classic, Quick and Marathon ladders. On top of that,
+ every ranked game with two or more people feeds one family-wide **Family rank**.
+ 
++Kids can be signed in by the family's **Family Hub** (the 🎲 Family Games tile on their computers): **[docs/FAMILY_HUB.md](docs/FAMILY_HUB.md)**.
++
+ Writing a game? Read **[docs/GAME_PLUGINS.md](docs/GAME_PLUGINS.md)**. A game
+ that runs on its own server (like Skyline Syndicate) connects as an **external
+ game** instead: see **[docs/LAUNCHER_SYNC.md](docs/LAUNCHER_SYNC.md)**.
+@@ -129,6 +131,7 @@ server/
+   skill.js     OpenSkill ratings (external games' ladders and the family rank)
+   sync.js      /api/v1 sync API for external games (tokens, settings, results)
+   tokens.js    signs player tokens (ES256) and publishes /api/v1/jwks.json
++  hub.js       Family Hub sign-in for the kids' computers (docs/FAMILY_HUB.md)
+   auth.js      passwords, PINs, sessions
+   db.js        SQLite schema
+ public/        the launcher's web pages (plain JavaScript, no build step)
+diff --git a/public/app.js b/public/app.js
+index 4b1e072..39c39b0 100644
+--- a/public/app.js
++++ b/public/app.js
+@@ -488,6 +488,7 @@ async function pagePlayer(id) {
+ async function pageFamily(lastInvite) {
+   const fam = await api('GET', '/family');
+   const parent = S.me.role === 'parent';
++  const hub = parent ? await api('GET', '/hub/link').catch(() => null) : null;
+   const memberRow = (m) => `<div class="member">${av(m)}
+     <div style="flex:1 1 160px"><div style="font-weight:800;font-size:17px">${esc(m.name)}${m.id === S.me.id ? ' (you)' : ''}</div><div class="small muted">${esc(roleLabel[m.role])}</div></div>
+     <a class="btn sm soft" href="/players/${m.id}">Stats</a>
+@@ -531,6 +532,7 @@ async function pageFamily(lastInvite) {
+           <p class="form-error" role="alert"></p>
+           <button class="btn primary" type="submit">Add kid</button>
+         </form>` : ''}
++        ${parent ? hubCard(hub) : ''}
+         ${fam.family.code ? `<div class="code-box">Family code <span class="code">${esc(fam.family.code)}</span><br>Kids use it to sign in. New people can use it at <a href="/join">/join</a> to sign up, then a parent approves them.</div>` : ''}
+       </aside>
+     </div>`, {
+@@ -543,9 +545,30 @@ async function pageFamily(lastInvite) {
+     cancelInvite: async (el) => { await api('DELETE', `/invites/${el.dataset.token}`); await pageFamily(); },
+     copyInvite: (el) => copy(`${location.origin}/join/${el.dataset.token}`),
+     copyText: (el) => copy(el.dataset.text),
++    hubConnect: async (f) => { const r = await api('POST', '/hub/link', f); toast(`Connected to Family Hub. Key ${esc(r.fingerprint)}`); await pageFamily(); },
++    hubDisconnect: async () => { await api('DELETE', '/hub/link'); toast('Family Hub disconnected.'); await pageFamily(); },
+   });
+ }
+ 
++// Family Hub (the family's organizer) signs kids in on their computers: docs/FAMILY_HUB.md.
++function hubCard(hub) {
++  if (!hub) return '';
++  if (hub.connected) return `<div class="card stack">
++    <h2>🔗 Family Hub</h2>
++    <p class="small muted" style="margin:0">Connected to <b>${esc(hub.hubUrl)}</b>. Kids who open 🎲 Family Games on their computer are signed in automatically. Who plays as who is set in Family Hub → Settings → Kids computers.</p>
++    <div class="code-box" style="margin:0">Hub key <span class="code" style="font-size:14px">${esc(hub.fingerprint)}</span><br><span class="tiny">It should match the key shown in Family Hub.</span></div>
++    <p class="small muted" style="margin:0">${hub.linkedPlayers} player${hub.linkedPlayers === 1 ? '' : 's'} linked.</p>
++    <button class="btn sm soft" type="button" data-act="hubDisconnect">Disconnect</button>
++  </div>`;
++  return `<form class="card stack" data-submit="hubConnect">
++    <h2>🔗 Sign in with Family Hub</h2>
++    <p class="small muted" style="margin:0">Let your Family Hub sign your kids in on their computers (the 🎲 Family Games tile). It can sign in kids and players, never parents. Family codes and PINs keep working.</p>
++    <label class="field">Family Hub address<input name="hubUrl" type="url" required placeholder="https://yourfamily.thefamilyhub.online"></label>
++    <p class="form-error" role="alert"></p>
++    <button class="btn primary" type="submit">Connect</button>
++  </form>`;
++}
++
+ async function copy(text) {
+   try { await navigator.clipboard.writeText(text); toast('Copied.'); } catch { toast(`Copy this: ${esc(text)}`, { ms: 12000 }); }
+ }
+diff --git a/server/index.js b/server/index.js
+index 4538a06..cab2f48 100644
+--- a/server/index.js
++++ b/server/index.js
+@@ -13,6 +13,7 @@ const { createSyncApi } = require('./sync');
+ const { createFriends } = require('./friends');
+ const { createAdmin } = require('./admin');
+ const { createLoadMonitor, defaultDataDir } = require('./load');
++const { createHub } = require('./hub');
+ 
+ const ROOT = path.join(__dirname, '..');
+ 
+@@ -39,6 +40,11 @@ function createApp({
+   // Admin panel API; wired up below once sockets and rooms exist.
+   let adminApi = null;
+   app.use('/api/admin', (req, res, next) => adminApi(req, res, next));
++  // Family Hub sign-in for the kids' computers (docs/FAMILY_HUB.md).
++  let roomManager = null;
++  const hub = createHub({ db, games, tokens, secureCookies, log, getRooms: () => roomManager?.rooms });
++  app.use('/api/hub', hub.router);
++  app.get('/hub-login', hub.loginPage);
+   app.use('/api', createApi({ db, games, tokens, secureCookies }));
+ 
+   // Each playable game's client folder is served at /games/<id>/<client folder>/.
+@@ -62,17 +68,17 @@ function createApp({
+   // it inside its game frame, and a second launcher menu there is confusing.
+   app.get(/^\/play(?:\/|$)/, (req, res) => res.status(503).type('html').send(gameDownPage(games, req.path)));
+   // Single-page app: every other page loads the shell.
+-  app.get(/^\/(?!api\/|games\/|game-assets\/|socket\.io\/|play(?:\/|$)|admin(?:\/|$)).*/, (_req, res) => res.sendFile(path.join(ROOT, 'public', 'index.html')));
++  app.get(/^\/(?!api\/|games\/|game-assets\/|socket\.io\/|hub-login$|play(?:\/|$)|admin(?:\/|$)).*/, (_req, res) => res.sendFile(path.join(ROOT, 'public', 'index.html')));
+ 
+   const server = http.createServer(app);
+   const io = new Server(server);
+   let friends = null;
+-  const roomManager = createRoomManager({ io, db, games, log, onUsers: (ids) => friends?.touch(ids) });
++  roomManager = createRoomManager({ io, db, games, log, onUsers: (ids) => friends?.touch(ids) });
+   friends = createFriends({ io, db, games, rooms: roomManager.rooms, log });
+   const load = createLoadMonitor({ dataDir: defaultDataDir(dbFile), games, io, rooms: roomManager.rooms });
+   adminApi = createAdmin({ db, games, io, rooms: roomManager.rooms, friends, load, secureCookies, adminPassword });
+   server.on('close', () => load.stop());
+-  return { app, server, io, db, games, tokens, roomManager, friends, load };
++  return { app, server, io, db, games, tokens, roomManager, friends, load, hub };
+ }
+ 
+ if (require.main === module) {

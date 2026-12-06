@@ -488,6 +488,7 @@ async function pagePlayer(id) {
 async function pageFamily(lastInvite) {
   const fam = await api('GET', '/family');
   const parent = S.me.role === 'parent';
+  const hub = parent ? await api('GET', '/hub/link').catch(() => null) : null;
   const memberRow = (m) => `<div class="member">${av(m)}
     <div style="flex:1 1 160px"><div style="font-weight:800;font-size:17px">${esc(m.name)}${m.id === S.me.id ? ' (you)' : ''}</div><div class="small muted">${esc(roleLabel[m.role])}</div></div>
     <a class="btn sm soft" href="/players/${m.id}">Stats</a>
@@ -531,6 +532,7 @@ async function pageFamily(lastInvite) {
           <p class="form-error" role="alert"></p>
           <button class="btn primary" type="submit">Add kid</button>
         </form>` : ''}
+        ${parent ? hubCard(hub) : ''}
         ${fam.family.code ? `<div class="code-box">Family code <span class="code">${esc(fam.family.code)}</span><br>Kids use it to sign in. New people can use it at <a href="/join">/join</a> to sign up, then a parent approves them.</div>` : ''}
       </aside>
     </div>`, {
@@ -543,7 +545,28 @@ async function pageFamily(lastInvite) {
     cancelInvite: async (el) => { await api('DELETE', `/invites/${el.dataset.token}`); await pageFamily(); },
     copyInvite: (el) => copy(`${location.origin}/join/${el.dataset.token}`),
     copyText: (el) => copy(el.dataset.text),
+    hubConnect: async (f) => { const r = await api('POST', '/hub/link', f); toast(`Connected to Family Hub. Key ${esc(r.fingerprint)}`); await pageFamily(); },
+    hubDisconnect: async () => { await api('DELETE', '/hub/link'); toast('Family Hub disconnected.'); await pageFamily(); },
   });
+}
+
+// Family Hub (the family's organizer) signs kids in on their computers: docs/FAMILY_HUB.md.
+function hubCard(hub) {
+  if (!hub) return '';
+  if (hub.connected) return `<div class="card stack">
+    <h2>🔗 Family Hub</h2>
+    <p class="small muted" style="margin:0">Connected to <b>${esc(hub.hubUrl)}</b>. Kids who open 🎲 Family Games on their computer are signed in automatically. Who plays as who is set in Family Hub → Settings → Kids computers.</p>
+    <div class="code-box" style="margin:0">Hub key <span class="code" style="font-size:14px">${esc(hub.fingerprint)}</span><br><span class="tiny">It should match the key shown in Family Hub.</span></div>
+    <p class="small muted" style="margin:0">${hub.linkedPlayers} player${hub.linkedPlayers === 1 ? '' : 's'} linked.</p>
+    <button class="btn sm soft" type="button" data-act="hubDisconnect">Disconnect</button>
+  </div>`;
+  return `<form class="card stack" data-submit="hubConnect">
+    <h2>🔗 Sign in with Family Hub</h2>
+    <p class="small muted" style="margin:0">Let your Family Hub sign your kids in on their computers (the 🎲 Family Games tile). It can sign in kids and players, never parents. Family codes and PINs keep working.</p>
+    <label class="field">Family Hub address<input name="hubUrl" type="url" required placeholder="https://yourfamily.thefamilyhub.online"></label>
+    <p class="form-error" role="alert"></p>
+    <button class="btn primary" type="submit">Connect</button>
+  </form>`;
 }
 
 async function copy(text) {
