@@ -1,0 +1,5 @@
+# Sugar Trail: https://<site>/play/sugar-trail/ goes to its container, prefix stripped.
+redir /play/sugar-trail /play/sugar-trail/ 308
+handle_path /play/sugar-trail/* {
+	reverse_proxy sugar-trail:2567
+}

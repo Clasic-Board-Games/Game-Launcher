@@ -29,6 +29,8 @@ include:
     project_directory: .
   - path: games/last-card/compose.yml
     project_directory: .
+  - path: games/sugar-trail/compose.yml
+    project_directory: .
 
 services:
   launcher:
