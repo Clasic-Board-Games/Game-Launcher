@@ -17,6 +17,11 @@ its own group, so people only see and invite friends in their own family.
   a friend playing a game that runs inside the launcher (plug-in games); you join
   the room as a spectator. Games with their own server (Skyline Syndicate, Low
   Tide, Iron Horizon, Tantrum) show what the friend is playing but can't be watched yet.
+- **Invites to games with their own server go to your table.** If you're sitting at a table
+  in that game, the friend joins it directly, and everyone at the table sees them with their
+  avatar as Invited, On the way, then seated. The game's waiting room has an **Invite friends**
+  button that opens this drawer. A friend at a table with open seats shows **Join**.
+  How it works: "Who's at the table" in [LAUNCHER_SYNC.md](LAUNCHER_SYNC.md).
 - **Invite** lets you pick a game. For plug-in games the launcher opens a room and
   invites into it; for games with their own server the friend is sent to that
   game's lobby. Invites last 5 minutes.
