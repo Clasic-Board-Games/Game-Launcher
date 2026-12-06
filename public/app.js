@@ -1,5 +1,5 @@
 // Family game launcher: single-page front end. No build step.
-import { initFriends, attachSocket, reportPresence, topbarButton, bindTopbar, pageFriends, handleClick as friendsClick, handleSubmit as friendsSubmit, reloadFriends, clearFriends, refreshFriends, friendState } from './friends.js';
+import { initFriends, attachSocket, reportPresence, topbarButton, bindTopbar, pageFriends, handleClick as friendsClick, handleSubmit as friendsSubmit, reloadFriends, clearFriends, refreshFriends, friendState, addFriendSlot } from './friends.js';
 import { initAv, avRoute, clearAv, pageAudioVideo, openAvPanel, gearSvg } from './av.js';
 const S = {
   me: null, family: null, colors: [], hasFamilies: true,
@@ -453,7 +453,7 @@ async function pageGame(id) {
           <p class="small muted" style="margin:2px 14px 8px">Ranked games with two or more people move these ratings. Each ladder is rated separately. Everyone on the site, top 20.</p>
           <div class="table-wrap"><table><thead><tr><th>Ladder</th><th>#</th><th>Player</th><th>Family</th><th>Rating</th><th>Played</th><th>Wins</th></tr></thead><tbody>
           ${d.ladders.map((l) => (l.rows.length ? l.rows : [null]).map((r, i) => `<tr>${i === 0 ? `<td rowspan="${Math.max(1, l.rows.length)}" style="font-weight:800">${esc(l.label)}</td>` : ''}
-            ${r ? `<td>${i + 1}</td><td><a class="player-btn" href="/players/${esc(r.playerId)}">${av({ name: r.displayName, color: r.color })}${esc(r.displayName)}</a></td><td class="fam-tag">${esc(r.familyName)}</td><td style="font-weight:800">${r.rating}</td><td>${r.games}</td><td>${r.wins}</td>` : '<td colspan="6" class="muted">No ranked games yet</td>'}</tr>`).join('')).join('')}
+            ${r ? `<td>${i + 1}</td><td><a class="player-btn" href="/players/${esc(r.playerId)}">${av({ name: r.displayName, color: r.color })}${esc(r.displayName)}</a>${addFriendSlot({ id: Number(r.playerId), name: r.displayName })}</td><td class="fam-tag">${esc(r.familyName)}</td><td style="font-weight:800">${r.rating}</td><td>${r.games}</td><td>${r.wins}</td>` : '<td colspan="6" class="muted">No ranked games yet</td>'}</tr>`).join('')).join('')}
           </tbody></table></div></div>` : ''}
         ${d.recent.length ? `<div class="card"><h2 style="margin-bottom:6px">Recent games</h2>${d.recent.map((m) => `<div class="list-row">
           <div style="flex:1"><div style="font-weight:800">${matchPlayers(m)}</div>
@@ -481,7 +481,7 @@ async function pageCasino(g) {
   const d = await api('GET', '/casino');
   const n = (v) => Number(v || 0).toLocaleString('en-US');
   const board = (rows, what) => (rows.length ? `<div class="table-wrap"><table><thead><tr><th>#</th><th>Player</th><th>Family</th><th>${what === 'win' ? 'Biggest win this week' : 'Chips'}</th></tr></thead><tbody>
-    ${rows.map((r, i) => `<tr${String(r.playerId) === String(S.me.id) ? ' style="background:#FFF7E0"' : ''}><td>${i + 1}</td><td><a class="player-btn" href="/players/${esc(r.playerId)}">${av({ name: r.displayName, color: r.color })}${esc(r.displayName)}</a></td><td class="fam-tag">${esc(r.familyName)}</td><td style="font-weight:800">${n(r.value)}</td></tr>`).join('')}
+    ${rows.map((r, i) => `<tr${String(r.playerId) === String(S.me.id) ? ' style="background:#FFF7E0"' : ''}><td>${i + 1}</td><td><a class="player-btn" href="/players/${esc(r.playerId)}">${av({ name: r.displayName, color: r.color })}${esc(r.displayName)}</a>${addFriendSlot({ id: Number(r.playerId), name: r.displayName })}</td><td class="fam-tag">${esc(r.familyName)}</td><td style="font-weight:800">${n(r.value)}</td></tr>`).join('')}
     </tbody></table></div>` : `<p class="muted" style="padding:0 14px 14px">${what === 'win' ? 'No table wins this week yet.' : 'Nobody has opened the casino yet.'}</p>`);
   const me = d.me;
   const earn = [['First time in the casino', '10,000'], [`Daily top-up when you are under ${n(me.topUpTo)}`, `up to ${n(me.topUpTo)}`], ['Daily streak, days 1 to 7', me.streakTable.map(n).join(' · ')],
@@ -532,7 +532,7 @@ async function pageCasino(g) {
 // Names in a match, with each player's family when the table mixed families.
 function matchPlayers(m) {
   const mixed = new Set(m.players.map((p) => p.familyId)).size > 1;
-  return m.players.map((p) => `${esc(p.name)}${mixed ? ` <span class="fam-tag">(${esc(p.familyName)})</span>` : ''}${p.winner ? ' (won)' : ''}`).join(', ');
+  return m.players.map((p) => `${esc(p.name)}${mixed ? ` <span class="fam-tag">(${esc(p.familyName)})</span>` : ''}${p.winner ? ' (won)' : ''}${mixed ? addFriendSlot(p) : ''}`).join(', ');
 }
 
 function playerBoard(lb, g, withFamily) {
@@ -541,7 +541,7 @@ function playerBoard(lb, g, withFamily) {
     <div class="table-wrap"><table>
     <thead><tr><th>#</th><th>Player</th>${withFamily ? '<th>Family</th>' : ''}${lb.columns.map((c) => `<th>${esc(c.label)}</th>`).join('')}</tr></thead>
     <tbody>${lb.rows.map((r) => `<tr${r.user.id === S.me.id ? ' class="mine"' : ''}><td style="font-weight:800">${r.position}</td>
-      <td><a class="player-btn" href="/players/${r.user.id}">${av(r.user)}${esc(r.user.name)}</a></td>
+      <td><a class="player-btn" href="/players/${r.user.id}">${av(r.user)}${esc(r.user.name)}</a>${addFriendSlot(r.user)}</td>
       ${withFamily ? `<td class="fam-tag">${esc(r.user.familyName)}</td>` : ''}
       ${r.cells.map((c) => `<td>${cell(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
@@ -568,11 +568,11 @@ async function pagePlayers() {
   }
   // Your own family first, then the others by name.
   const order = [...families.entries()].sort(([a, x], [b, y]) => (a === S.me.familyId ? -1 : b === S.me.familyId ? 1 : x.name.localeCompare(y.name)));
-  const row = (p) => `<a class="list-row" data-player="${esc((p.name + ' ' + p.familyName).toLowerCase())}" href="/players/${p.id}" style="text-decoration:none;color:inherit">${av(p)}
+  const row = (p) => `<div class="list-row" data-player="${esc((p.name + ' ' + p.familyName).toLowerCase())}"><a href="/players/${p.id}" style="display:flex;gap:12px;align-items:center;flex:1;min-width:0;text-decoration:none;color:inherit">${av(p)}
     <div style="flex:1"><div style="font-weight:800">${esc(p.name)}${p.id === S.me.id ? ' (you)' : ''}</div><div class="tiny muted">${p.played} game${p.played === 1 ? '' : 's'} · ${p.wins} win${p.wins === 1 ? '' : 's'}</div></div>
-    <div style="text-align:right"><div class="tiny muted" style="font-weight:800">Overall</div><div style="font-weight:800">${p.overall ? fmt('number', p.overall.rating) : '—'}</div></div></a>`;
+    <div style="text-align:right"><div class="tiny muted" style="font-weight:800">Overall</div><div style="font-weight:800">${p.overall ? fmt('number', p.overall.rating) : '—'}</div></div></a>${addFriendSlot(p)}</div>`;
   show(`<div class="section-head"><div><h1 style="font-size:36px">Players</h1>
-      <p class="muted" style="margin:4px 0 0">Everyone on the site, from every family. Tap anyone to see their stats and ranks in each game.</p></div>
+      <p class="muted" style="margin:4px 0 0">Everyone on the site, from every family. Tap anyone to see their stats and ranks in each game, or + Add friend to send a friend request.</p></div>
       <div class="row"><a class="btn outline" href="/players/${S.me.id}">My stats</a><a class="btn outline" href="/rankings">Family rankings</a></div></div>
     <input class="player-search" type="search" placeholder="Find a player or family" aria-label="Find a player or family" data-change="filterPlayers" id="playerFilter" style="margin-bottom:16px">
     <div class="grid-games" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr))">${order.map(([id, f]) => `<div class="card stack" data-family-card>
@@ -594,11 +594,12 @@ function filterPlayers(q) {
 async function pagePlayer(id) {
   const d = await api('GET', `/players/${id}`);
   const p = d.player;
+  const shared = new URLSearchParams(location.search).has('add') && p.id !== S.me.id && friendState(p.id) === 'none' && p.familyId !== S.me.familyId;
   const friend = F_state(p);
   show(`<a class="back" href="/players">&larr; All players</a>
     <div class="profile-head">${av(p, 84)}
       <div style="flex:1 1 240px"><h1 style="font-size:36px">${esc(p.name)}</h1><p class="muted" style="margin:4px 0 0">${esc(p.familyName)} · ${esc(roleLabel[p.role])} · joined ${new Date(p.createdAt).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}</p>
-        ${friend ? `<div class="row" style="margin-top:8px">${friend}</div>` : ''}</div>
+        ${friend ? `<div class="row" style="margin-top:8px">${shared ? `<span class="small" style="font-weight:800">${esc(p.name)} shared their friend link.</span>` : ''}${friend}</div>` : ''}</div>
       <div class="mini-tiles">
         <div><div class="tiny muted" style="font-weight:800">Games played</div><div style="font-size:24px;font-weight:800">${d.played}</div></div>
         <div><div class="tiny muted" style="font-weight:800">Wins</div><div style="font-size:24px;font-weight:800">${d.wins}</div></div>
@@ -620,15 +621,6 @@ async function pagePlayer(id) {
     ${d.recent.length ? `<div class="card" style="margin-top:18px"><h2 style="margin-bottom:6px">Recent games</h2>${d.recent.map((m) => `<div class="list-row">
       <div style="flex:1"><div style="font-weight:800">${esc(m.game)}: ${matchPlayers(m)}</div>
       <div class="tiny muted">${relDate(m.endedAt)}${m.ranked ? '' : ' · unranked'}${m.summary?.text ? ' · ' + esc(m.summary.text) : ''}</div></div></div>`).join('')}</div>` : ''}`, {
-    addFriend: async (el) => {
-      el.disabled = true;
-      try {
-        const r = await emit('friends:request', { userId: p.id });
-        toast(r.request?.status === 'accepted' ? `You and ${esc(p.name)} are now friends.` : 'Friend request sent.', { ms: 3000 });
-        reloadFriends();
-        el.outerHTML = `<span class="tiny muted" style="font-weight:800">${r.request?.status === 'accepted' ? 'Friends' : 'Request sent'}</span>`;
-      } catch (ex) { toast(esc(ex.message), { error: true }); el.disabled = false; }
-    },
   });
 }
 // The friend button on someone's profile: nothing for your own family or yourself.
@@ -636,10 +628,7 @@ function F_state(p) {
   if (p.id === S.me.id || p.familyId === S.me.familyId) return '';
   const st = friendState(p.id);
   if (st === 'friends') return '<span class="badge" style="background:#DDF3EF;color:#0A4F49">Friends</span>';
-  if (st === 'sent') return '<span class="tiny muted" style="font-weight:800">Friend request sent</span>';
-  if (st === 'incoming') return '<a class="btn sm primary" href="/friends">Answer their friend request</a>';
-  if (!['parent', 'player'].includes(S.me.role) || !['parent', 'player'].includes(p.role)) return '';
-  return '<button class="btn sm primary" data-act="addFriend">Add friend</button>';
+  return `<span class="af-big">${addFriendSlot(p)}</span>`;
 }
 
 // ---------- family rankings ----------
@@ -971,7 +960,8 @@ function renderLobby() {
           <h2 style="font-size:24px;margin-bottom:12px">At the table (${r.seats.length} of ${r.maxPlayers})</h2>
           <div class="seats">${r.seats.map((s) => `<div class="seat">${av({ name: s.name, color: s.color })}
             <div style="display:flex;flex-direction:column;flex:1"><span style="font-weight:800">${esc(s.name)}</span>
-              <span class="tiny muted"><span class="${s.online ? 'dot-online' : 'dot-offline'}"></span> ${s.userId === r.hostId ? 'Host' : s.online ? 'Ready' : 'Away'}</span></div>
+              <span class="tiny muted"><span class="${s.online ? 'dot-online' : 'dot-offline'}"></span> ${s.userId === r.hostId ? 'Host' : s.online ? 'Ready' : 'Away'}</span>
+              <span class="seat-af">${addFriendSlot({ id: s.userId, name: s.name })}</span></div>
             ${host && s.userId !== r.hostId && r.status === 'lobby' ? `<button class="btn link small" data-act="kick" data-id="${s.userId}" aria-label="Remove ${esc(s.name)} from the table">Remove</button>` : ''}
           </div>`).join('')}${r.status === 'lobby' ? Array.from({ length: Math.min(empty, 6) }, () => '<div class="seat empty">Open seat</div>').join('') : ''}</div>
         </div>
@@ -1009,7 +999,7 @@ function resultsTable(result, g, withTitle) {
     ${withTitle ? `<h2 style="padding:12px 14px 0">${esc(winners.join(' and '))} ${winners.length > 1 ? 'win' : 'wins'}!</h2>` : ''}
     ${result.summary?.text ? `<p class="small muted" style="margin:2px 14px 4px">${esc(result.summary.text)}</p>` : ''}
     <div class="table-wrap"><table><thead><tr><th>Place</th><th>Player</th>${statCols.map((s) => `<th>${esc(s.label)}</th>`).join('')}<th>${esc(g.ranking?.label || 'Score')}</th><th>Rank</th></tr></thead>
-    <tbody>${result.players.map((p) => `<tr><td style="font-weight:800">${p.place}</td><td><span class="player-btn">${av({ name: p.name, color: p.color }, 30)}${esc(p.name)}</span></td>
+    <tbody>${result.players.map((p) => `<tr><td style="font-weight:800">${p.place}</td><td><span class="player-btn">${av({ name: p.name, color: p.color }, 30)}${esc(p.name)}</span>${addFriendSlot({ id: p.userId, name: p.name })}</td>
       ${statCols.map((s) => `<td>${fmt(s.format, p.stats[s.key])}</td>`).join('')}
       <td><strong>${fmt('number', p.rank?.score)}</strong> ${p.delta ? `<span class="${p.delta > 0 ? 'delta-up' : 'delta-down'}">${p.delta > 0 ? '+' : ''}${p.delta}</span>` : ''}</td>
       <td>${rankBadge(p.rank)}</td></tr>`).join('')}</tbody></table></div></div>`;

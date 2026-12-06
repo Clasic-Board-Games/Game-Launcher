@@ -3,8 +3,8 @@
 //
 // Everyone in your family is your friend automatically (people join a family by invite
 // link or family code, with a parent approving kids). Players in OTHER families become
-// friends by friend request: one sends, the other accepts (table friendships). Kid and
-// guest accounts can't send or accept requests from other families.
+// friends by friend request: one sends, the other accepts (table friendships). Kids can
+// too (Cade, 2026-12-06: no parent approval); guest accounts can't.
 // Presence is live over the Socket.IO connection every signed-in page keeps
 // open. Each socket reports where it is (the site, or an external game's page)
 // and whether its player has gone idle; rooms add lobby / playing / watching.
@@ -20,6 +20,8 @@
 //                                    game unless tableId says otherwise
 //   friends:respond { id, answer: 'join' | 'later' | 'decline' } -> { invite }
 //   friends:search { q }             -> { players }  (other families, by name or family name)
+//   friends:suggest                  -> { table, recent }  people from other families you could add: the ones
+//                                    sitting at your table right now, and the ones you played with lately
 //   friends:request { userId }       -> { request }  (accepts at once if they already asked you)
 //   friends:accept { userId }        -> {}
 //   friends:remove { userId }        -> {}  (decline, cancel, or unfriend)
@@ -115,7 +117,52 @@ function createFriends({ io, db, games, rooms, log = console }) {
   }
 
   const pair = (a, b) => (a < b ? [a, b] : [b, a]);
-  const canFriendAcross = (u) => u && (u.role === 'parent' || u.role === 'player');
+  const canFriendAcross = (u) => !!u && ['parent', 'player', 'kid'].includes(u.role);
+  /** 'none' | 'sent' | 'incoming' | 'friends' between me and another player (other family). */
+  function requestState(meId, otherId) {
+    const [a, b] = pair(meId, otherId);
+    const r = db.prepare('SELECT * FROM friendships WHERE user_a = ? AND user_b = ?').get(a, b);
+    if (!r) return 'none';
+    if (r.status === 'accepted') return 'friends';
+    return r.requested_by === meId ? 'sent' : 'incoming';
+  }
+  const suggestion = (me, u, extra = {}) => ({ ...publicUser(u), familyName: u.family_name, state: requestState(me.id, u.id), canAdd: canFriendAcross(u), ...extra });
+  const userWithFamily = db.prepare(`SELECT u.*, f.name AS family_name FROM users u JOIN families f ON f.id = u.family_id
+    WHERE u.id = ? AND u.status = 'active' AND u.disabled = 0`);
+
+  /** People from other families sitting with this player right now (external tables and launcher rooms). */
+  function tableMates(me) {
+    const ids = new Set();
+    const mine = socketsOf(me.id);
+    const keys = new Set(mine.map(socketTable).filter(Boolean));
+    if (keys.size) for (const s of io.sockets.sockets.values()) if (keys.has(socketTable(s))) ids.add(s.data.user.id);
+    for (const s of mine) {
+      const room = s.data.roomCode ? rooms.get(s.data.roomCode) : null;
+      if (room) for (const seat of room.seats) ids.add(seat.userId);
+    }
+    ids.delete(me.id);
+    const out = [];
+    for (const id of ids) {
+      const u = userWithFamily.get(id);
+      if (u && u.family_id !== me.family_id) out.push(suggestion(me, u));
+    }
+    return out.sort((a, b) => a.name.localeCompare(b.name));
+  }
+  /** People from other families this player shared a finished game with in the last 30 days, newest first. */
+  function recentMates(me, limit = 12) {
+    const rows = db.prepare(`SELECT mp2.user_id AS id, MAX(m.ended_at) AS at, COUNT(*) AS games,
+        (SELECT m2.game_id FROM matches m2 JOIN match_players a ON a.match_id = m2.id AND a.user_id = ?
+          JOIN match_players b ON b.match_id = m2.id AND b.user_id = mp2.user_id ORDER BY m2.ended_at DESC LIMIT 1) AS game_id
+      FROM match_players mp1 JOIN matches m ON m.id = mp1.match_id
+      JOIN match_players mp2 ON mp2.match_id = m.id AND mp2.user_id != mp1.user_id
+      JOIN users u ON u.id = mp2.user_id
+      WHERE mp1.user_id = ? AND m.ended_at > ? AND u.family_id != ? AND u.status = 'active' AND u.disabled = 0
+      GROUP BY mp2.user_id ORDER BY at DESC LIMIT ?`).all(me.id, me.id, Date.now() - 30 * 864e5, me.family_id, limit);
+    return rows.map((r) => {
+      const u = userWithFamily.get(r.id);
+      return u && suggestion(me, u, { lastPlayed: { at: r.at, gameId: r.game_id, game: gameName(r.game_id), games: r.games } });
+    }).filter(Boolean);
+  }
 
   /** Everyone this player counts as a friend: their family plus accepted friends from other families. */
   function friendRows(user) {
@@ -283,25 +330,22 @@ function createFriends({ io, db, games, rooms, log = console }) {
       ok(ack, { friends: friendsFor(me), requests: requestsFor(me), invites: invitesFor(me.id), privacy: privacyOf(me.id), canAddAcross: canFriendAcross(me) });
     });
 
+    socket.on('friends:suggest', (_ = {}, ack) => {
+      ok(ack, { table: tableMates(me), recent: recentMates(me) });
+    });
+
     socket.on('friends:search', ({ q } = {}, ack) => {
       const term = clean(q, 40).toLowerCase();
       if (term.length < 2) return ok(ack, { players: [] });
       const rows = db.prepare(`SELECT u.*, f.name AS family_name FROM users u JOIN families f ON f.id = u.family_id
-        WHERE u.status = 'active' AND u.disabled = 0 AND u.family_id != ? AND u.role IN ('parent','player')
+        WHERE u.status = 'active' AND u.disabled = 0 AND u.family_id != ? AND u.role IN ('parent','player','kid')
           AND (instr(lower(u.name), ?) > 0 OR instr(lower(f.name), ?) > 0)
         ORDER BY u.name COLLATE NOCASE LIMIT 20`).all(me.family_id, term, term);
-      const state = (otherId) => {
-        const [a, b] = pair(me.id, otherId);
-        const r = db.prepare('SELECT * FROM friendships WHERE user_a = ? AND user_b = ?').get(a, b);
-        if (!r) return 'none';
-        if (r.status === 'accepted') return 'friends';
-        return r.requested_by === me.id ? 'sent' : 'incoming';
-      };
-      ok(ack, { players: rows.map((u) => ({ ...publicUser(u), familyName: u.family_name, state: state(u.id) })) });
+      ok(ack, { players: rows.map((u) => ({ ...publicUser(u), familyName: u.family_name, state: requestState(me.id, u.id) })) });
     });
 
     socket.on('friends:request', ({ userId } = {}, ack) => {
-      if (!canFriendAcross(me)) return err(ack, 'Kid and guest accounts can only be friends with their own family.');
+      if (!canFriendAcross(me)) return err(ack, 'Guest accounts can only be friends with their own family.');
       const other = db.prepare(`SELECT * FROM users WHERE id = ? AND status = 'active' AND disabled = 0`).get(Number(userId));
       if (!other || other.id === me.id) return err(ack, 'No such player.');
       if (other.family_id === me.family_id) return err(ack, `${other.name} is in your family, so you're already friends.`);
@@ -317,14 +361,15 @@ function createFriends({ io, db, games, rooms, log = console }) {
       }
       if (!row) {
         db.prepare(`INSERT INTO friendships (user_a, user_b, requested_by, status, created_at) VALUES (?, ?, ?, 'pending', ?)`).run(a, b, me.id, Date.now());
-        io.to(`user:${other.id}`).emit('friends:request', { from: { id: me.id, name: me.name, color: me.color } });
+        const fam = db.prepare('SELECT name FROM families WHERE id = ?').get(me.family_id);
+        io.to(`user:${other.id}`).emit('friends:request', { from: { id: me.id, name: me.name, color: me.color, familyName: fam?.name || '' } });
       }
       changed(me.id, other.id);
       ok(ack, { request: { status: 'pending' } });
     });
 
     socket.on('friends:accept', ({ userId } = {}, ack) => {
-      if (!canFriendAcross(me)) return err(ack, 'Kid and guest accounts can only be friends with their own family.');
+      if (!canFriendAcross(me)) return err(ack, 'Guest accounts can only be friends with their own family.');
       const [a, b] = pair(me.id, Number(userId));
       const row = db.prepare(`SELECT * FROM friendships WHERE user_a = ? AND user_b = ? AND status = 'pending'`).get(a, b);
       if (!row || row.requested_by === me.id) return err(ack, 'That friend request is gone.');
