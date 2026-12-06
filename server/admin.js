@@ -267,7 +267,12 @@ function createAdmin({ db, games, io, rooms, friends, load, secureCookies = fals
     });
   }
 
-  api.get('/families', (_req, res) => res.json({ families: familyList(), colors: COLORS }));
+  // The library is the same for every family (nothing is gated per family), so this is one list.
+  const libraryCounts = () => {
+    const all = [...games.values()].map((g) => g.manifest);
+    return { gamesAvailable: all.filter((m) => m.playable).length, gamesComingSoon: all.filter((m) => !m.playable).length };
+  };
+  api.get('/families', (_req, res) => res.json({ families: familyList(), colors: COLORS, library: libraryCounts() }));
 
   api.post('/families', (req, res) => {
     const name = clean(req.body.name);

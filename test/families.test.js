@@ -133,7 +133,10 @@ test('families share tables, add friends across families and rank against each o
   assert.ok(everyone.players.some((p) => p.id === momUser.id && p.familyName === 'Caldwell'));
 
   // The admin's family card counts games their members played, wherever.
-  const fams = (await dad.call('GET', '/admin/families')).families;
+  const famPage = await dad.call('GET', '/admin/families');
+  const fams = famPage.families;
+  // Every family gets the whole library (there is no per-family list).
+  assert.equal(famPage.library.gamesAvailable, (await ana.call('GET', '/games')).games.filter((g) => g.playable).length);
   assert.equal(fams.find((f) => f.id === north.id).plays, 1);
 
   // Unfriending takes Dad out of Ana's list.

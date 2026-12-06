@@ -154,3 +154,4 @@ body.locked .side-nav, body.locked .side-lock, body.locked .live-dot { visibilit
   .dialog .g2 { grid-template-columns: minmax(0, 1fr); }
   .fam-stats { grid-template-columns: repeat(2, 1fr); }
 }
+.fam-library { background: var(--green-soft); color: var(--green); border-radius: 10px; padding: 8px 12px; font-weight: 700; font-size: 14px; }

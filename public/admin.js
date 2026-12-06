@@ -254,7 +254,7 @@ async function pageLive() {
 // ---------- Users ----------
 async function loadUsers() {
   const [u, f] = await Promise.all([api('GET', '/users'), api('GET', '/families')]);
-  S.users = u.users; S.colors = u.colors; S.families = f.families;
+  S.users = u.users; S.colors = u.colors; S.families = f.families; S.library = f.library;
 }
 async function pageUsers({ quiet } = {}) {
   if (!quiet) await loadUsers();
@@ -350,7 +350,7 @@ function addUserDialog(familyId) {
 function editUserDialog(id) {
   const u = S.users.find((x) => x.id === id);
   if (!u) return;
-  openDialog(`<div class="row">${av(u, 44)}<div><h2>${esc(u.name)}</h2><div class="tiny muted">Joined ${new Date(u.createdAt).toLocaleDateString()} · ${n(u.plays)} games · last signed in ${ago(u.lastSignIn)}</div></div></div>
+  openDialog(`<div class="row">${av(u, 44)}<div><h2>${esc(u.name)}</h2><div class="tiny muted">Joined ${new Date(u.createdAt).toLocaleDateString()} · ${n(u.plays)} games played · last signed in ${ago(u.lastSignIn)}</div></div></div>
     <div class="grid g2">
       <label class="field">Name<input name="name" maxlength="30" value="${esc(u.name)}"></label>
       <label class="field">Family<select name="familyId">${S.families.map((f) => `<option value="${f.id}"${f.id === u.family.id ? ' selected' : ''}>${esc(f.name)}</option>`).join('')}</select></label>
@@ -411,13 +411,14 @@ function confirmInline(form, text, act) {
 // ---------- Families ----------
 async function pageFamilies() {
   await loadUsers();
-  $view.innerHTML = `${head('Families', 'Each family has its own family code and family leaderboard. All families share the same games and tables, rank against each other on the Rankings page, and can add friends across families. "Games" counts games the family’s members have played.', '<button class="btn primary" data-act="add-family">+ New family</button>')}
+  $view.innerHTML = `${head('Families', 'Every family, including ones you add later, gets every game on the server, now and in the future. Families share the same tables, rank against each other on the Rankings page, and can add friends across families. Each family keeps its own family code and family leaderboard.', '<button class="btn primary" data-act="add-family">+ New family</button>')}
   <div class="grid g2">${S.families.map((f) => {
     const members = S.users.filter((u) => u.family.id === f.id);
     return `<div class="card fam">
       <div class="fam-top"><div class="fam-crest">${initial(f.name.replace(/^the\s+/i, ''))}</div>
         <div><h2>${esc(f.name)}</h2><div class="tiny muted">Family code <span class="code">${esc(f.code)}</span> · since ${new Date(f.createdAt).toLocaleDateString()}</div></div></div>
-      <div class="fam-stats"><div><b class="num">${n(f.members)}</b><span>members</span></div><div><b class="num">${n(f.online)}</b><span>online</span></div><div><b class="num">${n(f.plays)}</b><span>games</span></div><div><b>${f.lastPlayed ? ago(f.lastPlayed) : '—'}</b><span>last game</span></div></div>
+      <div class="fam-stats"><div><b class="num">${n(f.members)}</b><span>members</span></div><div><b class="num">${n(f.online)}</b><span>online</span></div><div><b class="num">${n(f.plays)}</b><span>games played</span></div><div><b>${f.lastPlayed ? ago(f.lastPlayed) : '—'}</b><span>last game</span></div></div>
+      <div class="fam-library">✓ All ${n(S.library?.gamesAvailable ?? 0)} games available${S.library?.gamesComingSoon ? ` · ${n(S.library.gamesComingSoon)} coming soon` : ''}<span class="tiny muted"> · new games show up for every family automatically</span></div>
       ${members.length ? `<div class="row" style="gap:6px">${members.slice(0, 12).map((m) => `<span title="${esc(m.name)}">${av(m, 30)}</span>`).join('')}${members.length > 12 ? `<span class="tiny muted">+${members.length - 12}</span>` : ''}</div>` : '<div class="tiny muted">No one in this family yet.</div>'}
       ${f.pending ? `<div><span class="badge amber">${f.pending} waiting for approval</span></div>` : ''}
       <div class="row">
