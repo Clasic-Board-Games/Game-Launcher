@@ -1,0 +1,60 @@
+# Admin panel
+
+`/admin` on the game site (for example https://games.hardynetworks.net/admin). The top
+bar shows an **Admin** link to admins.
+
+## Who can open it
+
+* The first parent account ever made (whoever set the site up) is admin automatically.
+* Add more from **Players → click someone → Site admin**, or list emails in
+  `ADMIN_EMAILS` in `.env` (comma-separated) and restart the launcher.
+* Admins need an email and password; kid (PIN) accounts can't be admins.
+
+## Password
+
+The panel is locked until you enter a password, even when you're signed in as an admin.
+
+* With `ADMIN_PASSWORD` set in `.env`, that password unlocks it (the same one for every admin).
+  Your account password doesn't.
+* With it empty, each admin unlocks it with their own account password.
+* An unlock lasts 4 hours on that device and sign-in. **Lock panel** in the sidebar locks it
+  at once, and signing out locks it too. The unlock cookie only goes to `/api/admin` and only
+  works together with the sign-in it was made in.
+* 5 wrong passwords lock that admin out of further tries for 10 minutes.
+* Changing `ADMIN_PASSWORD` needs a launcher restart (`./scripts/setup.sh --update` does it).
+
+## Pages
+
+| Page | What it shows |
+| --- | --- |
+| Overview | Online now, players, games played, families; games finished / opened and active players per day for 14 days; most played games; recent games; a server load summary. |
+| Live now | Everyone connected right now, their family, what they're doing (on the site, in a lobby, playing which game), how many devices, and every open launcher room. Refreshes every 5 s. |
+| Players | Every account in every family. Search and filter (online, waiting for approval, switched off, admins). Click someone to rename, change colour, move to another family, change account type, set a new password or PIN, approve, make admin, switch off, sign out everywhere, or delete. **+ Add a player** makes an account straight into any family (no approval). |
+| Families | Every family with its code, members, who's online and games played. **+ New family**, add a player, make an invite link, rename, make a new family code, delete (only empty families with no games). |
+| Games | Each game's server status, people on it now, plays this week, times opened this week (external games), all-time plays, players in 30 days, average length, last played. |
+| Server load | CPU, memory, load average and live connections with one-hour graphs, disk on the database volume, the launcher's own CPU, memory and response lag, and an up/down check for each game container. Refreshes every 5 s. |
+
+## What the numbers mean
+
+* **Server load** reads `/proc`, which isn't per-container, so CPU, memory and load are the
+  whole host's, with every game container included. The launcher's own memory comes from
+  its process and cgroup. Graphs hold the last hour in memory (they restart with the launcher).
+* **Game servers** are checked by fetching `http://<game id>:2567/` over the Docker network
+  every ~15 s while the panel is open (override with `GAME_HEALTH_URL_<ID>`). Per-container
+  CPU and memory aren't shown: that needs the Docker socket, which the launcher doesn't get.
+  Run `docker stats` on the server for those.
+* **Plays** are finished games each game reports. **Opened** counts every time someone
+  launches an external game from the library (recorded from this version on).
+* **Active players** counts each person once per day they open the site (from this version on).
+
+## Families and friends
+
+Each family is separate: its own family code, leaderboards, friends list and invites.
+Moving someone to another family signs them out; their old results stay with the old
+family's leaderboards. The sign-in page still can't make a second family; only admins can.
+
+## Switched-off accounts
+
+A switched-off account can't sign in (email or PIN) and is signed out everywhere at once.
+Switch it back on any time. Delete is only for accounts that never finished a game, so
+results always keep their players.

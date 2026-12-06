@@ -122,6 +122,20 @@ CREATE TABLE IF NOT EXISTS signing_keys (
   private_pem TEXT NOT NULL,
   created_at INTEGER NOT NULL
 );
+-- One row per player per day they used the site (admin panel's daily active players).
+CREATE TABLE IF NOT EXISTS user_activity (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  day TEXT NOT NULL,
+  PRIMARY KEY (user_id, day)
+);
+-- Each time someone opens an external game (those report results, not plays started).
+CREATE TABLE IF NOT EXISTS game_launches (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  game_id TEXT NOT NULL,
+  at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_launch_at ON game_launches(at);
 CREATE INDEX IF NOT EXISTS idx_mp_user ON match_players(user_id);
 CREATE INDEX IF NOT EXISTS idx_matches_game ON matches(family_id, game_id);
 `;
@@ -132,7 +146,34 @@ function openDb(file) {
   db.exec('PRAGMA foreign_keys = ON;');
   if (file !== ':memory:') db.exec('PRAGMA journal_mode = WAL;');
   db.exec(SCHEMA);
+  migrate(db);
+  ensureAdmin(db);
   return db;
+}
+
+function addColumn(db, table, column, ddl) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+  if (!cols.includes(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${ddl}`);
+}
+
+function migrate(db) {
+  // Site admins see the admin panel at /admin (every family, live load, accounts).
+  addColumn(db, 'users', 'site_admin', 'site_admin INTEGER NOT NULL DEFAULT 0');
+  // An admin can switch an account off: it can't sign in and its sessions end.
+  addColumn(db, 'users', 'disabled', 'disabled INTEGER NOT NULL DEFAULT 0');
+}
+
+/**
+ * Make sure the site has an admin: everyone in ADMIN_EMAILS (comma-separated), and,
+ * when there is still none, the first parent account ever made (whoever set the site up).
+ */
+function ensureAdmin(db, emails = process.env.ADMIN_EMAILS || '') {
+  for (const e of emails.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean)) {
+    db.prepare('UPDATE users SET site_admin = 1 WHERE email = ?').run(e);
+  }
+  if (db.prepare('SELECT 1 FROM users WHERE site_admin = 1 LIMIT 1').get()) return;
+  const first = db.prepare(`SELECT id FROM users WHERE role = 'parent' AND email IS NOT NULL ORDER BY created_at, id LIMIT 1`).get();
+  if (first) db.prepare('UPDATE users SET site_admin = 1 WHERE id = ?').run(first.id);
 }
 
 /** Run fn inside a transaction. */
@@ -148,4 +189,4 @@ function tx(db, fn) {
   }
 }
 
-module.exports = { openDb, tx };
+module.exports = { openDb, tx, ensureAdmin };

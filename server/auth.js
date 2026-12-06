@@ -65,7 +65,7 @@ function userFromToken(db, token) {
   if (!token) return null;
   const row = db.prepare(`
     SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id
-    WHERE s.token = ? AND s.expires_at > ? AND u.status = 'active'`).get(token, Date.now());
+    WHERE s.token = ? AND s.expires_at > ? AND u.status = 'active' AND u.disabled = 0`).get(token, Date.now());
   return row || null;
 }
 
@@ -91,6 +91,12 @@ function requireUser(req, res, next) {
   next();
 }
 
+function requireAdmin(req, res, next) {
+  if (!req.user) return res.status(401).json({ error: 'Please sign in.' });
+  if (!req.user.site_admin) return res.status(403).json({ error: 'Only a site admin can do that.' });
+  next();
+}
+
 function requireParent(req, res, next) {
   if (!req.user) return res.status(401).json({ error: 'Please sign in.' });
   if (req.user.role !== 'parent') return res.status(403).json({ error: 'Only a parent can do that.' });
@@ -100,5 +106,5 @@ function requireParent(req, res, next) {
 module.exports = {
   COOKIE, hashSecret, checkSecret, randomToken, randomCode, parseCookies,
   createSession, setSessionCookie, clearSessionCookie, userFromToken, userFromCookieHeader,
-  publicUser, middleware, requireUser, requireParent,
+  publicUser, middleware, requireUser, requireParent, requireAdmin,
 };

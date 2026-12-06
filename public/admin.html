@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin · Family Games</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/admin.css">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#1F2340">
+<meta name="robots" content="noindex">
+</head>
+<body>
+<div class="shell">
+  <aside class="side">
+    <a class="side-brand" href="/admin"><img src="/favicon.svg" alt="" width="34" height="34"><span>Admin</span></a>
+    <nav id="nav" class="side-nav" aria-label="Admin"></nav>
+    <div class="side-foot">
+      <div id="liveDot" class="live-dot"><span></span>Live</div>
+      <button type="button" id="lockBtn" class="side-lock">Lock panel</button>
+      <a href="/" class="side-back">← Back to games</a>
+    </div>
+  </aside>
+  <main id="view" class="main"><p class="muted">Loading…</p></main>
+</div>
+<div id="dialog" class="dialog-wrap" hidden></div>
+<div id="toasts" class="toasts" aria-live="polite"></div>
+<script type="module" src="/admin.js"></script>
+</body>
+</html>
