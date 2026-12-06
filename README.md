@@ -38,6 +38,7 @@ contract is in [docs/GAME_PLUGINS.md](docs/GAME_PLUGINS.md#each-game-in-its-own-
 | Library | Every plug-in in `games/` shows up, with status Live, Family beta or Coming soon. |
 | Lobby | Host a room, share the 6-letter room code or link, invite family members (they get a pop-up with a Join button), pick the game's options, ranked or not. |
 | Full-screen play | The game's own page opens full screen inside the launcher, with a thin bar for whose turn it is, End game (host) and Back to launcher. You can leave and come back to a running game. |
+| Admin panel | `/admin` for site admins: who's online and what they're playing, every family and player (add, edit, move, switch off), game usage, and live server load. See [docs/ADMIN.md](docs/ADMIN.md). |
 | Results and stats | When a game ends it reports a result. The launcher stores it, updates that game's ranking, and shows results, leaderboards, family totals and per-player profiles. |
 
 chain names in the UI. The same goes for Low Tide: it is an original card game, so

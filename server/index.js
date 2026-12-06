@@ -11,6 +11,8 @@ const auth = require('./auth');
 const { createTokens } = require('./tokens');
 const { createSyncApi } = require('./sync');
 const { createFriends } = require('./friends');
+const { createAdmin } = require('./admin');
+const { createLoadMonitor, defaultDataDir } = require('./load');
 
 const ROOT = path.join(__dirname, '..');
 
@@ -32,6 +34,9 @@ function createApp({
   const tokens = createTokens(db);
   // The sync API external games call (player tokens, settings, stats, results). See docs/LAUNCHER_SYNC.md.
   app.use('/api/v1', createSyncApi({ db, games, tokens, log }));
+  // Admin panel API; wired up below once sockets and rooms exist.
+  let adminApi = null;
+  app.use('/api/admin', (req, res, next) => adminApi(req, res, next));
   app.use('/api', createApi({ db, games, tokens, secureCookies }));
 
   // Each playable game's client folder is served at /games/<id>/<client folder>/.
@@ -47,20 +52,25 @@ function createApp({
   }
   app.use('/sdk', express.static(path.join(ROOT, 'public', 'sdk')));
   app.use(express.static(path.join(ROOT, 'public'), { index: false }));
+  // The admin panel is its own page (it checks admin access through /api/admin).
+  app.get(/^\/admin(?:\/.*)?$/, (_req, res) => res.sendFile(path.join(ROOT, 'public', 'admin.html')));
   // /play/<id>/ belongs to a game's own container (Caddy sends it there). If a request
   // reaches the launcher instead, that game isn't running or Caddy hasn't loaded its
   // route yet. Answer with a plain page, never the launcher shell: the launcher shows
   // it inside its game frame, and a second launcher menu there is confusing.
   app.get(/^\/play(?:\/|$)/, (req, res) => res.status(503).type('html').send(gameDownPage(games, req.path)));
   // Single-page app: every other page loads the shell.
-  app.get(/^\/(?!api\/|games\/|game-assets\/|socket\.io\/|play(?:\/|$)).*/, (_req, res) => res.sendFile(path.join(ROOT, 'public', 'index.html')));
+  app.get(/^\/(?!api\/|games\/|game-assets\/|socket\.io\/|play(?:\/|$)|admin(?:\/|$)).*/, (_req, res) => res.sendFile(path.join(ROOT, 'public', 'index.html')));
 
   const server = http.createServer(app);
   const io = new Server(server);
   let friends = null;
   const roomManager = createRoomManager({ io, db, games, log, onUsers: (ids) => friends?.touch(ids) });
   friends = createFriends({ io, db, games, rooms: roomManager.rooms, log });
-  return { app, server, io, db, games, tokens, roomManager, friends };
+  const load = createLoadMonitor({ dataDir: defaultDataDir(dbFile), games, io, rooms: roomManager.rooms });
+  adminApi = createAdmin({ db, games, io, rooms: roomManager.rooms, friends, load });
+  server.on('close', () => load.stop());
+  return { app, server, io, db, games, tokens, roomManager, friends, load };
 }
 
 if (require.main === module) {

@@ -1,8 +1,9 @@
 'use strict';
 // Friends: who's online, what they're playing, and game invites between them.
 //
-// Everyone in your family is your friend (the launcher hosts one family, and
-// people join it by invite link or family code, with a parent approving kids).
+// Everyone in your family is your friend (people join a family by invite link or
+// family code, with a parent approving kids). Admins can make more families; each
+// is its own group, and friends never cross between families.
 // Presence is live over the Socket.IO connection every signed-in page keeps
 // open. Each socket reports where it is (the site, or an external game's page)
 // and whether its player has gone idle; rooms add lobby / playing / watching.
@@ -243,7 +244,7 @@ function createFriends({ io, db, games, rooms, log = console }) {
     });
   });
 
-  return { touch, publicPresence, friendsFor, invites };
+  return { touch, publicPresence, rawPresence, friendsFor, invites };
 }
 
 module.exports = { createFriends };
