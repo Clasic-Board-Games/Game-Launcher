@@ -1,7 +1,7 @@
 # games/
 
-Games placed here show up in the launcher's library. There are six,
-`skyline-syndicate/`, `low-tide/`, `tantrum/`, `iron-horizon/`, `kingfall/`, `tessera/` and `broadside/`, all external games (each has its own server; see
+Games placed here show up in the launcher's library. There are eight,
+`skyline-syndicate/`, `low-tide/`, `tantrum/`, `iron-horizon/`, `kingfall/`, `tessera/`, `warcrown/` and `broadside/`, all external games (each has its own server; see
 [`../docs/LAUNCHER_SYNC.md`](../docs/LAUNCHER_SYNC.md)). Plug-in games live in their own repositories, are listed in
 [`../games.json`](../games.json) and get fetched into `.games/` by
 `npm run games:sync` (the Docker build does this).
