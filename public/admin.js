@@ -115,6 +115,7 @@ async function route({ quiet = false } = {}) {
     $live.classList.remove('off');
   } catch (e) {
     if (e.status === 401 || e.status === 403) return denied(e.status);
+    if (e.status === 423) return lockScreen();
     $live.classList.add('off');
     if (!quiet) $view.innerHTML = `<div class="card"><h2>Couldn’t load this page</h2><p class="muted">${esc(e.message)}</p></div>`;
   }
@@ -122,6 +123,41 @@ async function route({ quiet = false } = {}) {
   const every = { overview: 15000, live: 5000, server: 5000, games: 30000 }[current];
   if (every) S.timer = setInterval(() => { if ($dialog.hidden && !document.hidden) route({ quiet: true }); }, every);
 }
+
+// ---------- lock screen ----------
+let lockMode = 'account';
+async function lockScreen(message) {
+  clearInterval(S.timer);
+  closeDialog();
+  try { lockMode = (await api('GET', '/status')).mode; } catch { /* keep the last mode */ }
+  document.body.classList.add('locked');
+  $view.innerHTML = `<form class="card denied lock" id="unlockForm" novalidate>
+    <div class="lock-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="30" height="30"><rect x="4" y="10" width="16" height="11" rx="3" fill="currentColor"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></div>
+    <h1>Admin panel is locked</h1>
+    <p class="muted">${lockMode === 'shared' ? 'Enter the admin password.' : 'Enter your account password to unlock it.'} It stays unlocked for 4 hours on this device, or until you lock it or sign out.</p>
+    <label class="field" style="text-align:left">Password<input type="password" name="password" autocomplete="${lockMode === 'shared' ? 'off' : 'current-password'}" required></label>
+    ${message ? `<p class="lock-err">${esc(message)}</p>` : ''}
+    <button class="btn primary" type="submit" style="justify-content:center">Unlock</button>
+    <a class="tiny" href="/">Back to games</a></form>`;
+  const form = document.getElementById('unlockForm');
+  form.password.focus();
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = form.querySelector('button'); btn.disabled = true;
+    try {
+      await api('POST', '/unlock', { password: form.password.value });
+      document.body.classList.remove('locked');
+      route();
+    } catch (err) {
+      if (err.status === 401 || err.status === 429) return lockScreen(err.message);
+      toast(err.message, true); btn.disabled = false;
+    }
+  };
+}
+document.getElementById('lockBtn').onclick = async () => {
+  try { await api('POST', '/lock'); } catch { /* already locked */ }
+  lockScreen();
+};
 
 function denied(status) {
   document.querySelector('.side').hidden = true;

@@ -15,17 +15,21 @@ async function startServer() {
 }
 
 function client(base) {
-  let cookie = '';
+  const jar = new Map();
+  const cookieFor = (url) => [...jar].filter(([k]) => k !== 'fgl_admin' || url.startsWith('/admin')).map(([k, v]) => `${k}=${v}`).join('; ');
   const call = async (method, url, body) => {
-    const res = await fetch(base + '/api' + url, { method, headers: { 'Content-Type': 'application/json', cookie }, body: body && JSON.stringify(body) });
-    const set = res.headers.get('set-cookie');
-    if (set) cookie = set.split(';')[0];
+    const res = await fetch(base + '/api' + url, { method, headers: { 'Content-Type': 'application/json', cookie: cookieFor(url) }, body: body && JSON.stringify(body) });
+    for (const set of res.headers.getSetCookie()) {
+      const [kv] = set.split(';');
+      const i = kv.indexOf('=');
+      if (kv.slice(i + 1)) jar.set(kv.slice(0, i), kv.slice(i + 1)); else jar.delete(kv.slice(0, i));
+    }
     const data = await res.json();
     if (!res.ok) throw Object.assign(new Error(data.error), { status: res.status });
     return data;
   };
-  const socket = () => ioc(base, { extraHeaders: { cookie }, transports: ['websocket'], forceNew: true });
-  return { call, socket };
+  const socket = () => ioc(base, { extraHeaders: { cookie: cookieFor('/') }, transports: ['websocket'], forceNew: true });
+  return { call, socket, jar };
 }
 
 test('admin panel: access, families, players, usage and load', async (t) => {
@@ -43,6 +47,13 @@ test('admin panel: access, families, players, usage and load', async (t) => {
   assert.equal(made.user.admin, true);
   const me = await dad.call('GET', '/me');
   assert.equal(me.user.admin, true);
+
+  // The panel starts locked; Dad unlocks it with his own password.
+  await assert.rejects(dad.call('GET', '/admin/overview'), (e) => e.status === 423);
+  assert.equal((await dad.call('GET', '/admin/status')).unlocked, false);
+  await assert.rejects(dad.call('POST', '/admin/unlock', { password: 'wrong-one' }), (e) => e.status === 401);
+  await dad.call('POST', '/admin/unlock', { password: 'password123' });
+  assert.equal((await dad.call('GET', '/admin/status')).unlocked, true);
 
   // A second family can't be made from the sign-in page, but the admin can make one.
   await assert.rejects(client(srv.base).call('POST', '/families', { familyName: 'Smith', name: 'Sam', email: 's@x.com', password: 'password123' }), (e) => e.status === 403);
@@ -92,6 +103,8 @@ test('admin panel: access, families, players, usage and load', async (t) => {
 
   // Make Sam an admin, then take it back.
   await dad.call('PATCH', `/admin/users/${sam.id}`, { admin: true });
+  await assert.rejects(samC.call('GET', '/admin/overview'), (e) => e.status === 423);
+  await samC.call('POST', '/admin/unlock', { password: 'password123' });
   assert.ok((await samC.call('GET', '/admin/overview')).totals);
   await dad.call('PATCH', `/admin/users/${sam.id}`, { admin: false });
   await assert.rejects(dad.call('PATCH', `/admin/users/${made.user.id}`, { admin: false }), /own admin/);
@@ -133,6 +146,52 @@ test('admin panel: access, families, players, usage and load', async (t) => {
   assert.ok(load.host.memory.total > 0);
   assert.ok(load.launcher.rss > 0);
   assert.ok(load.history.length >= 1);
+});
+
+test('admin panel lock: shared ADMIN_PASSWORD, lock, sign-out, other admins and rate limit', async (t) => {
+  const app = createApp({ dbFile: ':memory:', gamesDir: path.join(__dirname, '..', 'examples'), log: quiet, adminPassword: 'family-admin-pw' });
+  await new Promise((r) => app.server.listen(0, r));
+  const srv = { ...app, base: `http://127.0.0.1:${app.server.address().port}` };
+  t.after(() => { srv.io.close(); srv.server.close(); });
+
+  const dad = client(srv.base);
+  await dad.call('POST', '/families', { familyName: 'Lock', name: 'Dad', email: 'dad@x.com', password: 'password123' });
+  assert.equal((await dad.call('GET', '/admin/status')).mode, 'shared');
+  // With ADMIN_PASSWORD set, the account password doesn't unlock it.
+  await assert.rejects(dad.call('POST', '/admin/unlock', { password: 'password123' }), (e) => e.status === 401);
+  await dad.call('POST', '/admin/unlock', { password: 'family-admin-pw' });
+  await dad.call('GET', '/admin/overview');
+
+  // The unlock belongs to this sign-in: stealing only the admin cookie doesn't help.
+  const other = client(srv.base);
+  await other.call('POST', '/login', { email: 'dad@x.com', password: 'password123' });
+  other.jar.set('fgl_admin', dad.jar.get('fgl_admin'));
+  await assert.rejects(other.call('GET', '/admin/overview'), (e) => e.status === 423);
+
+  // Lock it again.
+  await dad.call('POST', '/admin/lock');
+  await assert.rejects(dad.call('GET', '/admin/overview'), (e) => e.status === 423);
+
+  // Signing out ends the unlock too.
+  await dad.call('POST', '/admin/unlock', { password: 'family-admin-pw' });
+  const saved = dad.jar.get('fgl_admin');
+  await dad.call('POST', '/logout');
+  await dad.call('POST', '/login', { email: 'dad@x.com', password: 'password123' });
+  dad.jar.set('fgl_admin', saved);
+  await assert.rejects(dad.call('GET', '/admin/overview'), (e) => e.status === 423);
+
+  // Non-admins can't even try the password.
+  const { user: kid } = await (async () => { await dad.call('POST', '/admin/unlock', { password: 'family-admin-pw' }); return dad.call('POST', '/admin/users', { familyId: 1, name: 'Pat', role: 'player', email: 'pat@x.com', password: 'password123' }); })();
+  assert.ok(kid.id);
+  const pat = client(srv.base);
+  await pat.call('POST', '/login', { email: 'pat@x.com', password: 'password123' });
+  await assert.rejects(pat.call('POST', '/admin/unlock', { password: 'family-admin-pw' }), (e) => e.status === 403);
+
+  // Five wrong tries lock out further tries for a while.
+  const d2 = client(srv.base);
+  await d2.call('POST', '/login', { email: 'dad@x.com', password: 'password123' });
+  for (let i = 0; i < 5; i++) await assert.rejects(d2.call('POST', '/admin/unlock', { password: 'nope' }), (e) => e.status === 401);
+  await assert.rejects(d2.call('POST', '/admin/unlock', { password: 'family-admin-pw' }), (e) => e.status === 429);
 });
 
 test('ADMIN_EMAILS makes those accounts admins', async () => {

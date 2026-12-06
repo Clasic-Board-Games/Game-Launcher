@@ -10,6 +10,19 @@ bar shows an **Admin** link to admins.
   `ADMIN_EMAILS` in `.env` (comma-separated) and restart the launcher.
 * Admins need an email and password; kid (PIN) accounts can't be admins.
 
+## Password
+
+The panel is locked until you enter a password, even when you're signed in as an admin.
+
+* With `ADMIN_PASSWORD` set in `.env`, that password unlocks it (the same one for every admin).
+  Your account password doesn't.
+* With it empty, each admin unlocks it with their own account password.
+* An unlock lasts 4 hours on that device and sign-in. **Lock panel** in the sidebar locks it
+  at once, and signing out locks it too. The unlock cookie only goes to `/api/admin` and only
+  works together with the sign-in it was made in.
+* 5 wrong passwords lock that admin out of further tries for 10 minutes.
+* Changing `ADMIN_PASSWORD` needs a launcher restart (`./scripts/setup.sh --update` does it).
+
 ## Pages
 
 | Page | What it shows |

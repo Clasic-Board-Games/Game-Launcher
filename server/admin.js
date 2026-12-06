@@ -8,7 +8,11 @@ const auth = require('./auth');
 const { tx, ensureAdmin } = require('./db');
 const { COLORS } = require('./api');
 
+const crypto = require('node:crypto');
+
 const ROLES = ['parent', 'player', 'kid', 'guest'];
+const UNLOCK_COOKIE = 'fgl_admin';
+const UNLOCK_HOURS = 4;
 const DAY = 864e5;
 const INVITE_DAYS = 7;
 
@@ -18,7 +22,36 @@ function dayKey(ms) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-function createAdmin({ db, games, io, rooms, friends, load }) {
+function createAdmin({ db, games, io, rooms, friends, load, secureCookies = false, adminPassword = process.env.ADMIN_PASSWORD || '' }) {
+  // The panel is password protected on top of the admin account: an admin unlocks it
+  // with ADMIN_PASSWORD from .env when that is set, otherwise with their own password.
+  // An unlock lasts UNLOCK_HOURS, belongs to that one sign-in session, and ends on sign-out.
+  db.exec(`CREATE TABLE IF NOT EXISTS admin_unlocks (
+    token TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    session_token TEXT NOT NULL REFERENCES sessions(token) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+  )`);
+  const mode = adminPassword ? 'shared' : 'account';
+  const failures = new Map();
+  const LOCK_MS = 10 * 60 * 1000;
+  const tooMany = (id) => { const f = failures.get(id); if (!f || Date.now() - f.first > LOCK_MS) { failures.delete(id); return false; } return f.count >= 5; };
+  const failed = (id) => { const f = failures.get(id); if (!f || Date.now() - f.first > LOCK_MS) failures.set(id, { first: Date.now(), count: 1 }); else f.count += 1; };
+  const sameSecret = (a, b) => {
+    const x = crypto.createHash('sha256').update(String(a)).digest();
+    const y = crypto.createHash('sha256').update(String(b)).digest();
+    return crypto.timingSafeEqual(x, y);
+  };
+  const cookieHeader = (value, maxAge) => [`${UNLOCK_COOKIE}=${value}`, 'Path=/api/admin', 'HttpOnly', 'SameSite=Strict', `Max-Age=${maxAge}`, ...(secureCookies ? ['Secure'] : [])].join('; ');
+  const sessionToken = (req) => auth.parseCookies(req.headers.cookie)[auth.COOKIE];
+  function unlockOf(req) {
+    const token = auth.parseCookies(req.headers.cookie)[UNLOCK_COOKIE];
+    if (!token || !req.user) return null;
+    return db.prepare('SELECT * FROM admin_unlocks WHERE token = ? AND user_id = ? AND session_token = ? AND expires_at > ?')
+      .get(token, req.user.id, sessionToken(req) || '', Date.now()) || null;
+  }
+
   // Daily active players: one row per player per day they open the site.
   const markActive = db.prepare('INSERT OR IGNORE INTO user_activity (user_id, day) VALUES (?, ?)');
   io.on('connection', (socket) => {
@@ -29,6 +62,40 @@ function createAdmin({ db, games, io, rooms, friends, load }) {
   const api = express.Router();
   api.use(express.json({ limit: '100kb' }));
   api.use(auth.requireAdmin);
+
+  // ---- Lock / unlock (the only routes that work while locked) -------------
+  api.get('/status', (req, res) => {
+    const u = unlockOf(req);
+    res.json({ unlocked: !!u, expiresAt: u?.expires_at || null, mode, name: req.user.name });
+  });
+
+  api.post('/unlock', (req, res) => {
+    if (tooMany(req.user.id)) return res.status(429).json({ error: 'Too many tries. Wait 10 minutes and try again.' });
+    const password = String(req.body?.password || '');
+    const ok = mode === 'shared' ? sameSecret(password, adminPassword) : auth.checkSecret(password, req.user.password_hash);
+    if (!ok) { failed(req.user.id); return res.status(401).json({ error: 'That password is not right.', locked: true }); }
+    failures.delete(req.user.id);
+    const token = auth.randomToken();
+    const now = Date.now();
+    db.prepare('DELETE FROM admin_unlocks WHERE expires_at < ? OR (user_id = ? AND session_token = ?)').run(now, req.user.id, sessionToken(req));
+    db.prepare('INSERT INTO admin_unlocks (token, user_id, session_token, created_at, expires_at) VALUES (?, ?, ?, ?, ?)')
+      .run(token, req.user.id, sessionToken(req), now, now + UNLOCK_HOURS * 3600e3);
+    res.setHeader('Set-Cookie', cookieHeader(token, UNLOCK_HOURS * 3600));
+    res.json({ unlocked: true, expiresAt: now + UNLOCK_HOURS * 3600e3 });
+  });
+
+  api.post('/lock', (req, res) => {
+    const token = auth.parseCookies(req.headers.cookie)[UNLOCK_COOKIE];
+    if (token) db.prepare('DELETE FROM admin_unlocks WHERE token = ?').run(token);
+    res.setHeader('Set-Cookie', cookieHeader('', 0));
+    res.json({ unlocked: false });
+  });
+
+  // Everything else needs an unlocked panel.
+  api.use((req, res, next) => {
+    if (unlockOf(req)) return next();
+    res.status(423).json({ error: 'The admin panel is locked. Enter the admin password.', locked: true });
+  });
 
   const bad = (res, msg, code = 400) => res.status(code).json({ error: msg });
   const clean = (s, max = 60) => String(s ?? '').trim().slice(0, max);
@@ -386,4 +453,4 @@ function createAdmin({ db, games, io, rooms, friends, load }) {
   return api;
 }
 
-module.exports = { createAdmin, dayKey };
+module.exports = { createAdmin, dayKey, UNLOCK_COOKIE };

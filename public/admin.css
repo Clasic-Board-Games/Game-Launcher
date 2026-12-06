@@ -133,6 +133,13 @@ label.field { display: flex; flex-direction: column; gap: 5px; font-weight: 800;
 .toast { background: var(--ink); color: var(--cream); padding: 12px 16px; border-radius: 14px; font-weight: 700; max-width: 380px; box-shadow: 0 6px 20px #0003; }
 .toast.error { background: var(--rose); }
 .denied { max-width: 460px; margin: 12vh auto; text-align: center; }
+.lock { display: flex; flex-direction: column; gap: 14px; align-items: stretch; padding: 28px; }
+.lock h1, .lock p { margin: 0; }
+.lock-icon { width: 60px; height: 60px; border-radius: 18px; background: var(--ink); color: var(--amber); display: grid; place-items: center; margin: 0 auto; }
+.lock-err { color: var(--rose); font-weight: 800; }
+.side-lock { background: var(--ink-2); color: var(--cream); border: 0; border-radius: 10px; padding: 8px 12px; font-weight: 800; font-size: 13px; text-align: left; }
+.side-lock:hover { background: var(--ink-3); }
+body.locked .side-nav, body.locked .side-lock, body.locked .live-dot { visibility: hidden; }
 
 @media (max-width: 1100px) { .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .g21, .g3 { grid-template-columns: 1fr; } }
 @media (max-width: 760px) {
