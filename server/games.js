@@ -4,6 +4,7 @@
 // See docs/GAME_PLUGINS.md for the full contract.
 const fs = require('node:fs');
 const path = require('node:path');
+const crypto = require('node:crypto');
 
 const STATUSES = ['live', 'beta', 'coming-soon'];
 const AGGREGATES = ['sum', 'max', 'min', 'avg', 'last', 'count'];
@@ -17,16 +18,25 @@ function fail(id, msg) {
 const ASSET_PATH = /^assets\/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*\/)*[A-Za-z0-9_-][A-Za-z0-9._-]*\.(?:svg|png|jpe?g|webp|avif|gif)$/;
 const ASSET_URL = /^https:\/\/[^\s"'()<>\\]+$/;
 
-/** Turn a manifest image path into the URL the browser loads. */
-function assetUrl(id, value, field) {
+/** Turn a manifest image path into the URL the browser loads. With the game's
+ *  folder, the URL carries a hash of the file (?v=...), so replaced art shows up
+ *  at once instead of after the browser's one-day cache runs out. */
+function assetUrl(id, value, field, folder) {
   const v = String(value);
   if (ASSET_URL.test(v)) return v;
   if (!ASSET_PATH.test(v)) fail(id, `${field} must be a file in the game's assets/ folder (like assets/cover.jpg) or an https address`);
-  return `/game-assets/${id}/${v.slice('assets/'.length)}`;
+  const url = `/game-assets/${id}/${v.slice('assets/'.length)}`;
+  if (!folder) return url;
+  try {
+    const hash = crypto.createHash('sha1').update(fs.readFileSync(path.join(folder, v))).digest('hex').slice(0, 10);
+    return `${url}?v=${hash}`;
+  } catch {
+    return url;
+  }
 }
 
 /** Validate a manifest and fill in defaults. Throws on a broken manifest. */
-function normalizeManifest(raw, folderName) {
+function normalizeManifest(raw, folderName, folder) {
   const m = { ...raw };
   const id = m.id || folderName;
   if (!/^[a-z0-9][a-z0-9-]{1,40}$/.test(id)) fail(id, 'id must be lower-case letters, digits and dashes');
@@ -46,10 +56,10 @@ function normalizeManifest(raw, folderName) {
   m.cover = { colors: ['#1D4ED8', '#B91C1C', '#15803D'], ...(m.cover || {}) };
   // Optional art. Paths are inside the game's assets/ folder (served at
   // /game-assets/<id>/...) or full https addresses.
-  if (m.cover.image != null) m.cover.image = assetUrl(id, m.cover.image, 'cover.image');
+  if (m.cover.image != null) m.cover.image = assetUrl(id, m.cover.image, 'cover.image', folder);
   if (m.cover.position != null && !/^[a-z0-9.% -]{1,40}$/i.test(m.cover.position)) fail(id, 'cover.position must be a CSS background-position like "center 30%"');
-  if (m.icon != null) m.icon = assetUrl(id, m.icon, 'icon');
-  if (m.banner != null) m.banner = assetUrl(id, m.banner, 'banner');
+  if (m.icon != null) m.icon = assetUrl(id, m.icon, 'icon', folder);
+  if (m.banner != null) m.banner = assetUrl(id, m.banner, 'banner', folder);
 
   m.stats = Array.isArray(m.stats) ? m.stats : [];
   const statKeys = new Set();
@@ -143,7 +153,7 @@ function loadInto(games, dir, log) {
     const manifestPath = path.join(folder, 'manifest.json');
     if (!fs.existsSync(manifestPath)) continue;
     try {
-      const manifest = normalizeManifest(JSON.parse(fs.readFileSync(manifestPath, 'utf8')), entry.name);
+      const manifest = normalizeManifest(JSON.parse(fs.readFileSync(manifestPath, 'utf8')), entry.name, folder);
       let server = null;
       if (manifest.playable && manifest.kind === 'plugin') {
         const serverPath = path.join(folder, manifest.server);
