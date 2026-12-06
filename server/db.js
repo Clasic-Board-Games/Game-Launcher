@@ -135,6 +135,19 @@ CREATE TABLE IF NOT EXISTS game_launches (
   game_id TEXT NOT NULL,
   at INTEGER NOT NULL
 );
+-- Friends from other families (your own family are always your friends). One row per pair,
+-- user_a < user_b. status 'pending' until the other person accepts.
+CREATE TABLE IF NOT EXISTS friendships (
+  user_a INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  user_b INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  requested_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  status TEXT NOT NULL CHECK (status IN ('pending','accepted')),
+  created_at INTEGER NOT NULL,
+  accepted_at INTEGER,
+  PRIMARY KEY (user_a, user_b),
+  CHECK (user_a < user_b)
+);
+CREATE INDEX IF NOT EXISTS idx_friend_b ON friendships(user_b);
 CREATE INDEX IF NOT EXISTS idx_launch_at ON game_launches(at);
 CREATE INDEX IF NOT EXISTS idx_mp_user ON match_players(user_id);
 CREATE INDEX IF NOT EXISTS idx_matches_game ON matches(family_id, game_id);

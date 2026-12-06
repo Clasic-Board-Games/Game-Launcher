@@ -275,35 +275,74 @@ function createApi({ db, games, tokens, secureCookies = false }) {
   api.get('/games/:id', auth.requireUser, (req, res) => {
     const g = games.get(req.params.id);
     if (!g) return bad(res, 'No such game.', 404);
-    const summaries = stats.playerSummaries(db, g.manifest, req.user.family_id);
-    const mine = summaries.find((s) => s.user.id === req.user.id);
+    const mine = stats.playerSummaries(db, g.manifest, null, { userId: req.user.id })[0];
+    const fam = family(req.user.family_id);
     res.json({
       game: publicManifest(g.manifest),
-      leaderboard: stats.leaderboard(db, g.manifest, req.user.family_id),
-      // OpenSkill games: one family leaderboard per ladder (Classic, Quick, Marathon...).
+      // Every player on the site, and the same board for just your family.
+      leaderboard: stats.leaderboard(db, g.manifest, null),
+      familyLeaderboard: stats.leaderboard(db, g.manifest, req.user.family_id),
+      // Families ranked by the average of their best players (stats.familyBoard).
+      families: stats.familyBoard(db, g.manifest),
+      myFamily: { id: fam.id, name: fam.name },
+      // OpenSkill games: one leaderboard per ladder (Classic, Quick, Marathon...), everyone on the site.
       ladders: g.manifest.ranking.type === 'openskill'
-        ? g.manifest.ranking.ladders.map((l) => ({ key: l.key, label: l.label, rows: skill.board(db, `${g.manifest.id}:${l.key}`, req.user.family_id, 20) }))
+        ? g.manifest.ranking.ladders.map((l) => ({ key: l.key, label: l.label, rows: skill.board(db, `${g.manifest.id}:${l.key}`, null, 20) }))
         : null,
       familyTotals: stats.familyTotals(db, g.manifest, req.user.family_id),
       me: mine ? stats.profileCard(g.manifest, mine) : null,
-      recent: stats.recentMatches(db, req.user.family_id, games, 50).filter((m) => m.gameId === g.manifest.id).slice(0, 8),
+      recent: stats.recentMatches(db, null, games, 8, { gameId: g.manifest.id }),
+    });
+  });
+
+  // Everyone on the site, from every family: the Players page lists them and links to profiles.
+  api.get('/players', auth.requireUser, (req, res) => {
+    const rows = db.prepare(`SELECT u.*, f.name AS family_name FROM users u JOIN families f ON f.id = u.family_id
+      WHERE u.status = 'active' AND u.disabled = 0 ORDER BY f.name COLLATE NOCASE, u.name COLLATE NOCASE`).all();
+    const played = new Map(db.prepare(`SELECT user_id, COUNT(*) AS n, SUM(is_winner) AS w FROM match_players GROUP BY user_id`).all()
+      .map((r) => [r.user_id, r]));
+    res.json({
+      players: rows.map((u) => ({
+        ...auth.publicUser(u), familyName: u.family_name,
+        played: played.get(u.id)?.n || 0, wins: played.get(u.id)?.w || 0,
+        overall: skill.summary(db, u.id, skill.OVERALL),
+      })),
     });
   });
 
   api.get('/players/:id', auth.requireUser, (req, res) => {
-    const u = familyMember(req, req.params.id);
+    const u = db.prepare(`SELECT u.*, f.name AS family_name FROM users u JOIN families f ON f.id = u.family_id WHERE u.id = ?`).get(Number(req.params.id));
     if (!u || u.status !== 'active') return bad(res, 'No such player.', 404);
     const cards = [];
     let played = 0; let wins = 0;
     for (const g of games.values()) {
-      const s = stats.playerSummaries(db, g.manifest, req.user.family_id).find((x) => x.user.id === u.id);
+      const s = stats.playerSummaries(db, g.manifest, null, { userId: u.id })[0];
       if (!s) continue;
       played += s.played; wins += s.wins;
       if (g.manifest.playable || s.played) cards.push(stats.profileCard(g.manifest, s));
     }
     cards.sort((a, b) => b.played - a.played || a.game.localeCompare(b.game));
-    res.json({ player: auth.publicUser(u), played, wins, winRate: played ? Math.round((wins / played) * 100) : null,
-      overall: skill.summary(db, u.id, skill.OVERALL), games: cards });
+    // Where this player stands among everyone on the site in the overall rank.
+    const overall = skill.summary(db, u.id, skill.OVERALL);
+    const everyone = overall ? skill.board(db, skill.OVERALL, null, 100000) : [];
+    const position = overall ? everyone.findIndex((r) => r.playerId === String(u.id)) + 1 : null;
+    res.json({ player: { ...auth.publicUser(u), familyName: u.family_name }, played, wins, winRate: played ? Math.round((wins / played) * 100) : null,
+      overall, overallPosition: position || null, overallOf: everyone.length || null,
+      sameFamily: u.family_id === req.user.family_id, games: cards,
+      recent: stats.recentMatches(db, null, games, 8, { userId: u.id }) });
+  });
+
+  // How every family ranks: overall (OpenSkill across all games) and in each game.
+  api.get('/rankings/families', auth.requireUser, (req, res) => {
+    const perGame = [];
+    for (const g of games.values()) {
+      const rows = stats.familyBoard(db, g.manifest);
+      if (rows.length) perGame.push({ gameId: g.manifest.id, game: g.manifest.name, scoreLabel: g.manifest.ranking.label, rows });
+    }
+    perGame.sort((a, b) => a.game.localeCompare(b.game));
+    const families = db.prepare(`SELECT f.id, f.name, COUNT(u.id) AS members FROM families f
+      LEFT JOIN users u ON u.family_id = f.id AND u.status = 'active' AND u.disabled = 0 GROUP BY f.id ORDER BY f.name COLLATE NOCASE`).all();
+    res.json({ myFamilyId: req.user.family_id, topN: skill.TOP_N, overall: skill.familyBoard(db, skill.OVERALL), games: perGame, families });
   });
 
   // Open an external game (its own server and site) as the signed-in player. The token goes in the
