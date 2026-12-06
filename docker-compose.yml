@@ -19,6 +19,8 @@ include:
     project_directory: .
   - path: games/kingfall/compose.yml
     project_directory: .
+  - path: games/tessera/compose.yml
+    project_directory: .
 
 services:
   launcher:

@@ -1,0 +1,144 @@
+{
+  "id": "tessera",
+  "name": "Tessera",
+  "version": "0.1.0",
+  "status": "beta",
+  "tagline": "Draft glazed tiles and build the finest palace mosaic, with a ranked ladder and four bot levels.",
+  "description": "A tile-drafting game for 2 to 4 players on a tilted 3D table. Take every tile of one glaze from a kiln or the courtyard, fill your racks, and set tiles into your palace mosaic for points: neighbours score, full rows, columns and glaze sets earn bonuses, and broken tiles on your floor cost you. Play the family on the ranked Classic ladder (Apprentice to Grandmaster), set up a casual table with the free mosaic or the kids helper, or practise against bots from Easy to Expert. Plays on phones and computers. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
+  "category": "Board game",
+  "players": {
+    "min": 2,
+    "max": 4
+  },
+  "durationMinutes": 30,
+  "cover": {
+    "image": "assets/cover.jpg",
+    "position": "left center",
+    "colors": [
+      "#F0B323",
+      "#1F4FBF",
+      "#0E0F13"
+    ]
+  },
+  "external": {
+    "url": "/play/tessera",
+    "$comment": "The game runs on the same server: Caddy sends this path to the tessera container. GAME_URL_TESSERA overrides it (a path or a full address)."
+  },
+  "stats": [
+    {
+      "key": "won",
+      "label": "Wins",
+      "aggregate": "sum"
+    },
+    {
+      "key": "finalScore",
+      "label": "Best score",
+      "aggregate": "max"
+    },
+    {
+      "key": "rowsCompleted",
+      "label": "Rows completed",
+      "aggregate": "sum"
+    },
+    {
+      "key": "columnsCompleted",
+      "label": "Columns completed",
+      "aggregate": "sum"
+    },
+    {
+      "key": "glazeSets",
+      "label": "Glaze sets",
+      "aggregate": "sum"
+    },
+    {
+      "key": "tilesSet",
+      "label": "Tiles set",
+      "aggregate": "sum"
+    },
+    {
+      "key": "bestTile",
+      "label": "Best single tile",
+      "aggregate": "max"
+    }
+  ],
+  "ranking": {
+    "type": "openskill",
+    "label": "Classic rating",
+    "description": "OpenSkill rating on the Classic ladder (classic mosaic, no kids helper)",
+    "ladders": [
+      {
+        "key": "classic",
+        "label": "Classic"
+      }
+    ],
+    "primaryLadder": "classic",
+    "tiers": [
+      {
+        "min": 0,
+        "name": "Apprentice",
+        "color": "#EFE9DC",
+        "textColor": "#4B3A1F"
+      },
+      {
+        "min": 1150,
+        "name": "Glazer",
+        "color": "#FDECC0",
+        "textColor": "#7A4F00"
+      },
+      {
+        "min": 1400,
+        "name": "Master Glazer",
+        "color": "#DBE5FB",
+        "textColor": "#13347F"
+      },
+      {
+        "min": 1650,
+        "name": "Grandmaster",
+        "color": "#FBD9CE",
+        "textColor": "#8A2410"
+      }
+    ]
+  },
+  "leaderboard": {
+    "columns": [
+      "rank",
+      "score",
+      "played",
+      "wins",
+      "winRate",
+      "stat:finalScore",
+      "stat:rowsCompleted"
+    ],
+    "sortBy": "score"
+  },
+  "icon": "assets/icon.svg",
+  "profileStats": [
+    "stat:finalScore",
+    "stat:rowsCompleted",
+    "stat:glazeSets",
+    "winRate"
+  ],
+  "familyTotals": [
+    {
+      "stat": "won",
+      "aggregate": "sum",
+      "label": "Games won"
+    },
+    {
+      "stat": "tilesSet",
+      "aggregate": "sum",
+      "label": "Tiles set"
+    },
+    {
+      "stat": "rowsCompleted",
+      "aggregate": "sum",
+      "label": "Rows completed"
+    },
+    {
+      "stat": "glazeSets",
+      "aggregate": "sum",
+      "label": "Glaze sets"
+    }
+  ],
+  "banner": "assets/banner-wide.jpg"
+}
