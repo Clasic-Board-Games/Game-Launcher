@@ -3,7 +3,7 @@ const express = require('express');
 const auth = require('./auth');
 const stats = require('./stats');
 const { publicManifest } = require('./games');
-const { tx } = require('./db');
+const { tx, ensureAdmin } = require('./db');
 const skill = require('./skill');
 
 const COLORS = ['#1D4ED8', '#B4235A', '#0F766E', '#7C3AED', '#B45309', '#334155', '#BE123C', '#15803D'];
@@ -50,7 +50,7 @@ function createApi({ db, games, tokens, secureCookies = false }) {
 
   function mePayload(user) {
     const f = family(user.family_id);
-    return { user: auth.publicUser(user), family: { id: f.id, name: f.name, code: user.role === 'guest' ? null : f.code } };
+    return { user: { ...auth.publicUser(user), admin: !!user.site_admin }, family: { id: f.id, name: f.name, code: user.role === 'guest' ? null : f.code } };
   }
 
   // ---- Session ---------------------------------------------------------
@@ -75,6 +75,7 @@ function createApi({ db, games, tokens, secureCookies = false }) {
       const f = db.prepare('INSERT INTO families (name, code, created_at) VALUES (?, ?, ?)').run(familyName, makeFamilyCode(familyName), Date.now());
       const u = db.prepare(`INSERT INTO users (family_id, name, color, role, email, password_hash, created_at)
         VALUES (?, ?, ?, 'parent', ?, ?, ?)`).run(Number(f.lastInsertRowid), name, validColor(req.body.color), email, auth.hashSecret(password), Date.now());
+      ensureAdmin(db); // whoever sets the site up runs it
       return db.prepare('SELECT * FROM users WHERE id = ?').get(Number(u.lastInsertRowid));
     });
     signIn(res, user);
@@ -88,6 +89,7 @@ function createApi({ db, games, tokens, secureCookies = false }) {
     const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
     if (!user || !auth.checkSecret(String(req.body.password || ''), user.password_hash)) { failed(key); return bad(res, 'Email or password is wrong.', 401); }
     failures.delete(key);
+    if (user.disabled) return bad(res, 'This account is switched off. Ask whoever runs the site.', 403);
     if (user.status !== 'active') return bad(res, 'A parent still needs to approve your account.', 403);
     signIn(res, user);
     res.json(mePayload(user));
@@ -97,7 +99,7 @@ function createApi({ db, games, tokens, secureCookies = false }) {
   api.get('/families/:code/profiles', (req, res) => {
     const f = familyByCode(req.params.code);
     if (!f) return bad(res, 'No family with that code.', 404);
-    const kids = db.prepare(`SELECT id, name, color FROM users WHERE family_id = ? AND status = 'active' AND pin_hash IS NOT NULL ORDER BY name`).all(f.id);
+    const kids = db.prepare(`SELECT id, name, color FROM users WHERE family_id = ? AND status = 'active' AND disabled = 0 AND pin_hash IS NOT NULL ORDER BY name`).all(f.id);
     res.json({ family: { name: f.name }, profiles: kids });
   });
 
@@ -108,6 +110,7 @@ function createApi({ db, games, tokens, secureCookies = false }) {
     const user = f && db.prepare('SELECT * FROM users WHERE id = ? AND family_id = ?').get(Number(req.body.userId), f.id);
     if (!user || !auth.checkSecret(String(req.body.pin || ''), user.pin_hash)) { failed(key); return bad(res, 'That PIN is not right.', 401); }
     failures.delete(key);
+    if (user.disabled) return bad(res, 'This account is switched off. Ask a parent.', 403);
     if (user.status !== 'active') return bad(res, 'A parent still needs to approve your account.', 403);
     signIn(res, user);
     res.json(mePayload(user));
@@ -310,6 +313,7 @@ function createApi({ db, games, tokens, secureCookies = false }) {
     if (!g || g.manifest.kind !== 'external') return bad(res, 'No such game.', 404);
     if (!g.manifest.playable) return bad(res, 'That game is not set up yet.', 409);
     const token = tokens.issue(req.user, g.manifest.id);
+    db.prepare('INSERT INTO game_launches (user_id, game_id, at) VALUES (?, ?, ?)').run(req.user.id, g.manifest.id, Date.now());
     res.json({ url: `${g.manifest.external.url}/#lt=${encodeURIComponent(token)}`, expiresIn: tokens.ttlSeconds });
   });
 

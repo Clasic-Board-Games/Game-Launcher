@@ -113,7 +113,7 @@ document.addEventListener('click', (e) => {
   const a = e.target.closest('a[href]');
   if (!a || a.target || e.metaKey || e.ctrlKey || e.shiftKey || a.hasAttribute('download')) return;
   const url = new URL(a.href);
-  if (url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
+  if (url.origin !== location.origin || url.pathname.startsWith('/api/') || /^\/admin(\/|$)/.test(url.pathname)) return;
   e.preventDefault();
   go(url.pathname + url.search);
 });
@@ -169,6 +169,7 @@ function renderTop() {
       <a href="/"${on(p === '/' || p.startsWith('/game/') || p.startsWith('/room/'))}>Library</a>
       <a href="/players"${on(p.startsWith('/players'))}>Players</a>
       <a href="/family"${on(p === '/family')}>Family</a>
+      ${S.me.admin ? '<a href="/admin">Admin</a>' : ''}
     </nav>
     ${S.playingGame ? `<span class="playing-chip">Playing ${esc(S.playingGame.name)}</span>
       <button type="button" class="fs-btn" id="gameFsBtn">Full screen</button>` : ''}
@@ -578,7 +579,7 @@ async function pageMe() {
       const body = { name: f.name, color: f.color };
       if (f.password) body.password = f.password;
       const r = await api('PATCH', `/members/${S.me.id}`, body);
-      S.me = r.member; renderTop(); toast('Saved.');
+      S.me = { ...S.me, ...r.member }; renderTop(); toast('Saved.');
     },
     saveAv: async (f) => {
       await api('PUT', '/me/settings', { shared: { micVolume: Number(f.micVolume), speakerVolume: Number(f.speakerVolume), noiseSuppression: !!f.noiseSuppression } });

@@ -1,8 +1,9 @@
 # Friends
 
-Everyone in your family is your friend. The launcher hosts one family, and people
-join it with an invite link or the family code (a parent approves kids), so there
-are no friend requests to manage.
+Everyone in your family is your friend. People join a family with an invite link or
+the family code (a parent approves kids), so there are no friend requests to manage.
+A site admin can make more families from the admin panel (docs/ADMIN.md); each one is
+its own group, so people only see and invite friends in their own family.
 
 ## What players see
 
