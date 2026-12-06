@@ -1,0 +1,5 @@
+# Rebound Rush: https://<site>/play/rebound-rush/ goes to its container, prefix stripped.
+redir /play/rebound-rush /play/rebound-rush/ 308
+handle_path /play/rebound-rush/* {
+	reverse_proxy rebound-rush:2567
+}

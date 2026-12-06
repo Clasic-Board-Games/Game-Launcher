@@ -1,0 +1,156 @@
+{
+  "id": "rebound-rush",
+  "name": "Rebound Rush",
+  "version": "0.1.0",
+  "status": "beta",
+  "tagline": "Draw a card, race your pawns home and bump the family back to Start.",
+  "description": "A card-driven pawn race with four ways to play: Modern (3 pawns, today's rules), Classic (4 pawns, the original rules), Partners (two teams of two) and Strategy (hold a hand of 5 and score points). Ride the slides, split your 7s, swap with an 11 and play the Rebound! card to send a rival home. 3D board with animations, plays on phones and computers, with bots at four levels. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
+  "category": "Board game",
+  "players": {
+    "min": 2,
+    "max": 4
+  },
+  "durationMinutes": 30,
+  "cover": {
+    "image": "assets/cover.jpg",
+    "position": "left center",
+    "colors": [
+      "#FF5A36",
+      "#F2B705",
+      "#17131D"
+    ]
+  },
+  "external": {
+    "url": "/play/rebound-rush",
+    "$comment": "The game runs on the same server: Caddy sends this path to the rebound-rush container. GAME_URL_REBOUND_RUSH overrides it (a path or a full address)."
+  },
+  "stats": [
+    {
+      "key": "pawnsHome",
+      "label": "Pawns home",
+      "aggregate": "sum"
+    },
+    {
+      "key": "bumps",
+      "label": "Bumps",
+      "aggregate": "sum"
+    },
+    {
+      "key": "slides",
+      "label": "Slides ridden",
+      "aggregate": "sum"
+    },
+    {
+      "key": "rebounds",
+      "label": "Rebounds played",
+      "aggregate": "sum"
+    },
+    {
+      "key": "swaps",
+      "label": "Swaps",
+      "aggregate": "sum"
+    },
+    {
+      "key": "timesBumped",
+      "label": "Times bumped",
+      "aggregate": "sum"
+    },
+    {
+      "key": "finalScore",
+      "label": "Best Strategy score",
+      "aggregate": "max"
+    }
+  ],
+  "ranking": {
+    "type": "openskill",
+    "label": "Modern rating",
+    "description": "OpenSkill rating on the Modern ladder (each mode is ranked separately in the game)",
+    "ladders": [
+      {
+        "key": "modern",
+        "label": "Modern"
+      },
+      {
+        "key": "classic",
+        "label": "Classic"
+      },
+      {
+        "key": "partners",
+        "label": "Partners"
+      },
+      {
+        "key": "strategy",
+        "label": "Strategy"
+      }
+    ],
+    "primaryLadder": "modern",
+    "tiers": [
+      {
+        "min": 0,
+        "name": "Rookie",
+        "color": "#F5DCCB",
+        "textColor": "#7C2D12"
+      },
+      {
+        "min": 1300,
+        "name": "Racer",
+        "color": "#E5E7EB",
+        "textColor": "#374151"
+      },
+      {
+        "min": 1450,
+        "name": "Slider",
+        "color": "#FDE7C7",
+        "textColor": "#7A4100"
+      },
+      {
+        "min": 1600,
+        "name": "Rebound Legend",
+        "color": "#DBEAFE",
+        "textColor": "#1E3A8A"
+      }
+    ]
+  },
+  "leaderboard": {
+    "columns": [
+      "rank",
+      "score",
+      "played",
+      "wins",
+      "winRate",
+      "stat:bumps",
+      "stat:pawnsHome"
+    ],
+    "sortBy": "score"
+  },
+  "icon": "assets/icon.svg",
+  "profileStats": [
+    "stat:bumps",
+    "stat:slides",
+    "stat:rebounds",
+    "winRate"
+  ],
+  "familyTotals": [
+    {
+      "stat": "pawnsHome",
+      "aggregate": "sum",
+      "label": "Pawns home"
+    },
+    {
+      "stat": "bumps",
+      "aggregate": "sum",
+      "label": "Bumps"
+    },
+    {
+      "stat": "slides",
+      "aggregate": "sum",
+      "label": "Slides ridden"
+    },
+    {
+      "stat": "rebounds",
+      "aggregate": "sum",
+      "label": "Rebounds played"
+    }
+  ],
+  "banner": "assets/banner-wide.jpg"
+}
