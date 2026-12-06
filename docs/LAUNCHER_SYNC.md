@@ -58,6 +58,30 @@ two or more people.
 string as `playerId`. A result seat with an id the launcher doesn't know is kept in the match
 summary but not recorded.
 
+## Who's at the table (invites and avatars)
+
+When you invite a friend to an external game, they land at **your table** in the game's own lobby,
+and everyone at the table sees them with their launcher avatar: first as *Invited*, then *On the way*,
+then seated. This runs over `postMessage` between the game frame and the launcher page; the game
+doesn't call any new endpoint. Each game repo has the same `packages/client/src/launcher-bridge.ts`.
+
+| Message | From | What it means |
+| --- | --- | --- |
+| `{ fgl: 1, type: 'hello' }` | game | The game page started |
+| `{ fgl: 1, type: 'table', table }` | game | `table = { id, name, status: 'waiting' \| 'playing', openSeats }` the player sits at, or `null` |
+| `{ fgl: 1, type: 'invite' }` | game | Open the launcher's Friends drawer (the game's **Invite friends** button) |
+| `{ fgl: 1, type: 'lobby', tableId, members, invites }` | launcher | The family's avatars, and who's invited to this table |
+
+`members` and `invites` entries have `id` (the token's `sub`), `name`, `color`, `initial` and `avatar`
+(a `data:image/svg+xml` picture of the launcher avatar). Invites also have `status`
+(`sent`, `later`, `joined`, `declined`) and `invitedBy`. `GET /api/v1/me` returns `avatar` too.
+
+The launcher passes the table on as presence (`presence:update` with `table`), so friends see
+"In a Warcrown lobby · 1 seat open" with a **Join** button, and an invite to that game carries the
+table id. Accepting opens `/game/<id>/play?join=<table>`, which opens the game at
+`<game url>/#lt=<token>&join=<table>`; the game joins that table as soon as its lobby connects.
+Once the invited friend sits down, their invite turns `seated` and drops off the list.
+
 ## Adding an external game
 
 `games/<id>/manifest.json` with an `external` block and (usually) `openskill` ranking. No

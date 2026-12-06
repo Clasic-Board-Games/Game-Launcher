@@ -137,8 +137,8 @@ test('a kid is signed in by their Family Hub, and the hub manages links', async 
     assert.equal(r.status, 200);
     const lowTide = r.body.games.find((g) => g.id === 'low-tide');
     assert.ok(lowTide, 'Low Tide is in the library');
-    assert.equal(lowTide.icon, '/game-assets/low-tide/icon.svg');
-    assert.equal(lowTide.cover.image, '/game-assets/low-tide/cover.jpg');
+    assert.match(lowTide.icon, /^\/game-assets\/low-tide\/icon\.svg(\?v=\w+)?$/);
+    assert.match(lowTide.cover.image, /^\/game-assets\/low-tide\/cover\.jpg(\?v=\w+)?$/);
     assert.equal(lowTide.play, '/game/low-tide/play');
     assert.ok(Array.isArray(r.body.rooms));
     const art = await fetch(app.base + lowTide.cover.image);

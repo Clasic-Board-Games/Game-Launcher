@@ -9,6 +9,8 @@ const F = {
   requests: { incoming: [], outgoing: [] }, // friend requests from / to other families
   canAddAcross: false, search: null, // last search: { q, players }
   open: false, pickerFor: null, pickerScope: null, loaded: false, wasPlaying: false,
+  table: null, // { gameId, id, name, status, openSeats }: my table in the external game open in the frame
+  lobby: null, // last table:lobby from the server, passed on to the game frame
 };
 let layer; let drawer; let cards; let bubble;
 
@@ -75,8 +77,52 @@ export function attachSocket(s) {
     }
     refresh();
   });
+  s.on('table:lobby', (data) => {
+    if (!F.table || data.gameId !== F.table.gameId || data.tableId !== F.table.id) return;
+    F.lobby = data;
+    postToGame({ type: 'lobby', tableId: data.tableId, members: data.members, invites: data.invites });
+  });
   if (s.connected) { load(); reportPresence(); }
 }
+
+// ---------- external game frame bridge ----------
+// A game with its own server runs in #gameFrame. It tells us which table the player
+// sits at ({ fgl: 1, type: 'table' }) and can ask us to open the invite picker
+// ({ type: 'invite' }). We send it the family's avatars and who's invited
+// ({ type: 'lobby' }) so its lobby can show them. The game side is
+// launcher-bridge.ts in each game repo; see docs/LAUNCHER_SYNC.md.
+function gameFrame() { return document.getElementById('gameFrame'); }
+function frameOrigin(frame) { try { return new URL(frame.src, location.href).origin; } catch { return location.origin; } }
+function playingGameId() { return (location.pathname.match(/^\/game\/([a-z0-9-]+)\/play$/) || [])[1] || null; }
+function postToGame(msg) {
+  const frame = gameFrame();
+  if (frame?.contentWindow) frame.contentWindow.postMessage({ fgl: 1, ...msg }, frameOrigin(frame));
+}
+window.addEventListener('message', (e) => {
+  const frame = gameFrame();
+  if (!frame || e.source !== frame.contentWindow || e.origin !== frameOrigin(frame)) return;
+  const msg = e.data;
+  if (!msg || msg.fgl !== 1) return;
+  const gameId = playingGameId();
+  if (!gameId) return;
+  if (msg.type === 'hello') {
+    // The game (re)loaded: it sits at no table until it says so.
+    postToGame({ type: 'welcome', launcher: 1 });
+    if (F.table) { F.table = null; F.lobby = null; reportPresence(); }
+  }
+  if (msg.type === 'table') {
+    const t = msg.table && typeof msg.table.id === 'string' && msg.table.id ? msg.table : null;
+    const same = F.table && t && F.table.id === t.id;
+    F.table = t ? { gameId, id: t.id.slice(0, 80), name: String(t.name || '').slice(0, 60), status: t.status === 'playing' ? 'playing' : 'waiting', openSeats: Number.isFinite(t.openSeats) ? t.openSeats : undefined } : null;
+    if (!same) F.lobby = null;
+    reportPresence();
+  }
+  if (msg.type === 'invite') {
+    F.pickerFor = null;
+    toggleDrawer(true);
+    C.toast(F.table ? 'Tap Invite next to a friend to bring them to your table.' : 'Tap Invite next to a friend to send them an invite.', { ms: 3500 });
+  }
+});
 
 async function load() {
   try {
@@ -120,7 +166,9 @@ function setupIdle() {
 export function reportPresence() {
   if (!C?.S.me || !C.S.socket) return;
   const m = location.pathname.match(/^\/game\/([a-z0-9-]+)\/play$/);
-  C.S.socket.emit('presence:update', { where: m ? 'game' : 'site', gameId: m ? m[1] : null, idle }, () => {});
+  if (!m || (F.table && F.table.gameId !== m[1])) { F.table = null; F.lobby = null; }
+  const table = F.table ? { id: F.table.id, name: F.table.name, status: F.table.status, openSeats: F.table.openSeats } : null;
+  C.S.socket.emit('presence:update', { where: m ? 'game' : 'site', gameId: m ? m[1] : null, idle, table }, () => {});
   updateBubble();
 }
 const isPlaying = () => document.body.classList.contains('playing') || document.body.classList.contains('in-game');
@@ -172,6 +220,7 @@ function outgoingNote(f) {
   const inv = F.outgoing.get(f.id);
   if (!inv) return '';
   if (inv.status === 'sent' && inv.expiresAt > Date.now()) return `<div class="fr-sent">Invite to ${C.esc(inv.gameName)} sent · <span data-expires="${inv.expiresAt}"></span></div>`;
+  if ((inv.status === 'joined' || inv.status === 'seated') && Date.now() - inv.createdAt < 10 * 60 * 1000) return `<div class="fr-sent">${inv.status === 'seated' ? 'At your table' : 'On the way'}</div>`;
   if (inv.status === 'later') return `<div class="fr-sent">Joining your ${C.esc(inv.gameName)} game after theirs</div>`;
   if (inv.status === 'declined' && Date.now() - inv.createdAt < 10 * 60 * 1000) return '<div class="fr-sent muted">Said not now</div>';
   return '';
@@ -181,6 +230,7 @@ function actions(f, scope) {
   const p = f.presence;
   const out = [];
   if (p.roomCode && C.S.roomCode && p.roomCode === C.S.roomCode) return '<span class="tiny muted" style="font-weight:800">At your table</span>';
+  if (p.status === 'lobby' && p.tableId && p.openSeats && !(F.table && F.table.id === p.tableId)) out.push(`<button class="btn sm primary" data-fr="jointable" data-game="${C.esc(p.gameId)}" data-table="${C.esc(p.tableId)}">Join</button>`);
   if (p.status === 'lobby' && p.roomCode && p.openSeats) out.push(`<button class="btn sm primary" data-fr="join" data-code="${C.esc(p.roomCode)}">Join</button>`);
   if ((p.status === 'playing' || p.status === 'watching') && p.canWatch && p.roomCode) out.push(`<button class="btn sm primary" data-fr="watch" data-code="${C.esc(p.roomCode)}">Watch</button>`);
   if (p.status !== 'offline' && p.invites !== false) out.push(`<button class="btn sm amber" data-fr="pick" data-id="${f.id}" data-scope="${scope}" aria-expanded="${F.pickerFor === f.id && F.pickerScope === scope}">Invite</button>`);
@@ -193,7 +243,9 @@ function picker(f) {
   const inLobby = S.room && S.roomCode && S.room.status === 'lobby' && S.room.seats?.some((s) => s.userId === S.me.id);
   const opts = [];
   if (inLobby) opts.push({ value: `room:${S.roomCode}`, label: `My ${S.room.gameName} room`, hint: 'joins your table' });
-  for (const g of games) if (!inLobby || g.id !== S.room.gameId) opts.push({ value: `game:${g.id}`, label: g.name, hint: g.kind === 'external' ? 'opens its lobby' : 'new room' });
+  const t = F.table && F.table.status === 'waiting' ? F.table : null;
+  if (t) opts.push({ value: `table:${t.gameId}:${t.id}`, label: `My ${C.gameById(t.gameId)?.name || 'game'} table${t.name ? ` (${t.name})` : ''}`, hint: 'joins your table' });
+  for (const g of games) if ((!inLobby || g.id !== S.room.gameId) && (!t || g.id !== t.gameId)) opts.push({ value: `game:${g.id}`, label: g.name, hint: g.kind === 'external' ? 'opens its lobby' : 'new room' });
   if (!opts.length) return '<p class="small muted" style="margin:0">No games are ready to play yet.</p>';
   return `<form class="fr-picker" data-friend="${f.id}">
     <div class="small" style="font-weight:800">Invite ${C.esc(f.name)} to…</div>
@@ -273,6 +325,10 @@ async function sendInvite(friendId, target, note) {
   const S = C.S;
   let payload;
   if (target.startsWith('room:')) payload = { userId: friendId, roomCode: target.slice(5), note };
+  else if (target.startsWith('table:')) {
+    const [, gameId, ...rest] = target.split(':');
+    payload = { userId: friendId, gameId, tableId: rest.join(':'), note };
+  }
   else {
     const g = C.gameById(target.slice(5));
     if (g?.kind === 'external') payload = { userId: friendId, gameId: g.id, note };
@@ -291,6 +347,12 @@ async function sendInvite(friendId, target, note) {
   refresh();
   C.toast(`Invite sent to ${C.esc(invite.to.name)}.`, { ms: 3000 });
   return invite;
+}
+
+/** Open an external game straight at a table in its own lobby. */
+function goToTable(gameId, tableId) {
+  toggleDrawer(false);
+  C.go(`/game/${gameId}/play?join=${encodeURIComponent(tableId)}`);
 }
 
 async function goToRoom(code) {
@@ -314,6 +376,7 @@ export function handleClick(e) {
   }
   if (act === 'unpick') { F.pickerFor = null; refresh(); }
   if (act === 'join' || act === 'watch') goToRoom(el.dataset.code);
+  if (act === 'jointable') goToTable(el.dataset.game, el.dataset.table);
   if (['request', 'accept', 'decline', 'remove'].includes(act)) friendAction(act, Number(el.dataset.id), el);
   return true;
 }
@@ -431,6 +494,7 @@ async function onCardClick(e) {
     renderCards();
     if (invite.status === 'joined') {
       if (invite.roomCode) await goToRoom(invite.roomCode);
+      else if (invite.tableId) goToTable(invite.gameId, invite.tableId);
       else C.go(C.gameById(invite.gameId)?.kind === 'external' ? `/game/${invite.gameId}/play` : `/game/${invite.gameId}`);
     }
   } catch (ex) {

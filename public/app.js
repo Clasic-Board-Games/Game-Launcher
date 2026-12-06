@@ -785,9 +785,13 @@ async function pagePlayExternal(id) {
   const g = gameById(id);
   if (!g || g.kind !== 'external') { go(`/game/${id}`, { replace: true }); return; }
   show('<p class="muted">Opening the game…</p>');
+  // ?join=<table> (from a friend's invite or the Join button): the game opens straight at that table.
+  const join = new URLSearchParams(location.search).get('join');
+  if (join) history.replaceState(history.state, '', location.pathname);
   let url;
   try {
     ({ url } = await api('POST', `/games/${g.id}/launch`));
+    if (join) url += `&join=${encodeURIComponent(join)}`;
   } catch (e) {
     show(`<div class="card stack" style="max-width:520px"><h2>Can't open ${esc(g.name)}</h2><p class="muted" style="margin:0">${esc(e.message)}</p><a class="btn primary" href="/game/${esc(g.id)}" style="align-self:flex-start">Back</a></div>`);
     return;
