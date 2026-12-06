@@ -14,6 +14,7 @@ const { createFriends } = require('./friends');
 const { createAdmin } = require('./admin');
 const { createLoadMonitor, defaultDataDir } = require('./load');
 const { createHub } = require('./hub');
+const { createCasino } = require('./casino');
 
 const ROOT = path.join(__dirname, '..');
 
@@ -35,8 +36,9 @@ function createApp({
 
   app.get('/healthz', (_req, res) => res.json({ ok: true, games: games.size }));
   const tokens = createTokens(db);
+  const casino = createCasino({ db });
   // The sync API external games call (player tokens, settings, stats, results). See docs/LAUNCHER_SYNC.md.
-  app.use('/api/v1', createSyncApi({ db, games, tokens, log }));
+  app.use('/api/v1', createSyncApi({ db, games, tokens, casino, log }));
   // Admin panel API; wired up below once sockets and rooms exist.
   let adminApi = null;
   app.use('/api/admin', (req, res, next) => adminApi(req, res, next));
@@ -45,7 +47,7 @@ function createApp({
   const hub = createHub({ db, games, tokens, secureCookies, log, getRooms: () => roomManager?.rooms });
   app.use('/api/hub', hub.router);
   app.get('/hub-login', hub.loginPage);
-  app.use('/api', createApi({ db, games, tokens, secureCookies }));
+  app.use('/api', createApi({ db, games, tokens, casino, secureCookies }));
 
   // Each playable game's client folder is served at /games/<id>/<client folder>/.
   // Only the client folder is public: a game's server code never is.

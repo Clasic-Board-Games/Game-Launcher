@@ -35,6 +35,8 @@ include:
     project_directory: .
   - path: games/orbitfall/compose.yml
     project_directory: .
+  - path: games/paper-moon/compose.yml
+    project_directory: .
 
 services:
   launcher:

@@ -6,11 +6,12 @@ const { publicManifest } = require('./games');
 const { tx, ensureAdmin } = require('./db');
 const skill = require('./skill');
 const { SHARED_DEFAULTS } = require('./sync');
+const { createCasino, casinoAllowed, isCasinoGame } = require('./casino');
 
 const COLORS = ['#1D4ED8', '#B4235A', '#0F766E', '#7C3AED', '#B45309', '#334155', '#BE123C', '#15803D'];
 const INVITE_DAYS = 7;
 
-function createApi({ db, games, tokens, secureCookies = false }) {
+function createApi({ db, games, tokens, casino = createCasino({ db }), secureCookies = false }) {
   const api = express.Router();
   api.use(express.json({ limit: '100kb' }));
 
@@ -257,6 +258,11 @@ function createApi({ db, games, tokens, secureCookies = false }) {
       if (b.role === 'kid' && !m.pin_hash) return bad(res, 'Set a PIN first.');
       db.prepare('UPDATE users SET role = ? WHERE id = ?').run(b.role, m.id);
     }
+    // The parent switch that lets a kid account into Paper Moon Casino (play chips only).
+    if (b.casinoEnabled !== undefined) {
+      if (!parent) return bad(res, 'Ask a parent to switch the casino on or off.', 403);
+      db.prepare('UPDATE users SET casino_enabled = ? WHERE id = ?').run(b.casinoEnabled ? 1 : 0, m.id);
+    }
     if (b.password !== undefined) {
       if (!self) return bad(res, 'You can only change your own password.', 403);
       if (String(b.password).length < 8) return bad(res, 'Password must be at least 8 characters.');
@@ -266,8 +272,10 @@ function createApi({ db, games, tokens, secureCookies = false }) {
   });
 
   // ---- Games, stats, leaderboards ------------------------------------------
+  // Kid accounts without the parent switch don't see the casino at all.
+  const visible = (user, g) => !isCasinoGame(g.manifest) || casinoAllowed(user);
   api.get('/games', auth.requireUser, (req, res) => {
-    const list = [...games.values()].map((g) => publicManifest(g.manifest));
+    const list = [...games.values()].filter((g) => visible(req.user, g)).map((g) => publicManifest(g.manifest));
     const order = { live: 0, beta: 1, 'coming-soon': 2 };
     list.sort((a, b) => order[a.status] - order[b.status] || a.name.localeCompare(b.name));
     res.json({ games: list });
@@ -275,7 +283,7 @@ function createApi({ db, games, tokens, secureCookies = false }) {
 
   api.get('/games/:id', auth.requireUser, (req, res) => {
     const g = games.get(req.params.id);
-    if (!g) return bad(res, 'No such game.', 404);
+    if (!g || !visible(req.user, g)) return bad(res, 'No such game.', 404);
     const mine = stats.playerSummaries(db, g.manifest, null, { userId: req.user.id })[0];
     const fam = family(req.user.family_id);
     res.json({
@@ -317,6 +325,7 @@ function createApi({ db, games, tokens, secureCookies = false }) {
     const cards = [];
     let played = 0; let wins = 0;
     for (const g of games.values()) {
+      if (isCasinoGame(g.manifest)) continue; // the casino has chips, not ranks (casino card below)
       const s = stats.playerSummaries(db, g.manifest, null, { userId: u.id })[0];
       if (!s) continue;
       played += s.played; wins += s.wins;
@@ -330,6 +339,8 @@ function createApi({ db, games, tokens, secureCookies = false }) {
     res.json({ player: { ...auth.publicUser(u), familyName: u.family_name }, played, wins, winRate: played ? Math.round((wins / played) * 100) : null,
       overall, overallPosition: position || null, overallOf: everyone.length || null,
       sameFamily: u.family_id === req.user.family_id, games: cards,
+      // Paper Moon Casino bank, when both of you can see the casino and they have played.
+      casino: casinoAllowed(req.user) && casinoAllowed(u) ? (db.prepare('SELECT chips, streak FROM casino_wallets WHERE user_id = ?').get(u.id) || null) : null,
       recent: stats.recentMatches(db, null, games, 8, { userId: u.id }) });
   });
 
@@ -337,6 +348,7 @@ function createApi({ db, games, tokens, secureCookies = false }) {
   api.get('/rankings/families', auth.requireUser, (req, res) => {
     const perGame = [];
     for (const g of games.values()) {
+      if (isCasinoGame(g.manifest)) continue;
       const rows = stats.familyBoard(db, g.manifest);
       if (rows.length) perGame.push({ gameId: g.manifest.id, game: g.manifest.name, scoreLabel: g.manifest.ranking.label, rows });
     }
@@ -350,7 +362,7 @@ function createApi({ db, games, tokens, secureCookies = false }) {
   // URL fragment, which browsers never send to servers or put in logs. See docs/LAUNCHER_SYNC.md.
   api.post('/games/:id/launch', auth.requireUser, (req, res) => {
     const g = games.get(req.params.id);
-    if (!g || g.manifest.kind !== 'external') return bad(res, 'No such game.', 404);
+    if (!g || g.manifest.kind !== 'external' || !visible(req.user, g)) return bad(res, 'No such game.', 404);
     if (!g.manifest.playable) return bad(res, 'That game is not set up yet.', 409);
     const token = tokens.issue(req.user, g.manifest.id);
     db.prepare('INSERT INTO game_launches (user_id, game_id, at) VALUES (?, ?, ?)').run(req.user.id, g.manifest.id, Date.now());
@@ -382,6 +394,18 @@ function createApi({ db, games, tokens, secureCookies = false }) {
     db.prepare(`INSERT INTO user_settings (user_id, scope, data, updated_at) VALUES (?, 'shared', ?, ?)
       ON CONFLICT (user_id, scope) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`).run(req.user.id, JSON.stringify(next), Date.now());
     res.json({ shared: next });
+  });
+
+  // Paper Moon Casino chip bank, for the casino's page in the launcher: your bank and the chip boards.
+  api.get('/casino', auth.requireUser, (req, res) => {
+    if (!casinoAllowed(req.user)) return bad(res, 'A parent needs to switch the casino on for you.', 403);
+    const fam = family(req.user.family_id);
+    res.json({
+      me: casino.summary(req.user.id),
+      history: casino.history(req.user.id, 10),
+      family: { name: fam.name, chips: casino.leaderboard({ board: 'chips', familyId: fam.id, limit: 20 }), win: casino.leaderboard({ board: 'win', familyId: fam.id, limit: 20 }) },
+      site: { chips: casino.leaderboard({ board: 'chips', limit: 20 }), win: casino.leaderboard({ board: 'win', limit: 20 }) },
+    });
   });
 
   api.get('/recent', auth.requireUser, (req, res) => {

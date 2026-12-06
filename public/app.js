@@ -420,6 +420,7 @@ function describeManifest(g) {
 async function pageGame(id) {
   const d = await api('GET', `/games/${id}`);
   const g = d.game;
+  if (g.casino) return pageCasino(g);
   const me = d.me;
   const tiles = me ? [
     { k: 'Your rank', v: rankBadge(me.rank) },
@@ -467,6 +468,60 @@ async function pageGame(id) {
       </aside>
     </div>`, {
     host: () => (g.kind === 'external' ? launchExternal(g) : hostRoom(g.id)),
+    lbTab: (el) => {
+      for (const t of $view.querySelectorAll('[data-act="lbTab"]')) t.setAttribute('aria-selected', String(t === el));
+      for (const pane of $view.querySelectorAll('[data-lb]')) pane.hidden = pane.dataset.lb !== el.dataset.tab;
+    },
+  });
+}
+
+// Paper Moon Casino: one tile for every casino table. Chips, not ranks: your bank, how to earn
+// chips, and the chip boards for your family and the whole site. Play money only.
+async function pageCasino(g) {
+  const d = await api('GET', '/casino');
+  const n = (v) => Number(v || 0).toLocaleString('en-US');
+  const board = (rows, what) => (rows.length ? `<div class="table-wrap"><table><thead><tr><th>#</th><th>Player</th><th>Family</th><th>${what === 'win' ? 'Biggest win this week' : 'Chips'}</th></tr></thead><tbody>
+    ${rows.map((r, i) => `<tr${String(r.playerId) === String(S.me.id) ? ' style="background:#FFF7E0"' : ''}><td>${i + 1}</td><td><a class="player-btn" href="/players/${esc(r.playerId)}">${av({ name: r.displayName, color: r.color })}${esc(r.displayName)}</a></td><td class="fam-tag">${esc(r.familyName)}</td><td style="font-weight:800">${n(r.value)}</td></tr>`).join('')}
+    </tbody></table></div>` : `<p class="muted" style="padding:0 14px 14px">${what === 'win' ? 'No table wins this week yet.' : 'Nobody has opened the casino yet.'}</p>`);
+  const me = d.me;
+  const earn = [['First time in the casino', '10,000'], [`Daily top-up when you are under ${n(me.topUpTo)}`, `up to ${n(me.topUpTo)}`], ['Daily streak, days 1 to 7', me.streakTable.map(n).join(' · ')],
+    ['Win any ranked launcher game', '+250'], ['Win a game against bots', '+50'], ['Rescue grant at zero, once a day', `+${n(me.rescue)}`]];
+  show(`<a class="back" href="/">&larr; Library</a>
+    ${g.banner ? `<div class="game-banner" style="background:url('${g.banner}') center/cover no-repeat,${cover(g)}" aria-hidden="true"></div>` : ''}
+    <div class="section-head"><div><h1 class="game-title" style="font-size:40px">${gameIcon(g, 56)}${esc(g.name)}</h1><p class="muted" style="margin:4px 0 0">${esc(g.tagline || '')}</p></div>
+      <div class="row">${g.playable ? '<button class="btn primary" data-act="host">Enter the casino</button>' : '<span class="badge" style="background:#F3EADB;color:#565B7A;font-size:15px;padding:8px 14px">Not set up yet</span>'}</div></div>
+    ${g.description ? `<p style="max-width:760px;margin:-6px 0 22px;line-height:1.5">${esc(g.description)}</p>` : ''}
+    <div class="stat-tiles">
+      <div class="stat-tile"><div class="k">Chip bank</div><div class="v">${n(me.chips)}</div></div>
+      <div class="stat-tile"><div class="k">Daily streak</div><div class="v">${me.streak} day${me.streak === 1 ? '' : 's'}</div></div>
+      <div class="stat-tile"><div class="k">${me.checkedInToday ? 'Streak bonus tomorrow' : 'Streak bonus today'}</div><div class="v">+${n(me.nextStreakBonus)}</div></div>
+      <div class="stat-tile"><div class="k">Daily top-up</div><div class="v" style="font-size:18px">${me.canTopUp ? `Ready (+${n(me.topUpTo - me.chips)})` : me.toppedUpToday ? 'Taken today' : `Over ${n(me.topUpTo)}`}</div></div>
+    </div>
+    <div class="split">
+      <div class="main stack">
+        <div class="card tight">
+          <h2 style="padding:12px 14px 0">Chip boards</h2>
+          <div class="tabs" role="tablist" aria-label="Chip board">
+            <button class="tab" role="tab" data-act="lbTab" data-tab="fchips" aria-selected="true">${esc(d.family.name)} · chips</button>
+            <button class="tab" role="tab" data-act="lbTab" data-tab="schips" aria-selected="false">Everyone · chips</button>
+            <button class="tab" role="tab" data-act="lbTab" data-tab="fwin" aria-selected="false">${esc(d.family.name)} · biggest win</button>
+            <button class="tab" role="tab" data-act="lbTab" data-tab="swin" aria-selected="false">Everyone · biggest win</button>
+          </div>
+          <div data-lb="fchips">${board(d.family.chips, 'chips')}</div>
+          <div data-lb="schips" hidden>${board(d.site.chips, 'chips')}</div>
+          <div data-lb="fwin" hidden>${board(d.family.win, 'win')}</div>
+          <div data-lb="swin" hidden>${board(d.site.win, 'win')}</div>
+        </div>
+        ${d.history.length ? `<div class="card"><h2 style="margin-bottom:6px">Your chip bank</h2>${d.history.map((h) => `<div class="list-row"><div style="flex:1"><div style="font-weight:800">${esc(h.note || h.reason)}</div><div class="tiny muted">${relDate(Date.parse(h.at))} · bank ${n(h.balance)}</div></div>
+          <strong style="color:${h.delta >= 0 ? '#166534' : '#9A2A12'}">${h.delta >= 0 ? '+' : '−'}${n(Math.abs(h.delta))}</strong></div>`).join('')}</div>` : ''}
+      </div>
+      <aside class="side card stack">
+        <h2>How to earn chips</h2>
+        ${earn.map(([k, v]) => `<div class="kv"><span>${esc(k)}</span><strong>${esc(v)}</strong></div>`).join('')}
+        <p class="small muted" style="margin:6px 0 0">Chips are play money for fun. They can never be bought, sold or cashed out. One bank works at every table: Domeroll, Rollhouse, Velvet Nine, Velvet Ace and Showdown Hold'em.</p>
+      </aside>
+    </div>`, {
+    host: () => launchExternal(g),
     lbTab: (el) => {
       for (const t of $view.querySelectorAll('[data-act="lbTab"]')) t.setAttribute('aria-selected', String(t === el));
       for (const pane of $view.querySelectorAll('[data-lb]')) pane.hidden = pane.dataset.lb !== el.dataset.tab;
@@ -548,6 +603,7 @@ async function pagePlayer(id) {
         <div><div class="tiny muted" style="font-weight:800">Games played</div><div style="font-size:24px;font-weight:800">${d.played}</div></div>
         <div><div class="tiny muted" style="font-weight:800">Wins</div><div style="font-size:24px;font-weight:800">${d.wins}</div></div>
         <div><div class="tiny muted" style="font-weight:800">Win rate</div><div style="font-size:24px;font-weight:800">${d.winRate == null ? '—' : d.winRate + '%'}</div></div>
+        ${d.casino ? `<div title="Paper Moon Casino chip bank (play money)"><div class="tiny muted" style="font-weight:800">Casino chips</div><div style="font-size:24px;font-weight:800">${fmt('number', d.casino.chips)}</div>${d.casino.streak ? `<div class="tiny muted" style="font-weight:800">${d.casino.streak}-day streak</div>` : ''}</div>` : ''}
         <div title="One OpenSkill rating across every ranked game with two or more people, compared with everyone on the site"><div class="tiny muted" style="font-weight:800">Overall rank</div><div style="font-size:24px;font-weight:800">${d.overall ? fmt('number', d.overall.rating) : '—'}</div>${d.overallPosition ? `<div class="tiny muted" style="font-weight:800">#${d.overallPosition} of ${d.overallOf}</div>` : ''}</div>
       </div></div>
     <div class="card tight">
@@ -608,10 +664,13 @@ async function pageRankings() {
 async function pageFamily(lastInvite) {
   const fam = await api('GET', '/family');
   const parent = S.me.role === 'parent';
+  // Only offer the kids' casino switch when this launcher has a casino.
+  if (parent && S.casinoTile === undefined) S.casinoTile = (await api('GET', '/games').catch(() => ({ games: [] }))).games.some((g) => g.casino);
   const hub = parent ? await api('GET', '/hub/link').catch(() => null) : null;
   const memberRow = (m) => `<div class="member">${av(m)}
     <div style="flex:1 1 160px"><div style="font-weight:800;font-size:17px">${esc(m.name)}${m.id === S.me.id ? ' (you)' : ''}</div><div class="small muted">${esc(roleLabel[m.role])}</div></div>
     <a class="btn sm soft" href="/players/${m.id}">Stats</a>
+    ${parent && m.role === 'kid' && S.casinoTile ? `<button class="btn sm ${m.casinoEnabled ? 'amber' : 'soft'}" data-act="casinoSwitch" data-id="${m.id}" data-on="${m.casinoEnabled ? 1 : 0}" aria-pressed="${m.casinoEnabled}" title="Paper Moon Casino uses play chips only. Off: ${esc(m.name)} doesn't see the casino at all.">Casino: ${m.casinoEnabled ? 'On' : 'Off'}</button>` : ''}
     ${parent && m.hasPin ? `<details><summary class="btn sm soft" style="list-style:none">Change PIN</summary>
       <form class="row" data-submit="setPin" style="margin-top:8px"><input type="hidden" name="id" value="${m.id}">
       <label class="sr-only" for="pin-${m.id}">New PIN for ${esc(m.name)}</label>
@@ -661,6 +720,12 @@ async function pageFamily(lastInvite) {
     addKid: async (f) => { await api('POST', '/members', f); toast(`${esc(f.name)} was added.`); await pageFamily(); },
     setPin: async (f) => { await api('PATCH', `/members/${f.id}`, { pin: f.pin }); toast('PIN updated.'); await pageFamily(); },
     approve: async (el) => { await api('POST', `/members/${el.dataset.id}/approve`); await pageFamily(); },
+    casinoSwitch: async (el) => {
+      const on = el.dataset.on !== '1';
+      await api('PATCH', `/members/${el.dataset.id}`, { casinoEnabled: on });
+      toast(on ? 'Casino switched on. Play chips only, never real money.' : 'Casino switched off. It is hidden for them now.', { ms: 3500 });
+      await pageFamily();
+    },
     deny: async (el) => { await api('DELETE', `/members/${el.dataset.id}`); await pageFamily(); },
     cancelInvite: async (el) => { await api('DELETE', `/invites/${el.dataset.token}`); await pageFamily(); },
     copyInvite: (el) => copy(`${location.origin}/join/${el.dataset.token}`),
