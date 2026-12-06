@@ -56,7 +56,7 @@ button { cursor: pointer; }
 
 /* Forms */
 label.field { font-weight: 800; display: flex; flex-direction: column; gap: 6px; }
-input[type=text], input[type=email], input[type=password], input[type=tel], input:not([type]), select {
+input[type=text], input[type=search], input[type=email], input[type=password], input[type=tel], input:not([type]), select {
   font-size: 16px; padding: 12px; border: 2px solid var(--sand); border-radius: 12px; min-height: 44px; color: var(--ink); background: #fff; font-weight: 600;
 }
 input:focus, select:focus, button:focus-visible, a:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
@@ -236,6 +236,15 @@ body.phone-play .nav a { padding: 8px 10px; }
 .fr-text { flex: 1; min-width: 0; }
 .fr-name { font-weight: 800; }
 .fr-sent { font-size: 12px; font-weight: 800; color: #92400E; margin-top: 2px; }
+.fr-fam { display: inline-block; font-size: 11px; font-weight: 800; color: var(--teal-ink); background: var(--teal-soft); border-radius: 999px; padding: 1px 8px; margin-left: 4px; vertical-align: 2px; }
+.fr-reqs { display: block; margin: 0 16px 6px; background: var(--teal-soft); color: var(--teal-ink); border-radius: 12px; padding: 8px 12px; font-size: 14px; font-weight: 800; text-decoration: none; }
+.fam-tag { font-size: 12px; font-weight: 700; color: var(--muted); }
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; padding: 10px 14px 0; }
+.tab { border: 2px solid var(--line); background: #fff; color: var(--ink); border-radius: 999px; padding: 6px 14px; font-weight: 800; font-size: 14px; cursor: pointer; min-height: 40px; font-family: inherit; }
+.tab[aria-selected="true"] { border-color: var(--teal); background: var(--teal-soft); color: var(--teal-ink); }
+tr.mine td { background: #FFF6E5; }
+.fam-top { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.player-search { max-width: 320px; width: 100%; }
 .fr-acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .fr-picker { background: var(--cream); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
 .fr-opt { display: flex; align-items: center; gap: 8px; background: #fff; border: 2px solid var(--line); border-radius: 12px; padding: 8px 10px; font-weight: 800; min-height: 44px; }

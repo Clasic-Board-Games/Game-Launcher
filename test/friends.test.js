@@ -108,3 +108,65 @@ test('friends see each other online, get invites and can hide', async (t) => {
   ms.close();
   await p;
 });
+
+test('external game tables: invites carry the table, and everyone at it sees invitees with avatars', async (t) => {
+  const app = createApp({ dbFile: ':memory:', log: quiet });
+  await new Promise((r) => app.server.listen(0, r));
+  const base = `http://127.0.0.1:${app.server.address().port}`;
+  const sockets = [];
+  t.after(() => { for (const s of sockets) s.close(); app.io.close(); app.server.close(); });
+  const gameId = 'warcrown';
+  const g = app.games.get(gameId);
+  assert.equal(g.manifest.kind, 'external');
+  g.manifest.playable = true;
+
+  const dad = client(base);
+  const { user: dadUser } = await dad.call('POST', '/families', { familyName: 'The Tables family', name: 'Dad', email: 'd@x.com', password: 'password123' });
+  const inv = await dad.call('POST', '/invites', { name: 'Mom', role: 'player' });
+  const mom = client(base);
+  const { user: momUser } = await mom.call('POST', '/signup', { inviteToken: inv.token, name: 'Mom', email: 'm@x.com', password: 'password123' });
+  const ds = dad.socket(); const ms = mom.socket(); sockets.push(ds, ms);
+  await Promise.all([connected(ds), connected(ms)]);
+
+  // Dad sits at a waiting table: he gets the lobby (family avatars, no invites yet), Mom sees him in a lobby.
+  let lobbyMsg = next(ds, 'table:lobby');
+  let p = next(ms, 'friends:presence', (x) => x.userId === dadUser.id && x.status === 'lobby');
+  await emit(ds, 'presence:update', { where: 'game', gameId, table: { id: 'room-abc', name: "Dad's table", status: 'waiting', openSeats: 1 } });
+  let lobby = await lobbyMsg;
+  assert.equal(lobby.tableId, 'room-abc');
+  assert.equal(lobby.invites.length, 0);
+  assert.deepEqual(lobby.members.map((m) => m.name).sort(), ['Dad', 'Mom']);
+  assert.match(lobby.members[0].avatar, /^data:image\/svg\+xml/);
+  const pres = await p;
+  assert.equal(pres.tableId, 'room-abc');
+  assert.equal(pres.openSeats, 1);
+
+  // Invite Mom to the game: it goes to Dad's table, and the table hears about it.
+  const incoming = next(ms, 'friends:invite');
+  lobbyMsg = next(ds, 'table:lobby', (x) => x.invites.length === 1);
+  await emit(ds, 'friends:invite', { userId: momUser.id, gameId });
+  const got = await incoming;
+  assert.equal(got.tableId, 'room-abc');
+  lobby = await lobbyMsg;
+  assert.equal(lobby.invites[0].id, String(momUser.id));
+  assert.equal(lobby.invites[0].status, 'sent');
+  assert.equal(lobby.invites[0].name, 'Mom');
+  assert.match(lobby.invites[0].avatar, /^data:image\/svg\+xml/);
+
+  // Mom accepts: "on the way"; then she sits down and drops off the invited list.
+  lobbyMsg = next(ds, 'table:lobby', (x) => x.invites[0]?.status === 'joined');
+  const answered = await emit(ms, 'friends:respond', { id: got.id, answer: 'join' });
+  assert.equal(answered.invite.tableId, 'room-abc');
+  await lobbyMsg;
+  lobbyMsg = next(ds, 'table:lobby', (x) => x.invites.length === 0);
+  const momLobby = next(ms, 'table:lobby');
+  await emit(ms, 'presence:update', { where: 'game', gameId, table: { id: 'room-abc', status: 'waiting', openSeats: 0 } });
+  await lobbyMsg;
+  assert.equal((await momLobby).tableId, 'room-abc');
+
+  // The sync API's /me includes the avatar too.
+  const { url } = await dad.call('POST', `/games/${gameId}/launch`);
+  const token = decodeURIComponent(url.split('#lt=')[1]);
+  const me = await (await fetch(`${base}/api/v1/me`, { headers: { authorization: `Bearer ${token}` } })).json();
+  assert.match(me.avatar, /^data:image\/svg\+xml/);
+});

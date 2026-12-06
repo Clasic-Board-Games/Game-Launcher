@@ -40,13 +40,38 @@ function summary(db, userId, key) {
   return r ? { rating: display(r), games: r.games, wins: r.wins, losses: r.losses } : null;
 }
 
-/** Leaderboard rows for one key, limited to one family. */
-function board(db, key, familyId, limit = 100) {
-  return db.prepare(`SELECT s.*, u.name, u.color FROM skill_ratings s JOIN users u ON u.id = s.user_id
-    WHERE s.key = ? AND u.family_id = ? AND u.status = 'active'`).all(key, familyId)
-    .map((r) => ({ playerId: String(r.user_id), displayName: r.name, color: r.color, rating: display(r), games: r.games, wins: r.wins, losses: r.losses }))
+/** Leaderboard rows for one key: everyone on the site, or one family when familyId is given. */
+function board(db, key, familyId = null, limit = 100) {
+  return db.prepare(`SELECT s.*, u.name, u.color, u.family_id, f.name AS family_name FROM skill_ratings s
+    JOIN users u ON u.id = s.user_id JOIN families f ON f.id = u.family_id
+    WHERE s.key = ? AND (? IS NULL OR u.family_id = ?) AND u.status = 'active' AND u.disabled = 0`).all(key, familyId, familyId)
+    .map((r) => ({ playerId: String(r.user_id), displayName: r.name, color: r.color, rating: display(r), games: r.games, wins: r.wins, losses: r.losses,
+      familyId: r.family_id, familyName: r.family_name }))
     .sort((a, b) => b.rating - a.rating || b.wins - a.wins)
     .slice(0, limit);
 }
 
-module.exports = { OVERALL, display, rateMatch, summary, board, START: display(rating()) };
+/**
+ * Families ranked on one key: the average rating of each family's best TOP_N players
+ * (fewer if the family has fewer rated players), so big families don't win on headcount.
+ */
+const TOP_N = 3;
+function familyBoard(db, key) {
+  const byFamily = new Map();
+  for (const r of board(db, key, null, 100000)) {
+    if (!byFamily.has(r.familyId)) byFamily.set(r.familyId, { family: { id: r.familyId, name: r.familyName }, players: [] });
+    byFamily.get(r.familyId).players.push(r);
+  }
+  return [...byFamily.values()].map((f) => {
+    const top = f.players.slice(0, TOP_N);
+    return {
+      family: f.family,
+      score: Math.round(top.reduce((a, p) => a + p.rating, 0) / top.length),
+      top: top.map((p) => ({ id: Number(p.playerId), name: p.displayName, color: p.color, score: p.rating })),
+      players: f.players.length,
+      wins: f.players.reduce((a, p) => a + p.wins, 0),
+    };
+  }).sort((a, b) => b.score - a.score || b.wins - a.wins).map((r, i) => ({ position: i + 1, ...r }));
+}
+
+module.exports = { OVERALL, TOP_N, display, rateMatch, summary, board, familyBoard, START: display(rating()) };

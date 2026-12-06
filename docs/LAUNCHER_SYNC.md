@@ -33,8 +33,8 @@ This page says how the launcher implements it and how to connect the two.
 | `GET /me` | game page, Bearer | `{ id, displayName, color, role }` |
 | `GET` / `PUT /me/settings?game=` | game page, Bearer | `{ shared, game }`; PUT merges, unknown keys are kept. A token only reaches its own game's settings |
 | `GET /me/stats?game=` | game page, Bearer | Ladders, overall, casual record, last 25 matches |
-| `GET /leaderboards/:game/:ladder` | game page, Bearer | Family leaderboard for one ladder |
-| `GET /leaderboards/all/overall` | game page, Bearer | Family-wide rank across all games |
+| `GET /leaderboards/:game/:ladder` | game page, Bearer | Leaderboard for one ladder: everyone on the site, rows carry `familyName`. `?scope=family` for the caller's family only |
+| `GET /leaderboards/all/overall` | game page, Bearer | Overall rank across all games (same `scope` option) |
 | `POST /matches` | game server, signed | Match result (schema 1) |
 | `POST /reports` | game server, signed | A player report; stored in the `reports` table |
 
@@ -50,13 +50,37 @@ launcher's own leaderboard and profile cards show the game's `primaryLadder`.
 
 **Stats.** Each seat's `finalCash`, `timedOutTurns` and every numeric key in its optional `stats` object
 (Skyline sends `chainsFounded`, `mergersStarted`, `bonusesEarned`) are stored with the match. The game's
-`manifest.json` decides which of them the launcher shows and how they are totalled. A match is recorded when at
-least one family member played; bot-only tables are not recorded, and ratings only move for ranked tables with
+`manifest.json` decides which of them the launcher shows and how they are totalled. Players from different families can share a
+table and a ranked result. A match is recorded when at least one site player played; bot-only tables are not recorded, and ratings only move for ranked tables with
 two or more people.
 
 **Player ids.** `sub` is the launcher's user id as a string (`"12"`). Results must send that same
 string as `playerId`. A result seat with an id the launcher doesn't know is kept in the match
 summary but not recorded.
+
+## Who's at the table (invites and avatars)
+
+When you invite a friend to an external game, they land at **your table** in the game's own lobby,
+and everyone at the table sees them with their launcher avatar: first as *Invited*, then *On the way*,
+then seated. This runs over `postMessage` between the game frame and the launcher page; the game
+doesn't call any new endpoint. Each game repo has the same `packages/client/src/launcher-bridge.ts`.
+
+| Message | From | What it means |
+| --- | --- | --- |
+| `{ fgl: 1, type: 'hello' }` | game | The game page started |
+| `{ fgl: 1, type: 'table', table }` | game | `table = { id, name, status: 'waiting' \| 'playing', openSeats }` the player sits at, or `null` |
+| `{ fgl: 1, type: 'invite' }` | game | Open the launcher's Friends drawer (the game's **Invite friends** button) |
+| `{ fgl: 1, type: 'lobby', tableId, members, invites }` | launcher | The family's avatars, and who's invited to this table |
+
+`members` and `invites` entries have `id` (the token's `sub`), `name`, `color`, `initial` and `avatar`
+(a `data:image/svg+xml` picture of the launcher avatar). Invites also have `status`
+(`sent`, `later`, `joined`, `declined`) and `invitedBy`. `GET /api/v1/me` returns `avatar` too.
+
+The launcher passes the table on as presence (`presence:update` with `table`), so friends see
+"In a Warcrown lobby · 1 seat open" with a **Join** button, and an invite to that game carries the
+table id. Accepting opens `/game/<id>/play?join=<table>`, which opens the game at
+`<game url>/#lt=<token>&join=<table>`; the game joins that table as soon as its lobby connects.
+Once the invited friend sits down, their invite turns `seated` and drops off the list.
 
 ## Adding an external game
 

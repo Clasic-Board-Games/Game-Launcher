@@ -1,5 +1,5 @@
 // Family game launcher: single-page front end. No build step.
-import { initFriends, attachSocket, reportPresence, topbarButton, bindTopbar, pageFriends, handleClick as friendsClick, handleSubmit as friendsSubmit, reloadFriends, clearFriends, refreshFriends } from './friends.js';
+import { initFriends, attachSocket, reportPresence, topbarButton, bindTopbar, pageFriends, handleClick as friendsClick, handleSubmit as friendsSubmit, reloadFriends, clearFriends, refreshFriends, friendState } from './friends.js';
 const S = {
   me: null, family: null, colors: [], hasFamilies: true,
   games: [], socket: null, room: null, roomCode: null, game: null, playOpen: false, endArmed: false,
@@ -130,7 +130,9 @@ const routes = [
   [/^\/$/, () => pageLibrary()],
   [/^\/game\/([a-z0-9-]+)$/, (m) => pageGame(m[1])],
   [/^\/game\/([a-z0-9-]+)\/play$/, (m) => pagePlayExternal(m[1])],
-  [/^\/players(?:\/(\d+))?$/, (m) => pagePlayer(m[1] ? Number(m[1]) : S.me.id)],
+  [/^\/players$/, () => pagePlayers()],
+  [/^\/players\/(\d+)$/, (m) => pagePlayer(Number(m[1]))],
+  [/^\/rankings$/, () => pageRankings()],
   [/^\/family$/, () => pageFamily()],
   [/^\/me$/, () => pageMe()],
   [/^\/friends$/, () => pageFriends()],
@@ -168,6 +170,7 @@ function renderTop() {
     <nav class="nav" aria-label="Main">
       <a href="/"${on(p === '/' || p.startsWith('/game/') || p.startsWith('/room/'))}>Library</a>
       <a href="/players"${on(p.startsWith('/players'))}>Players</a>
+      <a href="/rankings"${on(p === '/rankings')}>Rankings</a>
       <a href="/family"${on(p === '/family')}>Family</a>
       ${S.me.admin ? '<a href="/admin">Admin</a>' : ''}
     </nav>
@@ -429,23 +432,24 @@ async function pageGame(id) {
     <div class="split">
       <div class="main stack">
         <div class="card tight">
-          <h2 style="padding:12px 14px 0">Family leaderboard</h2>
-          <p class="small muted" style="margin:2px 14px 4px">Ranked by ${esc(g.ranking.label)}, using the columns ${esc(g.name)} chooses.</p>
-          ${d.leaderboard.rows.length ? `<div class="table-wrap"><table>
-            <thead><tr><th>#</th><th>Player</th>${d.leaderboard.columns.map((c) => `<th>${esc(c.label)}</th>`).join('')}</tr></thead>
-            <tbody>${d.leaderboard.rows.map((r) => `<tr><td style="font-weight:800">${r.position}</td>
-              <td><a class="player-btn" href="/players/${r.user.id}">${av(r.user)}${esc(r.user.name)}</a></td>
-              ${r.cells.map((c) => `<td>${cell(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
-            : '<p class="muted" style="padding:0 14px 10px">Nobody has played yet. The leaderboard fills in after the first game.</p>'}
+          <h2 style="padding:12px 14px 0">Leaderboards</h2>
+          <div class="tabs" role="tablist" aria-label="Leaderboard">
+            <button class="tab" role="tab" data-act="lbTab" data-tab="all" aria-selected="true">Everyone</button>
+            <button class="tab" role="tab" data-act="lbTab" data-tab="family" aria-selected="false">${esc(d.myFamily.name)}</button>
+            <button class="tab" role="tab" data-act="lbTab" data-tab="families" aria-selected="false">Families</button>
+          </div>
+          <div data-lb="all">${playerBoard(d.leaderboard, g, true)}</div>
+          <div data-lb="family" hidden>${playerBoard(d.familyLeaderboard, g, false)}</div>
+          <div data-lb="families" hidden>${familyBoardTable(d.families, g.ranking.label, d.myFamily.id)}</div>
         </div>
         ${d.ladders ? `<div class="card tight"><h2 style="padding:12px 14px 0">Ladders</h2>
-          <p class="small muted" style="margin:2px 14px 8px">Ranked games with two or more people move these ratings. Each ladder is rated separately.</p>
-          <div class="table-wrap"><table><thead><tr><th>Ladder</th><th>#</th><th>Player</th><th>Rating</th><th>Played</th><th>Wins</th></tr></thead><tbody>
+          <p class="small muted" style="margin:2px 14px 8px">Ranked games with two or more people move these ratings. Each ladder is rated separately. Everyone on the site, top 20.</p>
+          <div class="table-wrap"><table><thead><tr><th>Ladder</th><th>#</th><th>Player</th><th>Family</th><th>Rating</th><th>Played</th><th>Wins</th></tr></thead><tbody>
           ${d.ladders.map((l) => (l.rows.length ? l.rows : [null]).map((r, i) => `<tr>${i === 0 ? `<td rowspan="${Math.max(1, l.rows.length)}" style="font-weight:800">${esc(l.label)}</td>` : ''}
-            ${r ? `<td>${i + 1}</td><td>${esc(r.displayName)}</td><td style="font-weight:800">${r.rating}</td><td>${r.games}</td><td>${r.wins}</td>` : '<td colspan="5" class="muted">No ranked games yet</td>'}</tr>`).join('')).join('')}
+            ${r ? `<td>${i + 1}</td><td><a class="player-btn" href="/players/${esc(r.playerId)}">${av({ name: r.displayName, color: r.color })}${esc(r.displayName)}</a></td><td class="fam-tag">${esc(r.familyName)}</td><td style="font-weight:800">${r.rating}</td><td>${r.games}</td><td>${r.wins}</td>` : '<td colspan="6" class="muted">No ranked games yet</td>'}</tr>`).join('')).join('')}
           </tbody></table></div></div>` : ''}
         ${d.recent.length ? `<div class="card"><h2 style="margin-bottom:6px">Recent games</h2>${d.recent.map((m) => `<div class="list-row">
-          <div style="flex:1"><div style="font-weight:800">${m.players.map((p) => `${esc(p.name)}${p.winner ? ' (won)' : ''}`).join(', ')}</div>
+          <div style="flex:1"><div style="font-weight:800">${matchPlayers(m)}</div>
           <div class="tiny muted">${relDate(m.endedAt)}${m.ranked ? '' : ' · unranked'}${m.summary?.text ? ' · ' + esc(m.summary.text) : ''}</div></div></div>`).join('')}</div>` : ''}
       </div>
       <aside class="side card stack">
@@ -455,33 +459,143 @@ async function pageGame(id) {
         <div style="font-weight:800;margin-top:4px">Family totals</div>
         ${d.familyTotals.map((t) => `<div class="kv"><span>${esc(t.label)}</span><strong>${fmt(t.kind, t.value)}</strong></div>`).join('')}
       </aside>
-    </div>`, { host: () => (g.kind === 'external' ? launchExternal(g) : hostRoom(g.id)) });
+    </div>`, {
+    host: () => (g.kind === 'external' ? launchExternal(g) : hostRoom(g.id)),
+    lbTab: (el) => {
+      for (const t of $view.querySelectorAll('[data-act="lbTab"]')) t.setAttribute('aria-selected', String(t === el));
+      for (const pane of $view.querySelectorAll('[data-lb]')) pane.hidden = pane.dataset.lb !== el.dataset.tab;
+    },
+  });
+}
+
+// Names in a match, with each player's family when the table mixed families.
+function matchPlayers(m) {
+  const mixed = new Set(m.players.map((p) => p.familyId)).size > 1;
+  return m.players.map((p) => `${esc(p.name)}${mixed ? ` <span class="fam-tag">(${esc(p.familyName)})</span>` : ''}${p.winner ? ' (won)' : ''}`).join(', ');
+}
+
+function playerBoard(lb, g, withFamily) {
+  if (!lb.rows.length) return '<p class="muted" style="padding:10px 14px">Nobody has played yet. The leaderboard fills in after the first game.</p>';
+  return `<p class="small muted" style="margin:6px 14px 4px">Ranked by ${esc(g.ranking.label)}, using the columns ${esc(g.name)} chooses.</p>
+    <div class="table-wrap"><table>
+    <thead><tr><th>#</th><th>Player</th>${withFamily ? '<th>Family</th>' : ''}${lb.columns.map((c) => `<th>${esc(c.label)}</th>`).join('')}</tr></thead>
+    <tbody>${lb.rows.map((r) => `<tr${r.user.id === S.me.id ? ' class="mine"' : ''}><td style="font-weight:800">${r.position}</td>
+      <td><a class="player-btn" href="/players/${r.user.id}">${av(r.user)}${esc(r.user.name)}</a></td>
+      ${withFamily ? `<td class="fam-tag">${esc(r.user.familyName)}</td>` : ''}
+      ${r.cells.map((c) => `<td>${cell(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+
+function familyBoardTable(rows, scoreLabel, myFamilyId, where = 'in this game') {
+  if (!rows.length) return '<p class="muted" style="padding:10px 14px">No family has played yet.</p>';
+  return `<p class="small muted" style="margin:6px 14px 4px">Each family's score is the average ${esc(scoreLabel)} of its best 3 players ${esc(where)} (fewer if fewer have played).</p>
+    <div class="table-wrap"><table>
+    <thead><tr><th>#</th><th>Family</th><th>Score</th><th>Best players</th><th>Players</th><th>Wins</th>${rows[0].played !== undefined ? '<th>Games</th>' : ''}</tr></thead>
+    <tbody>${rows.map((r) => `<tr${r.family.id === myFamilyId ? ' class="mine"' : ''}><td style="font-weight:800">${r.position}</td>
+      <td style="font-weight:800">${esc(r.family.name)}</td>
+      <td>${r.rank ? `${rankBadge(r.rank)} ` : ''}<strong>${fmt('number', r.score)}</strong></td>
+      <td><div class="fam-top">${r.top.map((p) => `<a href="/players/${p.id}" title="${esc(p.name)}: ${esc(String(p.score))}">${av(p, 28)}</a>`).join('')}</div></td>
+      <td>${r.players}</td><td>${r.wins}</td>${r.played !== undefined ? `<td>${r.played}</td>` : ''}</tr>`).join('')}</tbody></table></div>`;
 }
 
 // ---------- players ----------
+async function pagePlayers() {
+  const { players } = await api('GET', '/players');
+  const families = new Map();
+  for (const p of players) {
+    if (!families.has(p.familyId)) families.set(p.familyId, { name: p.familyName, players: [] });
+    families.get(p.familyId).players.push(p);
+  }
+  // Your own family first, then the others by name.
+  const order = [...families.entries()].sort(([a, x], [b, y]) => (a === S.me.familyId ? -1 : b === S.me.familyId ? 1 : x.name.localeCompare(y.name)));
+  const row = (p) => `<a class="list-row" data-player="${esc((p.name + ' ' + p.familyName).toLowerCase())}" href="/players/${p.id}" style="text-decoration:none;color:inherit">${av(p)}
+    <div style="flex:1"><div style="font-weight:800">${esc(p.name)}${p.id === S.me.id ? ' (you)' : ''}</div><div class="tiny muted">${p.played} game${p.played === 1 ? '' : 's'} · ${p.wins} win${p.wins === 1 ? '' : 's'}</div></div>
+    <div style="text-align:right"><div class="tiny muted" style="font-weight:800">Overall</div><div style="font-weight:800">${p.overall ? fmt('number', p.overall.rating) : '—'}</div></div></a>`;
+  show(`<div class="section-head"><div><h1 style="font-size:36px">Players</h1>
+      <p class="muted" style="margin:4px 0 0">Everyone on the site, from every family. Tap anyone to see their stats and ranks in each game.</p></div>
+      <div class="row"><a class="btn outline" href="/players/${S.me.id}">My stats</a><a class="btn outline" href="/rankings">Family rankings</a></div></div>
+    <input class="player-search" type="search" placeholder="Find a player or family" aria-label="Find a player or family" data-change="filterPlayers" id="playerFilter" style="margin-bottom:16px">
+    <div class="grid-games" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr))">${order.map(([id, f]) => `<div class="card stack" data-family-card>
+      <div class="row" style="justify-content:space-between"><h2>${esc(f.name)}</h2>${id === S.me.familyId ? '<span class="badge" style="background:#DDF3EF;color:#0A4F49">Your family</span>' : ''}</div>
+      ${f.players.map(row).join('')}</div>`).join('')}</div>`, {
+    filterPlayers: (el) => filterPlayers(el.value),
+  });
+  document.getElementById('playerFilter').addEventListener('input', (e) => filterPlayers(e.target.value));
+}
+function filterPlayers(q) {
+  const term = q.trim().toLowerCase();
+  for (const card of $view.querySelectorAll('[data-family-card]')) {
+    let any = false;
+    for (const r of card.querySelectorAll('[data-player]')) { const hit = !term || r.dataset.player.includes(term); r.hidden = !hit; any ||= hit; }
+    card.hidden = !any;
+  }
+}
+
 async function pagePlayer(id) {
-  const [fam, d] = await Promise.all([api('GET', '/family'), api('GET', `/players/${id}`)]);
+  const d = await api('GET', `/players/${id}`);
   const p = d.player;
-  show(`<div class="chips">${fam.members.map((m) => `<a class="chip${m.id === id ? ' on' : ''}" href="/players/${m.id}">${av(m)}${esc(m.name)}</a>`).join('')}</div>
+  const friend = F_state(p);
+  show(`<a class="back" href="/players">&larr; All players</a>
     <div class="profile-head">${av(p, 84)}
-      <div style="flex:1 1 240px"><h1 style="font-size:36px">${esc(p.name)}</h1><p class="muted" style="margin:4px 0 0">${esc(roleLabel[p.role])} · joined ${new Date(p.createdAt).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}</p></div>
+      <div style="flex:1 1 240px"><h1 style="font-size:36px">${esc(p.name)}</h1><p class="muted" style="margin:4px 0 0">${esc(p.familyName)} · ${esc(roleLabel[p.role])} · joined ${new Date(p.createdAt).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}</p>
+        ${friend ? `<div class="row" style="margin-top:8px">${friend}</div>` : ''}</div>
       <div class="mini-tiles">
         <div><div class="tiny muted" style="font-weight:800">Games played</div><div style="font-size:24px;font-weight:800">${d.played}</div></div>
         <div><div class="tiny muted" style="font-weight:800">Wins</div><div style="font-size:24px;font-weight:800">${d.wins}</div></div>
         <div><div class="tiny muted" style="font-weight:800">Win rate</div><div style="font-size:24px;font-weight:800">${d.winRate == null ? '—' : d.winRate + '%'}</div></div>
-        <div title="One OpenSkill rating across every ranked game with two or more people"><div class="tiny muted" style="font-weight:800">Family rank</div><div style="font-size:24px;font-weight:800">${d.overall ? fmt('number', d.overall.rating) : '—'}</div></div>
+        <div title="One OpenSkill rating across every ranked game with two or more people, compared with everyone on the site"><div class="tiny muted" style="font-weight:800">Overall rank</div><div style="font-size:24px;font-weight:800">${d.overall ? fmt('number', d.overall.rating) : '—'}</div>${d.overallPosition ? `<div class="tiny muted" style="font-weight:800">#${d.overallPosition} of ${d.overallOf}</div>` : ''}</div>
       </div></div>
     <div class="card tight">
       <h2 style="padding:12px 14px 0">Ranks by game</h2>
       <p class="small muted" style="margin:2px 14px 12px">Each game ranks players its own way. The launcher shows whatever each game reports.</p>
-      <div class="rank-cards">${d.games.map((c) => `<div class="rank-card${c.played ? '' : ' soon'}">
+      <div class="rank-cards">${d.games.map((c) => `<a class="rank-card${c.played ? '' : ' soon'}" href="/game/${c.gameId}" style="text-decoration:none;color:inherit">
         <div class="row" style="justify-content:space-between;align-items:start;gap:8px"><h3 style="font-size:19px">${esc(c.game)}</h3><span class="badge" style="background:${c.played ? '#DDF3EF' : '#F3EADB'};color:${c.played ? '#0A4F49' : '#565B7A'}">${c.played ? `${c.played} played` : 'Not played yet'}</span></div>
         <div class="tiny muted" style="font-weight:700">${esc(c.system)}</div>
         <div class="row" style="gap:10px">${rankBadge(c.rank)}<span style="font-weight:800">${c.rank.label !== String(c.rank.score) ? `${fmt('number', c.rank.score)} ${esc(c.rank.scoreLabel)}` : esc(c.rank.scoreLabel)}</span></div>
         <div class="kv small"><span>Games / wins</span><strong>${c.played} / ${c.wins}</strong></div>
         ${c.stats.map((s) => `<div class="kv small"><span>${esc(s.label)}</span><strong>${cell(s)}</strong></div>`).join('')}
-      </div>`).join('')}</div>
-    </div>`);
+      </a>`).join('')}</div>
+    </div>
+    ${d.recent.length ? `<div class="card" style="margin-top:18px"><h2 style="margin-bottom:6px">Recent games</h2>${d.recent.map((m) => `<div class="list-row">
+      <div style="flex:1"><div style="font-weight:800">${esc(m.game)}: ${matchPlayers(m)}</div>
+      <div class="tiny muted">${relDate(m.endedAt)}${m.ranked ? '' : ' · unranked'}${m.summary?.text ? ' · ' + esc(m.summary.text) : ''}</div></div></div>`).join('')}</div>` : ''}`, {
+    addFriend: async (el) => {
+      el.disabled = true;
+      try {
+        const r = await emit('friends:request', { userId: p.id });
+        toast(r.request?.status === 'accepted' ? `You and ${esc(p.name)} are now friends.` : 'Friend request sent.', { ms: 3000 });
+        reloadFriends();
+        el.outerHTML = `<span class="tiny muted" style="font-weight:800">${r.request?.status === 'accepted' ? 'Friends' : 'Request sent'}</span>`;
+      } catch (ex) { toast(esc(ex.message), { error: true }); el.disabled = false; }
+    },
+  });
+}
+// The friend button on someone's profile: nothing for your own family or yourself.
+function F_state(p) {
+  if (p.id === S.me.id || p.familyId === S.me.familyId) return '';
+  const st = friendState(p.id);
+  if (st === 'friends') return '<span class="badge" style="background:#DDF3EF;color:#0A4F49">Friends</span>';
+  if (st === 'sent') return '<span class="tiny muted" style="font-weight:800">Friend request sent</span>';
+  if (st === 'incoming') return '<a class="btn sm primary" href="/friends">Answer their friend request</a>';
+  if (!['parent', 'player'].includes(S.me.role) || !['parent', 'player'].includes(p.role)) return '';
+  return '<button class="btn sm primary" data-act="addFriend">Add friend</button>';
+}
+
+// ---------- family rankings ----------
+async function pageRankings() {
+  const d = await api('GET', '/rankings/families');
+  show(`<div class="section-head"><div><h1 style="font-size:36px">Family rankings</h1>
+      <p class="muted" style="margin:4px 0 0">How every family on the site stacks up. A family's score is the average of its best ${d.topN} players, so bigger families don't win just by having more people.</p></div>
+      <a class="btn outline" href="/players">All players</a></div>
+    <div class="card tight" style="margin-bottom:18px">
+      <h2 style="padding:12px 14px 0">Overall</h2>
+      <p class="small muted" style="margin:2px 14px 4px">From the overall rank: one rating across every ranked game with two or more people.</p>
+      ${familyBoardTable(d.overall, 'overall rank', d.myFamilyId, 'across all games')}
+    </div>
+    ${d.games.length ? d.games.map((g) => `<div class="card tight" style="margin-bottom:18px">
+      <div class="row" style="justify-content:space-between;padding:12px 14px 0"><h2>${esc(g.game)}</h2><a class="btn sm soft" href="/game/${g.gameId}">Game page</a></div>
+      ${familyBoardTable(g.rows, g.scoreLabel, d.myFamilyId)}</div>`).join('')
+      : '<div class="card"><p class="muted" style="margin:0">No games played yet. Family rankings show up after the first game.</p></div>'}
+    <p class="small muted">${d.families.length} famil${d.families.length === 1 ? 'y' : 'ies'} on the site: ${d.families.map((f) => `${esc(f.name)} (${f.members})`).join(', ')}.</p>`);
 }
 
 // ---------- family ----------
@@ -671,9 +785,13 @@ async function pagePlayExternal(id) {
   const g = gameById(id);
   if (!g || g.kind !== 'external') { go(`/game/${id}`, { replace: true }); return; }
   show('<p class="muted">Opening the game…</p>');
+  // ?join=<table> (from a friend's invite or the Join button): the game opens straight at that table.
+  const join = new URLSearchParams(location.search).get('join');
+  if (join) history.replaceState(history.state, '', location.pathname);
   let url;
   try {
     ({ url } = await api('POST', `/games/${g.id}/launch`));
+    if (join) url += `&join=${encodeURIComponent(join)}`;
   } catch (e) {
     show(`<div class="card stack" style="max-width:520px"><h2>Can't open ${esc(g.name)}</h2><p class="muted" style="margin:0">${esc(e.message)}</p><a class="btn primary" href="/game/${esc(g.id)}" style="align-self:flex-start">Back</a></div>`);
     return;

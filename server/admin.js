@@ -258,8 +258,11 @@ function createAdmin({ db, games, io, rooms, friends, load, secureCookies = fals
         members: members.filter((m) => m.status === 'active' && !m.disabled).length,
         pending: members.filter((m) => m.status === 'pending').length,
         online: members.filter((m) => online.has(m.id)).length,
-        plays: db.prepare('SELECT COUNT(*) AS n FROM matches WHERE family_id = ?').get(f.id).n,
-        lastPlayed: db.prepare('SELECT MAX(ended_at) AS n FROM matches WHERE family_id = ?').get(f.id).n,
+        // Games any member played, including tables shared with other families.
+        plays: db.prepare(`SELECT COUNT(DISTINCT m.id) AS n FROM matches m JOIN match_players mp ON mp.match_id = m.id
+          JOIN users u ON u.id = mp.user_id WHERE u.family_id = ?`).get(f.id).n,
+        lastPlayed: db.prepare(`SELECT MAX(m.ended_at) AS n FROM matches m JOIN match_players mp ON mp.match_id = m.id
+          JOIN users u ON u.id = mp.user_id WHERE u.family_id = ?`).get(f.id).n,
       };
     });
   }

@@ -151,7 +151,7 @@ function createRoomManager({ io, db, games, log = console, onUsers = () => {} })
       let code;
       do code = randomCode(6); while (rooms.has(code));
       const room = {
-        code, gameId, familyId: me.family_id, hostId: me.id, status: 'lobby',
+        code, gameId, familyId: me.family_id /* the host's family; anyone can join */, hostId: me.id, status: 'lobby',
         seats: [{ userId: me.id, name: me.name, color: me.color }],
         options: defaultOptions(game.manifest), ranked: true, state: null, lastActivity: Date.now(),
       };
@@ -164,7 +164,6 @@ function createRoomManager({ io, db, games, log = console, onUsers = () => {} })
     socket.on('room:join', ({ code } = {}, ack) => {
       const room = rooms.get(String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, ''));
       if (!room) return err(ack, 'No room with that code. Check the code and try again.');
-      if (room.familyId !== me.family_id) return err(ack, 'That room belongs to another family.');
       const game = games.get(room.gameId);
       const seated = room.seats.some((s) => s.userId === me.id);
       if (!seated && room.status === 'lobby') {

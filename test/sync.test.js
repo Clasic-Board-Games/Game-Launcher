@@ -178,4 +178,14 @@ test('external game sync: tokens, settings, results, ratings', async (t) => {
   const rep = await signedPost(srv.base, '/reports', { at: new Date().toISOString(), room: 'r1', matchId: 'm-1', from: String(dadUser.id), about: String(momUser.id), reason: 'test', recentChat: [] });
   assert.equal(rep.status, 202);
   assert.equal(srv.db.prepare('SELECT COUNT(*) AS n FROM reports').get().n, 1);
+
+  // Tables can mix families: Mom moves to another family and a shared ranked match still counts.
+  const fam2 = srv.db.prepare(`INSERT INTO families (name, code, created_at) VALUES ('North', 'NORTH-1', 1)`).run().lastInsertRowid;
+  srv.db.prepare('UPDATE users SET family_id = ? WHERE id = ?').run(fam2, momUser.id);
+  const mixed = await signedPost(srv.base, '/matches', { ...result, matchId: 'm-mixed' });
+  assert.equal(mixed.status, 201);
+  assert.equal(mixed.body.ratings.length, 2);
+  const everyone = await dadApi('GET', `/leaderboards/${GAME}/classic`);
+  assert.deepEqual(everyone.body.map((r) => r.familyName).sort(), ['North', 'The Sync family']);
+  assert.equal((await dadApi('GET', `/leaderboards/${GAME}/classic?scope=family`)).body.length, 1);
 });
