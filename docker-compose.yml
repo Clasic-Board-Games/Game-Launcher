@@ -29,6 +29,8 @@ include:
     project_directory: .
   - path: games/last-card/compose.yml
     project_directory: .
+  - path: games/rebound-rush/compose.yml
+    project_directory: .
 
 services:
   launcher:
