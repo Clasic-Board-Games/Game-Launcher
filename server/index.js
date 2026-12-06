@@ -21,6 +21,8 @@ function createApp({
   // Bundled plug-ins, then games synced from their own repos (npm run games:sync).
   gamesDir = process.env.GAMES_DIR ? process.env.GAMES_DIR.split(path.delimiter) : [path.join(ROOT, 'games'), path.join(ROOT, '.games')],
   secureCookies = process.env.SECURE_COOKIES === '1',
+  // Unlocks the admin panel. Unset: each admin unlocks it with their own password.
+  adminPassword = process.env.ADMIN_PASSWORD || '',
   log = console,
 } = {}) {
   const db = openDb(dbFile);
@@ -68,7 +70,7 @@ function createApp({
   const roomManager = createRoomManager({ io, db, games, log, onUsers: (ids) => friends?.touch(ids) });
   friends = createFriends({ io, db, games, rooms: roomManager.rooms, log });
   const load = createLoadMonitor({ dataDir: defaultDataDir(dbFile), games, io, rooms: roomManager.rooms });
-  adminApi = createAdmin({ db, games, io, rooms: roomManager.rooms, friends, load });
+  adminApi = createAdmin({ db, games, io, rooms: roomManager.rooms, friends, load, secureCookies, adminPassword });
   server.on('close', () => load.stop());
   return { app, server, io, db, games, tokens, roomManager, friends, load };
 }
