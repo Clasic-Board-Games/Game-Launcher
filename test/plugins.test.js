@@ -10,7 +10,7 @@ const silent = { warn: () => {} };
 test('the library ships with Low Tide, Skyline Syndicate and Tantrum', () => {
   const games = loadGames(path.join(__dirname, '..', 'games'), { log: { warn: (m) => assert.fail(m) } });
   // The real family games, each in its own container on the same server, under /play/<id>.
-  assert.deepEqual([...games.keys()].sort(), ['iron-horizon', 'low-tide', 'skyline-syndicate', 'tantrum']);
+  assert.deepEqual([...games.keys()].sort(), ['broadside', 'iron-horizon', 'kingfall', 'last-card', 'low-tide', 'pipstorm', 'rebound-rush', 'skyline-syndicate', 'sugar-trail', 'tantrum', 'tessera', 'warcrown']);
   const lt = games.get('low-tide').manifest;
   assert.equal(lt.kind, 'external');
   assert.equal(lt.playable, true);
@@ -62,7 +62,9 @@ test('the bundled game manifests have their art files', () => {
   for (const id of ['skyline-syndicate', 'low-tide']) {
     const g = games.get(id);
     for (const url of [g.manifest.icon, g.manifest.banner, g.manifest.cover.image]) {
-      assert.ok(fs.existsSync(path.join(g.folder, 'assets', url.replace(`/game-assets/${id}/`, ''))), url);
+      // Each URL carries a hash of the file, so new art beats the browser cache.
+      assert.match(url, /\?v=[0-9a-f]{10}$/, url);
+      assert.ok(fs.existsSync(path.join(g.folder, 'assets', url.replace(`/game-assets/${id}/`, '').replace(/\?.*$/, ''))), url);
     }
   }
 });

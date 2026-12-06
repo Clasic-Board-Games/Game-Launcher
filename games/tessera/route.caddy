@@ -1,0 +1,5 @@
+# Tessera: https://<site>/play/tessera/ goes to its container, prefix stripped.
+redir /play/tessera /play/tessera/ 308
+handle_path /play/tessera/* {
+	reverse_proxy tessera:2567
+}

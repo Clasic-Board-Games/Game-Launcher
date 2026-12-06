@@ -1,0 +1,57 @@
+{
+  "id": "last-card",
+  "name": "Last Card",
+  "version": "0.1.0",
+  "status": "beta",
+  "tagline": "Match the colour, stack the pain, and call LAST CARD before they catch you.",
+  "description": "A colour-matching shed-your-hand card game on a 3D table. Official rules for ranked play (one round, first out wins) on three ladders: Duel, Table and Party. Casual tables add race to 250 or 500 and house rules: stacking, Seven-O, jump-in, draw until you can play and the modern 112-card deck. 2 to 10 players with bots at four levels. Plays on phones held sideways and on computers. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
+  "category": "Card game",
+  "players": { "min": 2, "max": 10 },
+  "durationMinutes": 15,
+  "cover": { "image": "assets/cover.jpg", "position": "left center", "colors": ["#FF5A36", "#E8A91C", "#14161B"] },
+  "external": {
+    "url": "/play/last-card",
+    "$comment": "The game runs on the same server: Caddy sends this path to the last-card container. GAME_URL_LAST_CARD overrides it (a path or a full address)."
+  },
+  "stats": [
+    { "key": "cardsPlayed", "label": "Cards played", "aggregate": "sum" },
+    { "key": "wilds", "label": "Wilds played", "aggregate": "sum" },
+    { "key": "plus4", "label": "Wild +4s played", "aggregate": "sum" },
+    { "key": "challengesWon", "label": "Challenges won", "aggregate": "sum" },
+    { "key": "caughtOthers", "label": "Players caught", "aggregate": "sum" },
+    { "key": "caught", "label": "Times caught", "aggregate": "sum" },
+    { "key": "calls", "label": "LAST CARD calls", "aggregate": "sum" },
+    { "key": "roundsWon", "label": "Rounds won", "aggregate": "sum" },
+    { "key": "finalCash", "label": "Best score", "aggregate": "max" }
+  ],
+  "ranking": {
+    "type": "openskill",
+    "label": "Table rating",
+    "description": "OpenSkill rating on the Table ladder (3 or 4 players). Duel and Party are ranked separately in the game. Only official-rules games are ranked.",
+    "ladders": [
+      { "key": "duel", "label": "Duel" },
+      { "key": "table", "label": "Table" },
+      { "key": "party", "label": "Party" }
+    ],
+    "primaryLadder": "table",
+    "tiers": [
+      { "min": 0, "name": "Dealer", "color": "#F5DCCB", "textColor": "#7C2D12" },
+      { "min": 1300, "name": "Shark", "color": "#E5E7EB", "textColor": "#374151" },
+      { "min": 1450, "name": "Wildcard", "color": "#FDE7C7", "textColor": "#7A4100" },
+      { "min": 1600, "name": "Last Card Legend", "color": "#DBEAFE", "textColor": "#1E3A8A" }
+    ]
+  },
+  "leaderboard": {
+    "columns": ["rank", "score", "played", "wins", "winRate", "stat:caughtOthers", "stat:challengesWon"],
+    "sortBy": "score"
+  },
+  "icon": "assets/icon.svg",
+  "profileStats": ["stat:cardsPlayed", "stat:caughtOthers", "stat:challengesWon", "winRate"],
+  "familyTotals": [
+    { "stat": "cardsPlayed", "aggregate": "sum", "label": "Cards played" },
+    { "stat": "plus4", "aggregate": "sum", "label": "Wild +4s thrown" },
+    { "stat": "caughtOthers", "aggregate": "sum", "label": "Players caught" },
+    { "stat": "calls", "aggregate": "sum", "label": "LAST CARD calls" }
+  ],
+  "banner": "assets/banner-wide.jpg"
+}

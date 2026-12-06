@@ -1,0 +1,5 @@
+# Warcrown: https://<site>/play/warcrown/ goes to its container, prefix stripped.
+redir /play/warcrown /play/warcrown/ 308
+handle_path /play/warcrown/* {
+	reverse_proxy warcrown:2567
+}

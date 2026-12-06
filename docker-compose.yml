@@ -17,6 +17,22 @@ include:
     project_directory: .
   - path: games/iron-horizon/compose.yml
     project_directory: .
+  - path: games/kingfall/compose.yml
+    project_directory: .
+  - path: games/tessera/compose.yml
+    project_directory: .
+  - path: games/warcrown/compose.yml
+    project_directory: .
+  - path: games/broadside/compose.yml
+    project_directory: .
+  - path: games/pipstorm/compose.yml
+    project_directory: .
+  - path: games/last-card/compose.yml
+    project_directory: .
+  - path: games/sugar-trail/compose.yml
+    project_directory: .
+  - path: games/rebound-rush/compose.yml
+    project_directory: .
 
 services:
   launcher:

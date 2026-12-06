@@ -1,0 +1,37 @@
+# Kingfall's container. Included from the launcher's docker-compose.yml, with paths
+# relative to the launcher folder. scripts/setup.sh checks the code out into game-src/kingfall.
+# source: https://github.com/Clasic-Board-Games/chess.git main
+# Only starts when COMPOSE_PROFILES in .env includes "kingfall".
+services:
+  kingfall:
+    profiles: [kingfall]
+    build:
+      context: ${KINGFALL_SRC:-./game-src/kingfall}
+      dockerfile: deploy/Dockerfile
+      args:
+        VITE_BASE: /play/kingfall/   # the page is served under this path
+    image: kingfall:local
+    restart: unless-stopped
+    # Exactly one copy: tables live in memory.
+    depends_on:
+      - launcher
+    environment:
+      PORT: 2567
+      DATA_DIR: /data
+      CLIENT_ORIGINS: https://${SITE_ADDRESS:-games.hardynetworks.net}
+      LAUNCHER_API_URL: http://launcher:3000/api
+      LAUNCHER_JWKS_URL: http://launcher:3000/api/v1/jwks.json
+      LAUNCHER_ISSUER: ${LAUNCHER_ISSUER:-family-game-launcher}
+      LAUNCHER_AUDIENCE: kingfall
+      LAUNCHER_RESULT_SECRET: ${GAME_RESULT_SECRET_KINGFALL:-}   # empty = the launcher refuses its results
+      # Shared voice server (voice/compose.yml).
+      LIVEKIT_URL: wss://${VOICE_ADDRESS:-voice.hardynetworks.net}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-family}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
+    volumes:
+      - kingfall-data:/data   # results waiting to be sent, reports
+    expose:
+      - "2567"
+
+volumes:
+  kingfall-data:
