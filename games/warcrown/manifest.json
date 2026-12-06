@@ -1,0 +1,143 @@
+{
+  "id": "warcrown",
+  "name": "Warcrown",
+  "version": "0.1.0",
+  "status": "beta",
+  "tagline": "Flip, clash and go to war. Take every card to claim the crown.",
+  "description": "The classic card game of War on a 3D card table. Everyone flips at once, the high card takes the pile, and a tie means war: three cards face down, one face up. Three ways to play: Classic War head to head, Battle Royale for 3 or 4 where everyone joins every war, and a 10-minute Blitz where the most cards wins. Plays on phones (sideways or upright) and computers; bots fill empty seats and Auto-flip plays for you. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
+  "category": "Card game",
+  "players": {
+    "min": 2,
+    "max": 4
+  },
+  "durationMinutes": 15,
+  "cover": {
+    "image": "assets/cover.jpg",
+    "position": "left center",
+    "colors": [
+      "#D6302F",
+      "#F2B632",
+      "#0E1113"
+    ]
+  },
+  "external": {
+    "url": "/play/warcrown",
+    "$comment": "The game runs on the same server: Caddy sends this path to the warcrown container. GAME_URL_WARCROWN overrides it (a path or a full address)."
+  },
+  "stats": [
+    {
+      "key": "warsWon",
+      "label": "Wars won",
+      "aggregate": "sum"
+    },
+    {
+      "key": "battlesWon",
+      "label": "Flips won",
+      "aggregate": "sum"
+    },
+    {
+      "key": "biggestHaul",
+      "label": "Biggest haul",
+      "aggregate": "max"
+    },
+    {
+      "key": "acesWon",
+      "label": "Aces won",
+      "aggregate": "sum"
+    },
+    {
+      "key": "flips",
+      "label": "Cards flipped",
+      "aggregate": "sum"
+    }
+  ],
+  "ranking": {
+    "type": "openskill",
+    "label": "Classic rating",
+    "description": "OpenSkill rating on the Classic War ladder (each mode is ranked separately in the game)",
+    "ladders": [
+      {
+        "key": "classic",
+        "label": "Classic War"
+      },
+      {
+        "key": "battle",
+        "label": "Battle Royale"
+      },
+      {
+        "key": "blitz",
+        "label": "Blitz"
+      }
+    ],
+    "primaryLadder": "classic",
+    "tiers": [
+      {
+        "min": 0,
+        "name": "Private",
+        "color": "#E7E2D8",
+        "textColor": "#44403C"
+      },
+      {
+        "min": 1300,
+        "name": "Sergeant",
+        "color": "#FAD4D3",
+        "textColor": "#8A1C1B"
+      },
+      {
+        "min": 1450,
+        "name": "Captain",
+        "color": "#DBEAFE",
+        "textColor": "#1E3A8A"
+      },
+      {
+        "min": 1600,
+        "name": "Major",
+        "color": "#E9D5FF",
+        "textColor": "#581C87"
+      },
+      {
+        "min": 1750,
+        "name": "General",
+        "color": "#FDE7B0",
+        "textColor": "#7A4B00"
+      }
+    ]
+  },
+  "leaderboard": {
+    "columns": [
+      "rank",
+      "score",
+      "played",
+      "wins",
+      "winRate",
+      "stat:warsWon",
+      "stat:biggestHaul"
+    ],
+    "sortBy": "score"
+  },
+  "icon": "assets/icon.svg",
+  "profileStats": [
+    "stat:warsWon",
+    "stat:biggestHaul",
+    "stat:acesWon",
+    "winRate"
+  ],
+  "familyTotals": [
+    {
+      "stat": "warsWon",
+      "aggregate": "sum",
+      "label": "Wars won"
+    },
+    {
+      "stat": "biggestHaul",
+      "aggregate": "max",
+      "label": "Biggest haul"
+    },
+    {
+      "stat": "flips",
+      "aggregate": "sum",
+      "label": "Cards flipped"
+    }
+  ],
+  "banner": "assets/banner-wide.jpg"
+}
