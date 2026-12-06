@@ -9,6 +9,7 @@ const crypto = require('node:crypto');
 const express = require('express');
 const { tx } = require('./db');
 const skill = require('./skill');
+const { avatarUrl } = require('./avatar');
 
 const SIGNATURE_WINDOW_S = 300;
 const SHARED_DEFAULTS = { micVolume: 80, speakerVolume: 70, noiseSuppression: true };
@@ -76,7 +77,7 @@ function createSyncApi({ db, games, tokens, log = console }) {
   });
 
   api.get('/me', player, (req, res) => {
-    res.json({ id: String(req.player.id), displayName: req.player.name, color: req.player.color, role: req.player.role });
+    res.json({ id: String(req.player.id), displayName: req.player.name, color: req.player.color, role: req.player.role, avatar: avatarUrl(req.player) });
   });
 
   // Settings: `shared` is used by every game (mic, camera, volume); `game` belongs to one game.
