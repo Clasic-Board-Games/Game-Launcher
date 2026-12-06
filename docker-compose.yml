@@ -17,6 +17,8 @@ include:
     project_directory: .
   - path: games/iron-horizon/compose.yml
     project_directory: .
+  - path: games/kingfall/compose.yml
+    project_directory: .
 
 services:
   launcher:
