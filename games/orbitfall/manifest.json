@@ -1,0 +1,171 @@
+{
+  "id": "orbitfall",
+  "name": "Orbitfall",
+  "version": "0.1.0",
+  "status": "beta",
+  "tagline": "Five years of war across Earth, its oceans and the Moon. Bid, hire Commanders, play Command cards and conquer.",
+  "description": "A strategy war on a tilted 3D holographic war table. Each year everyone secretly bids energy for the turn order, then takes turns deploying armies, hiring five kinds of Commanders, building Space Stations, playing Command cards and invading across land, water and the Moon. Every battle plays out in full on its own battlefield. After five years the most points wins. Play a ranked Duel (one on one with neutral armies) or a ranked Free-for-all for three to five commanders, or a casual Quick War or Endless War, against family or bots from Recruit to Warlord, with voice and cameras at the table. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
+  "category": "Board game",
+  "players": {
+    "min": 2,
+    "max": 5
+  },
+  "durationMinutes": 90,
+  "cover": {
+    "image": "assets/cover.jpg",
+    "position": "left center",
+    "colors": [
+      "#2FD3FF",
+      "#FFB547",
+      "#05080F"
+    ]
+  },
+  "external": {
+    "url": "/play/orbitfall",
+    "$comment": "The game runs on the same server: Caddy sends this path to the orbitfall container. GAME_URL_ORBITFALL overrides it (a path or a full address)."
+  },
+  "stats": [
+    {
+      "key": "won",
+      "label": "Wins",
+      "aggregate": "sum"
+    },
+    {
+      "key": "points",
+      "label": "Best score",
+      "aggregate": "max"
+    },
+    {
+      "key": "territories",
+      "label": "Most territories held",
+      "aggregate": "max"
+    },
+    {
+      "key": "captured",
+      "label": "Territories captured",
+      "aggregate": "sum"
+    },
+    {
+      "key": "battlesWon",
+      "label": "Battles won",
+      "aggregate": "sum"
+    },
+    {
+      "key": "attacks",
+      "label": "Attacks",
+      "aggregate": "sum"
+    },
+    {
+      "key": "cardsPlayed",
+      "label": "Command cards played",
+      "aggregate": "sum"
+    },
+    {
+      "key": "eliminated",
+      "label": "Commanders eliminated",
+      "aggregate": "sum"
+    }
+  ],
+  "ranking": {
+    "type": "openskill",
+    "label": "Free-for-all rating",
+    "description": "OpenSkill rating on the Free-for-all ladder (Duel is ranked separately). Only The Five Year War is ranked.",
+    "ladders": [
+      {
+        "key": "ffa",
+        "label": "Free-for-all"
+      },
+      {
+        "key": "duel",
+        "label": "Duel"
+      }
+    ],
+    "primaryLadder": "ffa",
+    "tiers": [
+      {
+        "min": 0,
+        "name": "Cadet",
+        "color": "#E5E7EB",
+        "textColor": "#374151"
+      },
+      {
+        "min": 1000,
+        "name": "Lieutenant",
+        "color": "#DCF4FB",
+        "textColor": "#0B4A5C"
+      },
+      {
+        "min": 1200,
+        "name": "Captain",
+        "color": "#DBEAFE",
+        "textColor": "#1E3A8A"
+      },
+      {
+        "min": 1400,
+        "name": "Major",
+        "color": "#EDE4FF",
+        "textColor": "#4C1D95"
+      },
+      {
+        "min": 1600,
+        "name": "Colonel",
+        "color": "#FDE7C7",
+        "textColor": "#7A4100"
+      },
+      {
+        "min": 1800,
+        "name": "General",
+        "color": "#FFE1D8",
+        "textColor": "#9A2A12"
+      },
+      {
+        "min": 2000,
+        "name": "Warlord",
+        "color": "#05080F",
+        "textColor": "#FFB547"
+      }
+    ]
+  },
+  "leaderboard": {
+    "columns": [
+      "rank",
+      "score",
+      "played",
+      "wins",
+      "winRate",
+      "stat:points",
+      "stat:captured"
+    ],
+    "sortBy": "score"
+  },
+  "icon": "assets/icon.svg",
+  "profileStats": [
+    "stat:points",
+    "stat:captured",
+    "stat:battlesWon",
+    "winRate"
+  ],
+  "familyTotals": [
+    {
+      "stat": "captured",
+      "aggregate": "sum",
+      "label": "Territories captured"
+    },
+    {
+      "stat": "battlesWon",
+      "aggregate": "sum",
+      "label": "Battles won"
+    },
+    {
+      "stat": "cardsPlayed",
+      "aggregate": "sum",
+      "label": "Command cards played"
+    },
+    {
+      "stat": "points",
+      "aggregate": "max",
+      "label": "Best score"
+    }
+  ],
+  "banner": "assets/banner-wide.jpg"
+}
