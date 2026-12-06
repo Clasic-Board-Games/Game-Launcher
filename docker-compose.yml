@@ -33,6 +33,8 @@ include:
     project_directory: .
   - path: games/rebound-rush/compose.yml
     project_directory: .
+  - path: games/orbitfall/compose.yml
+    project_directory: .
 
 services:
   launcher:
