@@ -37,6 +37,8 @@ include:
     project_directory: .
   - path: games/paper-moon/compose.yml
     project_directory: .
+  - path: games/homestead-harvest/compose.yml
+    project_directory: .
 
 services:
   launcher:

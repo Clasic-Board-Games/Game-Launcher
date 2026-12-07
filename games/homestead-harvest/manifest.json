@@ -1,0 +1,161 @@
+{
+  "id": "homestead-harvest",
+  "name": "Homestead Harvest",
+  "version": "0.1.0",
+  "status": "beta",
+  "tagline": "Work a farm in Cottonwood Valley. Plant, harvest, lease the ridges and be the first farm worth $250,000.",
+  "description": "A farming board game on a tilted 3D valley table in an old-time rustic look. Roll around the farm year, use Sale Bills in the winter buying season to add hay, grain, orchards, cattle, ridges and machinery with 20% down, ride out the Bills Due and Almanac cards, and roll for your harvest check when your crop comes in. The bank lends up to $50,000; run past it and you face a forced sale. The first farm worth $250,000 wins. Play ranked on the Valley ladder, or a casual $150,000 or $100,000 game, against family or bots from Greenhorn to Cattle Baron, with voice and a camera frame at every seat. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
+  "category": "Board game",
+  "players": {
+    "min": 2,
+    "max": 6
+  },
+  "durationMinutes": 90,
+  "cover": {
+    "image": "assets/cover.jpg",
+    "position": "center",
+    "colors": [
+      "#9B3324",
+      "#D9A441",
+      "#1F140C"
+    ]
+  },
+  "external": {
+    "url": "/play/homestead-harvest",
+    "$comment": "The game runs on the same server: Caddy sends this path to the homestead-harvest container. GAME_URL_HOMESTEAD_HARVEST overrides it (a path or a full address)."
+  },
+  "stats": [
+    {
+      "key": "won",
+      "label": "Wins",
+      "aggregate": "sum"
+    },
+    {
+      "key": "netWorth",
+      "label": "Best net worth",
+      "aggregate": "max"
+    },
+    {
+      "key": "bestCheck",
+      "label": "Biggest harvest check",
+      "aggregate": "max"
+    },
+    {
+      "key": "harvests",
+      "label": "Harvests",
+      "aggregate": "sum"
+    },
+    {
+      "key": "earned",
+      "label": "Harvest money earned",
+      "aggregate": "sum"
+    },
+    {
+      "key": "bought",
+      "label": "Sale Bills bought",
+      "aggregate": "sum"
+    },
+    {
+      "key": "ridges",
+      "label": "Most ridges held",
+      "aggregate": "max"
+    },
+    {
+      "key": "forcedSales",
+      "label": "Forced sales",
+      "aggregate": "sum"
+    }
+  ],
+  "ranking": {
+    "type": "openskill",
+    "label": "Valley rating",
+    "description": "OpenSkill rating on the Valley ladder. Only the full $250,000 game is ranked.",
+    "ladders": [
+      {
+        "key": "classic",
+        "label": "Valley ladder"
+      }
+    ],
+    "primaryLadder": "classic",
+    "tiers": [
+      {
+        "min": 0,
+        "name": "Hired Hand",
+        "color": "#EFE6D6",
+        "textColor": "#5A3D24"
+      },
+      {
+        "min": 1000,
+        "name": "Sharecropper",
+        "color": "#F3E2B8",
+        "textColor": "#6B4A10"
+      },
+      {
+        "min": 1200,
+        "name": "Homesteader",
+        "color": "#E2EFCF",
+        "textColor": "#2F5A17"
+      },
+      {
+        "min": 1400,
+        "name": "Rancher",
+        "color": "#F6D9C2",
+        "textColor": "#7A3812"
+      },
+      {
+        "min": 1600,
+        "name": "Land Baron",
+        "color": "#F5D0C8",
+        "textColor": "#8A2416"
+      },
+      {
+        "min": 1800,
+        "name": "Cattle Baron",
+        "color": "#2B1A0F",
+        "textColor": "#F2C464"
+      }
+    ]
+  },
+  "leaderboard": {
+    "columns": [
+      "rank",
+      "score",
+      "played",
+      "wins",
+      "winRate",
+      "stat:netWorth",
+      "stat:bestCheck"
+    ],
+    "sortBy": "score"
+  },
+  "icon": "assets/icon.svg",
+  "profileStats": [
+    "stat:netWorth",
+    "stat:bestCheck",
+    "stat:harvests",
+    "winRate"
+  ],
+  "familyTotals": [
+    {
+      "stat": "earned",
+      "aggregate": "sum",
+      "label": "Harvest money earned"
+    },
+    {
+      "stat": "harvests",
+      "aggregate": "sum",
+      "label": "Harvests"
+    },
+    {
+      "stat": "bought",
+      "aggregate": "sum",
+      "label": "Sale Bills bought"
+    },
+    {
+      "stat": "bestCheck",
+      "aggregate": "max",
+      "label": "Biggest harvest check"
+    }
+  ],
+  "banner": "assets/banner-wide.jpg"
+}
