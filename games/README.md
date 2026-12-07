@@ -1,7 +1,7 @@
 # games/
 
-Games placed here show up in the launcher's library. There are fourteen,
-`skyline-syndicate/`, `low-tide/`, `tantrum/`, `iron-horizon/`, `kingfall/`, `tessera/`, `warcrown/`, `broadside/`, `pipstorm/`, `last-card/`, `sugar-trail/`, `rebound-rush/`, `orbitfall/` and `paper-moon/` (Paper Moon Casino), all external games (each has its own server; see
+Games placed here show up in the launcher's library. There are fifteen,
+`skyline-syndicate/`, `low-tide/`, `tantrum/`, `iron-horizon/`, `kingfall/`, `tessera/`, `warcrown/`, `broadside/`, `pipstorm/`, `last-card/`, `sugar-trail/`, `rebound-rush/`, `orbitfall/`, `paper-moon/` (Paper Moon Casino) and `homestead-harvest/`, all external games (each has its own server; see
 [`../docs/LAUNCHER_SYNC.md`](../docs/LAUNCHER_SYNC.md)). Plug-in games live in their own repositories, are listed in
 [`../games.json`](../games.json) and get fetched into `.games/` by
 `npm run games:sync` (the Docker build does this).
