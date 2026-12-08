@@ -1,0 +1,167 @@
+{
+  "id": "bushel-bell",
+  "name": "Bushel & Bell",
+  "version": "0.1.0",
+  "status": "beta",
+  "tagline": "The trading floor opens at the bell. Shout, swap face down and corner a crop before anyone else.",
+  "description": "An open-outcry commodity trading card game on a tilted 3D table in a lantern-lit exchange hall. There are no turns: pick 1 to 4 cards of one crop, shout the number and swap face down with anyone shouting the same. Hold all nine cards of a crop and ring the brass bell to corner the market. The Bull makes a bigger corner, and holding the Bear blocks yours. Get caught with either when the bell rings and it costs you. Play the Modern 8 deck or the Classic 1904 deck. Race to 500 ranked on the Exchange ladder, or 250 casual, against family or bots from Clerk to Grain Baron, with voice and a camera frame at every seat. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
+  "category": "Card game",
+  "players": {
+    "min": 3,
+    "max": 8
+  },
+  "durationMinutes": 30,
+  "cover": {
+    "image": "assets/cover.jpg",
+    "position": "center",
+    "colors": [
+      "#9E2B1F",
+      "#E2B04A",
+      "#1C0F07"
+    ]
+  },
+  "external": {
+    "url": "/play/bushel-bell",
+    "$comment": "The game runs on the same server: Caddy sends this path to the bushel-bell container. GAME_URL_BUSHEL_BELL overrides it (a path or a full address)."
+  },
+  "stats": [
+    {
+      "key": "won",
+      "label": "Wins",
+      "aggregate": "sum"
+    },
+    {
+      "key": "points",
+      "label": "Best score",
+      "aggregate": "max"
+    },
+    {
+      "key": "corners",
+      "label": "Corners",
+      "aggregate": "sum"
+    },
+    {
+      "key": "bestCorner",
+      "label": "Biggest corner",
+      "aggregate": "max"
+    },
+    {
+      "key": "doubleCorners",
+      "label": "Double Bull Corners",
+      "aggregate": "sum"
+    },
+    {
+      "key": "trades",
+      "label": "Trades",
+      "aggregate": "sum"
+    },
+    {
+      "key": "cardsSwapped",
+      "label": "Cards swapped",
+      "aggregate": "sum"
+    },
+    {
+      "key": "caught",
+      "label": "Caught with the Bull or Bear",
+      "aggregate": "sum"
+    }
+  ],
+  "ranking": {
+    "type": "openskill",
+    "label": "Exchange rating",
+    "description": "OpenSkill rating on the Exchange ladder. Only the full 500-point game is ranked (either deck).",
+    "ladders": [
+      {
+        "key": "exchange",
+        "label": "Exchange ladder"
+      }
+    ],
+    "primaryLadder": "exchange",
+    "tiers": [
+      {
+        "min": 0,
+        "name": "Runner",
+        "color": "#EFE6D6",
+        "textColor": "#5A3D24"
+      },
+      {
+        "min": 1000,
+        "name": "Clerk",
+        "color": "#F3E2B8",
+        "textColor": "#6B4A10"
+      },
+      {
+        "min": 1200,
+        "name": "Floor Trader",
+        "color": "#E2EFCF",
+        "textColor": "#2F5A17"
+      },
+      {
+        "min": 1400,
+        "name": "Broker",
+        "color": "#F6D9C2",
+        "textColor": "#7A3812"
+      },
+      {
+        "min": 1600,
+        "name": "Market Maker",
+        "color": "#F5D0C8",
+        "textColor": "#8A2416"
+      },
+      {
+        "min": 1800,
+        "name": "Grain Baron",
+        "color": "#3B2213",
+        "textColor": "#F0CC6A"
+      },
+      {
+        "min": 2000,
+        "name": "Corner King",
+        "color": "#2B1A0F",
+        "textColor": "#F2C464"
+      }
+    ]
+  },
+  "leaderboard": {
+    "columns": [
+      "rank",
+      "score",
+      "played",
+      "wins",
+      "winRate",
+      "stat:corners",
+      "stat:bestCorner"
+    ],
+    "sortBy": "score"
+  },
+  "icon": "assets/icon.svg",
+  "profileStats": [
+    "stat:corners",
+    "stat:bestCorner",
+    "stat:trades",
+    "winRate"
+  ],
+  "familyTotals": [
+    {
+      "stat": "corners",
+      "aggregate": "sum",
+      "label": "Corners"
+    },
+    {
+      "stat": "trades",
+      "aggregate": "sum",
+      "label": "Trades"
+    },
+    {
+      "stat": "cardsSwapped",
+      "aggregate": "sum",
+      "label": "Cards swapped"
+    },
+    {
+      "stat": "bestCorner",
+      "aggregate": "max",
+      "label": "Biggest corner"
+    }
+  ],
+  "banner": "assets/banner-wide.jpg"
+}
