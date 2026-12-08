@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "status": "beta",
   "tagline": "Five dice, three rolls, thirteen boxes. Roll five of a kind and the table lights up.",
+  "playsLike": "the classic Yahtzee",
   "description": "A 3D five-dice scoring game with the standard rules: roll up to three times a turn, hold what you like, then fill one of thirteen boxes. Four ways to play: Classic, Triple Storm (three columns scored x1, x2, x3), Blitz with a 20 second turn clock, and Pip Pals for kids with the best box shown. Up to six players, bots at four levels, on phones and computers. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
   "category": "Dice game",
   "players": {

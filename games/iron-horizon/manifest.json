@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "status": "beta",
   "tagline": "Collect colour cards, claim railway routes and race the family to finish your tickets.",
+  "playsLike": "the modern classic Ticket to Ride",
   "description": "A route-building train game with five ways to play: Classic across 78 US cities, Old World with tunnels, ferries and stations, Iron & Anchor with trains and ships around the world, and two kids modes, Junior Express and Haunted Hollow. Plays on phones (sideways or upright) and computers, with bots at four levels. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
   "category": "Board game",
   "players": {

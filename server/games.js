@@ -60,6 +60,14 @@ function normalizeManifest(raw, folderName, folder) {
   if (m.cover.position != null && !/^[a-z0-9.% -]{1,40}$/i.test(m.cover.position)) fail(id, 'cover.position must be a CSS background-position like "center 30%"');
   if (m.icon != null) m.icon = assetUrl(id, m.icon, 'icon', folder);
   if (m.banner != null) m.banner = assetUrl(id, m.banner, 'banner', folder);
+  // The classic game this one plays like, finishing the sentence "Plays like ..."
+  // (for example "the classic Uno"). Shown on the sign-in page and the game page.
+  // Plain words only: never another company's logo or art.
+  if (m.playsLike != null) {
+    m.playsLike = String(m.playsLike).replace(/\s+/g, ' ').trim().replace(/^plays like\s+/i, '');
+    if (!m.playsLike) delete m.playsLike;
+    else if (m.playsLike.length > 90) fail(id, 'playsLike must be 90 characters or fewer');
+  }
 
   m.stats = Array.isArray(m.stats) ? m.stats : [];
   const statKeys = new Set();
@@ -175,4 +183,13 @@ function publicManifest(m) {
   return { ...rest, clientUrl: m.playable && m.kind === 'plugin' ? `/games/${m.id}/${m.client}` : null };
 }
 
-module.exports = { loadGames, normalizeManifest, publicManifest, BUILTIN_COLUMNS, AGGREGATES };
+/** What the sign-in page shows about a game: name, art and what it plays like.
+ *  Safe for visitors who aren't signed in (no URLs to the game, no stats). */
+function showcaseEntry(m) {
+  return {
+    id: m.id, name: m.name, tagline: m.tagline || '', playsLike: m.playsLike || null, status: m.status,
+    icon: m.icon || null, banner: m.banner || null, cover: { image: m.cover.image || null, position: m.cover.position || null, colors: m.cover.colors },
+  };
+}
+
+module.exports = { loadGames, normalizeManifest, publicManifest, showcaseEntry, BUILTIN_COLUMNS, AGGREGATES };

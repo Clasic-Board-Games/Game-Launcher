@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "status": "beta",
   "tagline": "Draw a card, race your pawns home and bump the family back to Start.",
+  "playsLike": "the classic Sorry!",
   "description": "A card-driven pawn race with four ways to play: Modern (3 pawns, today's rules), Classic (4 pawns, the original rules), Partners (two teams of two) and Strategy (hold a hand of 5 and score points). Ride the slides, split your 7s, swap with an 11 and play the Rebound! card to send a rival home. 3D board with animations, plays on phones and computers, with bots at four levels. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
   "category": "Board game",
   "players": {

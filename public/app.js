@@ -253,7 +253,8 @@ function pageAuth(tab) {
     <div class="card">
       ${S.hasFamilies ? `<div class="tabs" role="tablist">${tabBtn('signin', 'Sign in')}${tabBtn('kid', 'Kid sign-in')}</div>` : ''}
       ${body}
-    </div></div>`, {
+    </div></div>
+    <section class="showcase" id="showcase" aria-labelledby="showcaseHead" hidden></section>`, {
     tab: (el) => pageAuth(el.dataset.tab),
     pickColor,
     signin: async (f) => { await api('POST', '/login', f); await boot(); },
@@ -283,6 +284,30 @@ function pageAuth(tab) {
       await api('POST', '/login/pin', f); await boot();
     },
   });
+  loadShowcase();
+}
+
+// The games in this room, on the sign-in page. The list comes from the loaded
+// game manifests (/api/showcase), so a new game appears here by itself.
+let showcaseList = null;
+async function loadShowcase() {
+  const box = document.getElementById('showcase');
+  if (!box) return;
+  try { showcaseList ||= (await api('GET', '/showcase')).games; } catch { return; }
+  const list = showcaseList;
+  if (!list.length || !box.isConnected) return;
+  const art = (g) => g.banner || g.cover.image;
+  box.innerHTML = `<h2 id="showcaseHead">${list.length} game${list.length === 1 ? '' : 's'} in the game room</h2>
+    <ul class="showcase-grid">${list.map((g) => `<li class="showcase-card">
+      <div class="showcase-art" style="background:${art(g) ? `url('${art(g)}') ${g.banner ? 'center' : (g.cover.position || 'center')}/cover no-repeat,` : ''}${cover({ cover: { colors: g.cover.colors } })}" aria-hidden="true">
+        ${g.status === 'coming-soon' ? '<span class="badge">Coming soon</span>' : ''}</div>
+      <div class="showcase-body">
+        <h3 class="game-title">${gameIcon(g, 32)}${esc(g.name)}</h3>
+        ${g.playsLike ? `<p class="plays-like">Plays like ${esc(g.playsLike)}</p>` : ''}
+        ${g.tagline ? `<p class="small muted">${esc(g.tagline)}</p>` : ''}
+      </div></li>`).join('')}</ul>
+    <p class="small muted showcase-note">Every game here is our own original version. Names of the classic games belong to their owners, and those owners don't make or endorse these games.</p>`;
+  box.hidden = false;
 }
 
 function signupFields(isKid) {
@@ -431,7 +456,7 @@ async function pageGame(id) {
   const notSetUp = g.kind === 'external' && !g.playable && g.status !== 'coming-soon';
   show(`<a class="back" href="/">&larr; Library</a>
     ${g.banner ? `<div class="game-banner" style="background:url('${g.banner}') center/cover no-repeat,${cover(g)}" aria-hidden="true"></div>` : ''}
-    <div class="section-head"><div><h1 class="game-title" style="font-size:40px">${gameIcon(g, 56)}${esc(g.name)}</h1><p class="muted" style="margin:4px 0 0">${esc(gameMeta(g))}</p></div>
+    <div class="section-head"><div><h1 class="game-title" style="font-size:40px">${gameIcon(g, 56)}${esc(g.name)}</h1><p class="muted" style="margin:4px 0 0">${esc(gameMeta(g))}</p>${g.playsLike ? `<p class="plays-like" style="margin:4px 0 0">Plays like ${esc(g.playsLike)}</p>` : ''}</div>
       <div class="row">${g.playable ? `<button class="btn primary" data-act="host">${g.kind === 'external' ? 'Play' : 'Host a room'}</button>` : `<span class="badge" style="background:#F3EADB;color:#565B7A;font-size:15px;padding:8px 14px">${notSetUp ? 'Not set up yet' : 'Coming soon'}</span>`}
       <a class="btn outline" href="/family">Invite someone to play</a></div></div>
     ${g.description ? `<p style="max-width:760px;margin:-6px 0 22px;line-height:1.5">${esc(g.description)}</p>` : ''}

@@ -318,3 +318,17 @@ body.phone-play .friends-btn .label { display: none; }
   .av-sheet { border-radius: 22px 22px 0 0; max-height: 92dvh; }
   .av-grid { grid-template-columns: 1fr; }
 }
+
+/* Sign-in page: the games in the room */
+.showcase { max-width: 1120px; margin: 8px auto 32px; }
+.showcase h2 { text-align: center; font-size: 24px; margin: 0 0 16px; }
+.showcase-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
+.showcase-card { background: var(--card); border: 2px solid var(--line); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; }
+.showcase-art { aspect-ratio: 24 / 7; position: relative; }
+.showcase-art .badge { position: absolute; top: 10px; left: 10px; background: #fff; color: var(--muted); }
+.showcase-body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 6px; }
+.showcase-body h3 { font-size: 19px; margin: 0; }
+.showcase-body p { margin: 0; line-height: 1.4; }
+.plays-like { color: var(--teal-ink); font-weight: 800; }
+.showcase-note { text-align: center; max-width: 640px; margin: 18px auto 0; }
+@media (max-width: 640px) { .showcase { margin: 4px 0 24px; } .showcase-grid { grid-template-columns: 1fr; } }

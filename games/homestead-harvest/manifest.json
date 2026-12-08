@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "status": "beta",
   "tagline": "Work a farm in Cottonwood Valley. Plant, harvest, lease the ridges and be the first farm worth $250,000.",
+  "playsLike": "the classic Farming Game",
   "description": "A farming board game on a tilted 3D valley table in an old-time rustic look. Roll around the farm year, use Sale Bills in the winter buying season to add hay, grain, orchards, cattle, ridges and machinery with 20% down, ride out the Bills Due and Almanac cards, and roll for your harvest check when your crop comes in. The bank lends up to $50,000; run past it and you face a forced sale. The first farm worth $250,000 wins. Play ranked on the Valley ladder, or a casual $150,000 or $100,000 game, against family or bots from Greenhorn to Cattle Baron, with voice and a camera frame at every seat. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
   "category": "Board game",
   "players": {
