@@ -1,0 +1,5 @@
+# Living Room Live: https://<site>/play/living-room-live/ goes to its container, prefix stripped.
+redir /play/living-room-live /play/living-room-live/ 308
+handle_path /play/living-room-live/* {
+	reverse_proxy living-room-live:2567
+}

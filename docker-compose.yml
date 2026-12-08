@@ -41,6 +41,8 @@ include:
     project_directory: .
   - path: games/bushel-bell/compose.yml
     project_directory: .
+  - path: games/living-room-live/compose.yml
+    project_directory: .
 
 services:
   launcher:

@@ -1,0 +1,58 @@
+{
+  "id": "living-room-live",
+  "name": "Living Room Live",
+  "version": "0.1.0",
+  "status": "beta",
+  "tagline": "Party games on camera: write the funniest answer, fool the family, find the truth.",
+  "description": "A party game show for the whole family, online with cameras and voice. Pick a game in the hub: Quip Clash (two answers go head to head and everyone votes), Fake Out (write fake answers to a true fact and find the truth) or the Full show (both, plus a finale). Everyone writes on their own phone or computer while the whole table watches the stage. Kids, Family and Teen prompts; a kid at the table switches it to Kids prompts. 2 to 8 players plus an audience that votes. Ranked tables need 4 or more people. It runs on its own game server; the launcher signs you in, keeps your settings and ranks, and records every result.",
+  "category": "Party game",
+  "players": { "min": 2, "max": 8 },
+  "durationMinutes": 20,
+  "cover": { "image": "assets/cover.jpg", "position": "center", "colors": ["#FFB238", "#FF6B57", "#12142E"] },
+  "external": {
+    "url": "/play/living-room-live",
+    "$comment": "The game runs on the same server: Caddy sends this path to the living-room-live container. GAME_URL_LIVING_ROOM_LIVE overrides it (a path or a full address)."
+  },
+  "stats": [
+    { "key": "points", "label": "Points scored", "aggregate": "sum" },
+    { "key": "votesWon", "label": "Votes won", "aggregate": "sum" },
+    { "key": "sweeps", "label": "Sweeps", "aggregate": "sum" },
+    { "key": "picksWon", "label": "Finale picks", "aggregate": "sum" },
+    { "key": "fooled", "label": "People fooled", "aggregate": "sum" },
+    { "key": "truths", "label": "Truths found", "aggregate": "sum" },
+    { "key": "won", "label": "Shows won", "aggregate": "sum" },
+    { "key": "finalCash", "label": "Best show", "aggregate": "max" }
+  ],
+  "ranking": {
+    "type": "openskill",
+    "label": "Full show rating",
+    "description": "OpenSkill rating from ranked Full shows (4 or more people). Quip Clash and Fake Out tables are ranked on their own ladders. Bots never count.",
+    "ladders": [
+      { "key": "night", "label": "Full show" },
+      { "key": "quip-clash", "label": "Quip Clash" },
+      { "key": "fake-out", "label": "Fake Out" }
+    ],
+    "primaryLadder": "night",
+    "tiers": [
+      { "min": 0, "name": "Rookie", "color": "#E0E7FF", "textColor": "#3730A3" },
+      { "min": 1100, "name": "Open Mic", "color": "#CCFBF1", "textColor": "#115E59" },
+      { "min": 1300, "name": "Regular", "color": "#FEF3C7", "textColor": "#92400E" },
+      { "min": 1500, "name": "Crowd Pleaser", "color": "#FFE4E6", "textColor": "#9F1239" },
+      { "min": 1700, "name": "Showstopper", "color": "#FDE68A", "textColor": "#7A4100" },
+      { "min": 2000, "name": "Headliner", "color": "#1F2340", "textColor": "#FFB238" }
+    ]
+  },
+  "leaderboard": {
+    "columns": ["rank", "score", "played", "wins", "winRate", "stat:votesWon", "stat:fooled"],
+    "sortBy": "score"
+  },
+  "icon": "assets/icon.svg",
+  "profileStats": ["stat:votesWon", "stat:sweeps", "stat:fooled", "winRate"],
+  "familyTotals": [
+    { "stat": "votesWon", "aggregate": "sum", "label": "Votes won" },
+    { "stat": "sweeps", "aggregate": "sum", "label": "Sweeps" },
+    { "stat": "fooled", "aggregate": "sum", "label": "People fooled" },
+    { "stat": "truths", "aggregate": "sum", "label": "Truths found" }
+  ],
+  "banner": "assets/banner-wide.jpg"
+}
