@@ -1,0 +1,37 @@
+# Living Room Live's container. Included from the launcher's docker-compose.yml, with paths
+# relative to the launcher folder. scripts/setup.sh checks the code out into game-src/living-room-live.
+# source: https://github.com/Clasic-Board-Games/familyroomlive.git main
+# Only starts when COMPOSE_PROFILES in .env includes "living-room-live".
+services:
+  living-room-live:
+    profiles: [living-room-live]
+    build:
+      context: ${LIVING_ROOM_LIVE_SRC:-./game-src/living-room-live}
+      dockerfile: deploy/Dockerfile
+      args:
+        VITE_BASE: /play/living-room-live/   # the page is served under this path
+    image: living-room-live:local
+    restart: unless-stopped
+    # Exactly one copy: tables live in memory.
+    depends_on:
+      - launcher
+    environment:
+      PORT: 2567
+      DATA_DIR: /data
+      CLIENT_ORIGINS: https://${SITE_ADDRESS:-games.hardynetworks.net}
+      LAUNCHER_API_URL: http://launcher:3000/api
+      LAUNCHER_JWKS_URL: http://launcher:3000/api/v1/jwks.json
+      LAUNCHER_ISSUER: ${LAUNCHER_ISSUER:-family-game-launcher}
+      LAUNCHER_AUDIENCE: living-room-live
+      LAUNCHER_RESULT_SECRET: ${GAME_RESULT_SECRET_LIVING_ROOM_LIVE:-}   # empty = the launcher refuses its results
+      # Shared voice server (voice/compose.yml).
+      LIVEKIT_URL: wss://${VOICE_ADDRESS:-voice.hardynetworks.net}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-family}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
+    volumes:
+      - living-room-live-data:/data   # results waiting to be sent, reports
+    expose:
+      - "2567"
+
+volumes:
+  living-room-live-data:
