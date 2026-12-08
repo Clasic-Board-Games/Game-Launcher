@@ -4,6 +4,7 @@
   "version": "0.2.0",
   "status": "beta",
   "tagline": "Party games on camera: quips, fakes, doodles, charades, odd words and family polls.",
+  "playsLike": "Jackbox-style party games",
   "description": "A party game show for the whole family, online with cameras and voice. Pick a game in the hub: Quip Clash (two answers go head to head and everyone votes), Fake Out (write fake answers to a true fact and find the truth), Doodle Dupe (draw a secret prompt, then find the real title among the fakes), Camera Charades (act it out on camera, fast guesses score more), Odd One Out (one player has a different word: give clues and catch them), Family Poll (guess how many said yes) or the Full show (Quip Clash and Fake Out plus a finale). Everyone writes on their own phone or computer while the whole table watches the stage. Kids, Family and Teen prompts; a kid at the table switches it to Kids prompts. 2 to 8 players plus an audience that votes. Ranked tables need 4 or more people; Camera Charades is always casual. It runs on its own game server; the launcher signs you in, keeps your settings and ranks, and records every result.",
   "category": "Party game",
   "players": { "min": 2, "max": 8 },

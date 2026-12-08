@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "status": "beta",
   "tagline": "Flip, clash and go to war. Take every card to claim the crown.",
+  "playsLike": "the classic card game War",
   "description": "The classic card game of War on a 3D card table. Everyone flips at once, the high card takes the pile, and a tie means war: three cards face down, one face up. Three ways to play: Classic War head to head, Battle Royale for 3 or 4 where everyone joins every war, and a 10-minute Blitz where the most cards wins. Plays on phones (sideways or upright) and computers; bots fill empty seats and Auto-flip plays for you. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
   "category": "Card game",
   "players": {

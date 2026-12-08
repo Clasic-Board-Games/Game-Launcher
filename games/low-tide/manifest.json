@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "status": "beta",
   "tagline": "Swap, flip and toss cards to sink your pool's score. Lowest total wins.",
+  "playsLike": "the card game Skyjo",
   "description": "A 3D card game for 2 to 8 players on a walnut table, with voice and video at the table and bots for casual games. Draw from the Deep or take from the Shore, clear columns with Waves, and end the round only when you are sure you're lowest, or the undertow doubles your points. Plays on phones too. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
   "category": "Card game",
   "players": {

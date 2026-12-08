@@ -43,6 +43,7 @@ sockets or accounts.
   "version": "0.1.0",
   "status": "beta",                // "live", "beta" (shown as Family beta) or "coming-soon" (listed, not playable)
   "tagline": "One line for the library hero.",
+  "playsLike": "the classic Uno",  // finishes "Plays like ..." on the sign-in page and game page; plain words, never another company's logo or art
   "description": "A paragraph for the game page.",
   "category": "Card game",
   "players": { "min": 2, "max": 6 },
@@ -274,4 +275,5 @@ Keep stat `key`s stable between versions. Renaming a stat starts its totals from
 - [ ] `client/index.html` uses `Launcher.connect()` and `game.move()`
 - [ ] Tests for the rules
 - [ ] Original name and art (no trademarked names)
+- [ ] `playsLike` names the classic it's modeled on, in plain words (the sign-in page lists every game with it)
 - [ ] `status` set to `beta` when the family can try it

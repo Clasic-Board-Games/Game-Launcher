@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "status": "beta",
   "tagline": "Draw a colour, hop your gumdrop pal along the candy trail and race to the Frosting Castle.",
+  "playsLike": "the classic Candy Land",
   "description": "A colour-card race for little kids and the whole family. Draw a card and hop to the next space of that colour, fly to sweet places on picture cards, ride the Rainbow Slide and dodge the Sticky Taffy. Full 134-space trail or a short trail for toddlers, every card read aloud, and bot buddies for empty seats. It is pure luck, so there are no ranks: everyone earns sprinkle stars instead. Runs on its own game server with its own lobby; the launcher signs you in, keeps your settings and records every result.",
   "category": "Kids game",
   "players": {

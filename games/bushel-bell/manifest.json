@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "status": "beta",
   "tagline": "The trading floor opens at the bell. Shout, swap face down and corner a crop before anyone else.",
+  "playsLike": "the classic trading game Pit",
   "description": "An open-outcry commodity trading card game on a tilted 3D table in a lantern-lit exchange hall. There are no turns: pick 1 to 4 cards of one crop, shout the number and swap face down with anyone shouting the same. Hold all nine cards of a crop and ring the brass bell to corner the market. The Bull makes a bigger corner, and holding the Bear blocks yours. Get caught with either when the bell rings and it costs you. Play the Modern 8 deck or the Classic 1904 deck. Race to 500 ranked on the Exchange ladder, or 250 casual, against family or bots from Clerk to Grain Baron, with voice and a camera frame at every seat. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
   "category": "Card game",
   "players": {

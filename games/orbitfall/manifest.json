@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "status": "beta",
   "tagline": "Five years of war across Earth, its oceans and the Moon. Bid, hire Commanders, play Command cards and conquer.",
+  "playsLike": "Risk 2210 A.D.",
   "description": "A strategy war on a tilted 3D holographic war table. Each year everyone secretly bids energy for the turn order, then takes turns deploying armies, hiring five kinds of Commanders, building Space Stations, playing Command cards and invading across land, water and the Moon. Every battle plays out in full on its own battlefield. After five years the most points wins. Play a ranked Duel (one on one with neutral armies) or a ranked Free-for-all for three to five commanders, or a casual Quick War or Endless War, against family or bots from Recruit to Warlord, with voice and cameras at the table. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
   "category": "Board game",
   "players": {

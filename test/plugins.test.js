@@ -129,3 +129,31 @@ test('a game synced from its own repo replaces a bundled placeholder with the sa
   assert.equal(games.get('skyline-syndicate').folder, path.join(ext, 'skyline-syndicate'));
   fs.rmSync(ext, { recursive: true, force: true });
 });
+
+test('every bundled game says what classic it plays like', () => {
+  const games = loadGames(path.join(__dirname, '..', 'games'), { log: silent });
+  for (const g of games.values()) assert.ok(g.manifest.playsLike, `${g.manifest.id} needs playsLike`);
+  const norm = (v) => normalizeManifest({ id: 'x-game', name: 'X', status: 'coming-soon', playsLike: v }, 'x-game').playsLike;
+  assert.equal(norm('  Plays like  the classic   Uno '), 'the classic Uno');
+  assert.equal(norm('   '), undefined);
+  assert.throws(() => norm('x'.repeat(91)), /playsLike/);
+});
+
+test('the sign-in showcase lists every loaded game without signing in', async () => {
+  const { createApp } = require('../server/index');
+  const app = createApp({ dbFile: ':memory:', log: { warn() {}, error() {}, log() {} } });
+  await new Promise((r) => app.server.listen(0, r));
+  try {
+    const res = await fetch(`http://127.0.0.1:${app.server.address().port}/api/showcase`);
+    assert.equal(res.status, 200);
+    const { games } = await res.json();
+    assert.equal(games.length, app.games.size, 'a new game folder shows up with no list to edit');
+    const lc = games.find((g) => g.id === 'last-card');
+    assert.equal(lc.playsLike, 'the classic Uno');
+    assert.match(lc.banner, /^\/game-assets\/last-card\/banner-wide\.jpg/);
+    assert.equal(lc.external, undefined, 'no game addresses for visitors');
+  } finally {
+    await new Promise((r) => app.server.close(r));
+    app.db.close?.();
+  }
+});

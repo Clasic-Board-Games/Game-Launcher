@@ -2,7 +2,7 @@
 const express = require('express');
 const auth = require('./auth');
 const stats = require('./stats');
-const { publicManifest } = require('./games');
+const { publicManifest, showcaseEntry } = require('./games');
 const { tx, ensureAdmin } = require('./db');
 const skill = require('./skill');
 const { SHARED_DEFAULTS } = require('./sync');
@@ -59,6 +59,16 @@ function createApi({ db, games, tokens, casino = createCasino({ db }), secureCoo
   api.get('/me', (req, res) => {
     const hasFamilies = !!db.prepare('SELECT 1 FROM families LIMIT 1').get();
     res.json({ ...(req.user ? mePayload(req.user) : { user: null }), hasFamilies, colors: COLORS });
+  });
+
+  // Every game in the room, for the sign-in page. Open to visitors who aren't
+  // signed in; built from the loaded manifests, so a new game shows up on its own.
+  api.get('/showcase', (_req, res) => {
+    const order = { live: 0, beta: 1, 'coming-soon': 2 };
+    const list = [...games.values()].map((g) => showcaseEntry(g.manifest))
+      .sort((a, b) => (order[a.status] - order[b.status]) || a.name.localeCompare(b.name));
+    res.set('Cache-Control', 'no-cache');
+    res.json({ games: list });
   });
 
   // Only the first family can be made here (first-run setup). After that,
