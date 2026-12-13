@@ -1,6 +1,7 @@
 // Family game launcher: single-page front end. No build step.
 import { initFriends, attachSocket, reportPresence, topbarButton, bindTopbar, pageFriends, handleClick as friendsClick, handleSubmit as friendsSubmit, reloadFriends, clearFriends, refreshFriends, friendState, addFriendSlot } from './friends.js';
 import { initAv, avRoute, clearAv, pageAudioVideo, openAvPanel, gearSvg } from './av.js';
+import { initPeople, pagePlayers, pageRelativeInvite, loadRelatives, relativesMain, relativesForm, relativesHandlers, presetLink, mountLobbies } from './people.js';
 const S = {
   me: null, family: null, colors: [], hasFamilies: true,
   games: [], socket: null, room: null, roomCode: null, game: null, playOpen: false, endArmed: false,
@@ -128,6 +129,7 @@ function go(path, { replace = false } = {}) {
 const routes = [
   [/^\/join\/([^/]+)$/, (m) => pageInvite(m[1]), { public: true }],
   [/^\/join$/, () => pageJoinCode(), { public: true }],
+  [/^\/relatives\/([^/]+)$/, (m) => pageRelativeInvite(m[1]), { public: true }],
   [/^\/$/, () => pageLibrary()],
   [/^\/game\/([a-z0-9-]+)$/, (m) => pageGame(m[1])],
   [/^\/game\/([a-z0-9-]+)\/play$/, (m) => pagePlayExternal(m[1])],
@@ -414,17 +416,20 @@ async function pageLibrary() {
         <a class="btn sm outline" href="/family" style="align-self:flex-start">Invite family</a>
       </div>
     </div>
+    <div id="lobbyStrip"></div>
     <div class="section-head"><div><h2>Game library</h2><p class="muted" style="margin:4px 0 0">${games.length ? `${live} game${live === 1 ? '' : 's'} ready to play. ` : ''}Every game gets stats, ranks and invites automatically.</p></div></div>
     ${games.length ? '' : '<div class="card"><h3 style="font-size:20px">No games yet</h3><p class="muted" style="margin:6px 0 0">Games show up here once they are added to the launcher. New ones are on the way.</p></div>'}
     <div class="grid-games">${games.map((g) => `<article class="game-card">
       <div class="game-cover" style="background:${g.playable ? cover(g) : `${cover(g)}`};${g.playable ? '' : 'filter:saturate(.55)'}"><span class="badge" style="background:${g.playable ? '#FDE7C7' : '#FFFFFF'};color:${g.playable ? '#8A4B05' : '#565B7A'}">${g.status === 'coming-soon' ? 'Coming soon' : g.status === 'beta' ? 'Family beta' : 'Live'}</span></div>
       <div class="game-body"><h3 class="game-title">${gameIcon(g, 32)}${esc(g.name)}</h3><p class="small muted" style="margin:0">${esc(gameMeta(g))}</p>
+        ${g.playable && !g.casino ? `<div data-lobby-for="${esc(g.id)}"></div>` : ''}
         <div class="row" style="margin-top:auto;gap:8px">${g.playable ? `<button class="btn sm primary" data-act="host" data-game="${g.id}">Play</button>` : ''}<a class="btn sm soft" href="/game/${g.id}">${g.playable ? 'Stats' : 'Details'}</a></div>
       </div></article>`).join('')}</div>`, {
     host: (el) => hostRoom(el.dataset.game),
     joinRoom: async (f) => go(`/room/${f.code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '')}`),
   });
   refreshFriends();
+  mountLobbies();
 }
 
 // ---------- game detail ----------
@@ -461,6 +466,7 @@ async function pageGame(id) {
       <a class="btn outline" href="/family">Invite someone to play</a></div></div>
     ${g.description ? `<p style="max-width:760px;margin:-6px 0 22px;line-height:1.5">${esc(g.description)}</p>` : ''}
     <div class="stat-tiles">${tiles.map((t) => `<div class="stat-tile"><div class="k">${esc(t.k)}</div><div class="v">${t.v}</div></div>`).join('')}</div>
+    ${g.playable ? `<section class="card stack game-lobby" id="gameLobby" data-game="${esc(g.id)}" style="margin-bottom:20px"></section>` : ''}
     <div class="split">
       <div class="main stack">
         <div class="card tight">
@@ -497,7 +503,7 @@ async function pageGame(id) {
       for (const t of $view.querySelectorAll('[data-act="lbTab"]')) t.setAttribute('aria-selected', String(t === el));
       for (const pane of $view.querySelectorAll('[data-lb]')) pane.hidden = pane.dataset.lb !== el.dataset.tab;
     },
-  });
+  });  if (g.playable) mountLobbies(g.id);
 }
 
 // Paper Moon Casino: one tile for every casino table. Chips, not ranks: your bank, how to earn
@@ -584,38 +590,6 @@ function familyBoardTable(rows, scoreLabel, myFamilyId, where = 'in this game') 
 }
 
 // ---------- players ----------
-async function pagePlayers() {
-  const { players } = await api('GET', '/players');
-  const families = new Map();
-  for (const p of players) {
-    if (!families.has(p.familyId)) families.set(p.familyId, { name: p.familyName, players: [] });
-    families.get(p.familyId).players.push(p);
-  }
-  // Your own family first, then the others by name.
-  const order = [...families.entries()].sort(([a, x], [b, y]) => (a === S.me.familyId ? -1 : b === S.me.familyId ? 1 : x.name.localeCompare(y.name)));
-  const row = (p) => `<div class="list-row" data-player="${esc((p.name + ' ' + p.familyName).toLowerCase())}"><a href="/players/${p.id}" style="display:flex;gap:12px;align-items:center;flex:1;min-width:0;text-decoration:none;color:inherit">${av(p)}
-    <div style="flex:1"><div style="font-weight:800">${esc(p.name)}${p.id === S.me.id ? ' (you)' : ''}</div><div class="tiny muted">${p.played} game${p.played === 1 ? '' : 's'} · ${p.wins} win${p.wins === 1 ? '' : 's'}</div></div>
-    <div style="text-align:right"><div class="tiny muted" style="font-weight:800">Overall</div><div style="font-weight:800">${p.overall ? fmt('number', p.overall.rating) : '—'}</div></div></a>${addFriendSlot(p)}</div>`;
-  show(`<div class="section-head"><div><h1 style="font-size:36px">Players</h1>
-      <p class="muted" style="margin:4px 0 0">Everyone on the site, from every family. Tap anyone to see their stats and ranks in each game, or + Add friend to send a friend request.</p></div>
-      <div class="row"><a class="btn outline" href="/players/${S.me.id}">My stats</a><a class="btn outline" href="/rankings">Family rankings</a></div></div>
-    <input class="player-search" type="search" placeholder="Find a player or family" aria-label="Find a player or family" data-change="filterPlayers" id="playerFilter" style="margin-bottom:16px">
-    <div class="grid-games" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr))">${order.map(([id, f]) => `<div class="card stack" data-family-card>
-      <div class="row" style="justify-content:space-between"><h2>${esc(f.name)}</h2>${id === S.me.familyId ? '<span class="badge" style="background:#DDF3EF;color:#0A4F49">Your family</span>' : ''}</div>
-      ${f.players.map(row).join('')}</div>`).join('')}</div>`, {
-    filterPlayers: (el) => filterPlayers(el.value),
-  });
-  document.getElementById('playerFilter').addEventListener('input', (e) => filterPlayers(e.target.value));
-}
-function filterPlayers(q) {
-  const term = q.trim().toLowerCase();
-  for (const card of $view.querySelectorAll('[data-family-card]')) {
-    let any = false;
-    for (const r of card.querySelectorAll('[data-player]')) { const hit = !term || r.dataset.player.includes(term); r.hidden = !hit; any ||= hit; }
-    card.hidden = !any;
-  }
-}
-
 async function pagePlayer(id) {
   const d = await api('GET', `/players/${id}`);
   const p = d.player;
@@ -676,8 +650,10 @@ async function pageRankings() {
 
 // ---------- family ----------
 async function pageFamily(lastInvite) {
-  const fam = await api('GET', '/family');
   const parent = S.me.role === 'parent';
+  const linkTo = new URLSearchParams(location.search).get('link');
+  if (linkTo && parent) presetLink(linkTo);
+  const [fam, rel] = await Promise.all([api('GET', '/family'), loadRelatives()]);
   // Only offer the kids' casino switch when this launcher has a casino.
   if (parent && S.casinoTile === undefined) S.casinoTile = (await api('GET', '/games').catch(() => ({ games: [] }))).games.some((g) => g.casino);
   const hub = parent ? await api('GET', '/hub/link').catch(() => null) : null;
@@ -704,8 +680,10 @@ async function pageFamily(lastInvite) {
             <div style="flex:1 1 200px"><div style="font-weight:800">${esc(i.name)}</div><div class="small muted">${esc(roleLabel[i.role])}${i.contact ? ' · ' + esc(i.contact) : ''} · invited ${relDate(i.createdAt)}${i.inviter ? ' by ' + esc(i.inviter) : ''}</div></div>
             <button class="btn sm soft" data-act="copyInvite" data-token="${esc(i.token)}">Copy link</button>
             <button class="btn link" data-act="cancelInvite" data-token="${esc(i.token)}">Cancel</button></div>`).join('') : '<p class="muted" style="margin:0">No invites waiting.</p>'}` : ''}
+        ${relativesMain(rel, parent)}
       </div>
       <aside class="side stack">
+        ${parent ? relativesForm(rel) : ''}
         ${parent ? `<form class="card stack" data-submit="invite">
           <h2>Invite a family member</h2>
           <label class="field">Name<input name="name" placeholder="e.g. Aunt Jo" required maxlength="30"></label>
@@ -730,6 +708,7 @@ async function pageFamily(lastInvite) {
       </aside>
     </div>`, {
     pickColor,
+    ...relativesHandlers(() => pageFamily(lastInvite)),
     invite: async (f) => { const r = await api('POST', '/invites', f); await pageFamily(location.origin + r.path); },
     addKid: async (f) => { await api('POST', '/members', f); toast(`${esc(f.name)} was added.`); await pageFamily(); },
     setPin: async (f) => { await api('PATCH', `/members/${f.id}`, { pin: f.pin }); toast('PIN updated.'); await pageFamily(); },
@@ -957,6 +936,7 @@ function renderLobby() {
       emit('room:settings', { options: { [o.key]: value } }).catch((e) => toast(esc(e.message), { error: true }));
     },
     ranked: (el) => emit('room:settings', { ranked: el.checked }).catch((e) => toast(esc(e.message), { error: true })),
+    access: (el) => emit('room:settings', { access: el.value }).catch((e) => toast(esc(e.message), { error: true })),
     start: async (el) => {
       el.disabled = true;
       try { await emit('room:start'); } catch (e) { toast(esc(e.message), { error: true }); el.disabled = false; }
@@ -976,7 +956,7 @@ function renderLobby() {
         <div class="room-banner">
           <div><div style="font-size:14px;font-weight:700;color:#C3C6DD">${esc(g.name)} · Room code</div>
             <div class="room-code">${esc(r.code)}</div>
-            <div style="font-size:15px;color:#D9DBEA">Family joins from the library with this code, or with the invite link.</div></div>
+            <div style="font-size:15px;color:#D9DBEA">${r.access === 'friends' ? 'Friends only: your family, relatives and friends see this table in the library.' : 'Open table: everyone sees it in the library and can sit down. Or share the code or invite link.'}</div></div>
           <button class="btn sm amber" data-act="copyLink">Copy invite link</button>
         </div>
         ${r.status === 'playing' ? `<div class="card row" style="justify-content:space-between"><strong>The game is running.</strong><button class="btn primary" data-act="resume">Back to the game</button></div>` : ''}
@@ -999,6 +979,9 @@ function renderLobby() {
         <h2>Room settings</h2>
         ${g.options.map(optionField).join('')}
         <label class="check"><input type="checkbox" data-change="ranked" ${r.ranked ? 'checked' : ''} ${host && r.status === 'lobby' ? '' : 'disabled'}> Ranked (counts toward ${esc(g.ranking.label || 'ranks')})</label>
+        <label class="field">Who can join<select data-change="access" ${host && r.status !== 'playing' ? '' : 'disabled'}>
+          <option value="open" ${r.access !== 'friends' ? 'selected' : ''}>Open to everyone</option>
+          <option value="friends" ${r.access === 'friends' ? 'selected' : ''}>Friends only (family, relatives, friends and anyone you invite)</option></select></label>
         ${host ? '' : '<p class="small muted" style="margin:0">Only the host can change settings.</p>'}
         <div class="stack" style="margin-top:auto">
           ${r.status === 'lobby' ? (host
@@ -1155,5 +1138,6 @@ if (window.self !== window.top) {
 } else {
   initFriends({ S, emit, esc, av, go, toast, gameById, show, games: () => S.games });
   initAv({ S, api, esc, toast, show });
+  initPeople({ S, api, emit, esc, av, go, toast, show, copy, swatches, pickColor, relDate, boot, addFriendSlot, refreshFriends });
   boot().catch((e) => show(`<div class="card"><h2>Can't reach the server</h2><p class="muted">${esc(e.message)}</p></div>`));
 }

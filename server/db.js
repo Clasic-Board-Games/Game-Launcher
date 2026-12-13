@@ -147,6 +147,37 @@ CREATE TABLE IF NOT EXISTS friendships (
   PRIMARY KEY (user_a, user_b),
   CHECK (user_a < user_b)
 );
+-- Linked families (relatives: cousins, grandparents...). One row per pair, family_a < family_b.
+-- Everyone in two linked families counts as friends, members added later too (server/relatives.js).
+-- tag_a is what family_a calls family_b ("Cousins"); tag_b the other way round.
+-- kids = 0 leaves kid accounts out of the automatic friendships.
+CREATE TABLE IF NOT EXISTS family_links (
+  family_a INTEGER NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+  family_b INTEGER NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+  tag_a TEXT NOT NULL DEFAULT '',
+  tag_b TEXT NOT NULL DEFAULT '',
+  kids INTEGER NOT NULL DEFAULT 1,
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (family_a, family_b),
+  CHECK (family_a < family_b)
+);
+-- A parent's invite to relatives. target_family NULL: the link lets them start their own family
+-- here. Set: a link request to a family already on the site (one of its parents accepts).
+CREATE TABLE IF NOT EXISTS relative_invites (
+  token TEXT PRIMARY KEY,
+  family_id INTEGER NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+  invited_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  name TEXT NOT NULL,
+  contact TEXT,
+  tag TEXT NOT NULL,
+  kids INTEGER NOT NULL DEFAULT 1,
+  target_family INTEGER REFERENCES families(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  used_at INTEGER,
+  used_family INTEGER
+);
 -- Paper Moon Casino chip bank (server/casino.js). Play money: never sold or cashed out.
 CREATE TABLE IF NOT EXISTS casino_wallets (
   user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,

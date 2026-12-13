@@ -11,7 +11,7 @@ const { createCasino, casinoAllowed, isCasinoGame } = require('./casino');
 const COLORS = ['#1D4ED8', '#B4235A', '#0F766E', '#7C3AED', '#B45309', '#334155', '#BE123C', '#15803D'];
 const INVITE_DAYS = 7;
 
-function createApi({ db, games, tokens, casino = createCasino({ db }), secureCookies = false }) {
+function createApi({ db, games, tokens, casino = createCasino({ db }), secureCookies = false, live = {} }) {
   const api = express.Router();
   api.use(express.json({ limit: '100kb' }));
 
@@ -320,13 +320,34 @@ function createApi({ db, games, tokens, casino = createCasino({ db }), secureCoo
       WHERE u.status = 'active' AND u.disabled = 0 ORDER BY f.name COLLATE NOCASE, u.name COLLATE NOCASE`).all();
     const played = new Map(db.prepare(`SELECT user_id, COUNT(*) AS n, SUM(is_winner) AS w FROM match_players GROUP BY user_id`).all()
       .map((r) => [r.user_id, r]));
+    // Who I shared a finished game with in the last 30 days (any family), for the "Played with" tab.
+    const recent = new Map(db.prepare(`SELECT mp2.user_id AS id, MAX(m.ended_at) AS at, m.game_id AS game_id FROM match_players mp1
+      JOIN matches m ON m.id = mp1.match_id JOIN match_players mp2 ON mp2.match_id = m.id AND mp2.user_id != mp1.user_id
+      WHERE mp1.user_id = ? AND m.ended_at > ? GROUP BY mp2.user_id`).all(req.user.id, Date.now() - 30 * 864e5).map((r) => [r.id, r]));
+    const f = live.friends;
     res.json({
-      players: rows.map((u) => ({
-        ...auth.publicUser(u), familyName: u.family_name,
-        played: played.get(u.id)?.n || 0, wins: played.get(u.id)?.w || 0,
-        overall: skill.summary(db, u.id, skill.OVERALL),
-      })),
+      players: rows.map((u) => {
+        const r = recent.get(u.id);
+        return {
+          ...auth.publicUser(u), familyName: u.family_name,
+          played: played.get(u.id)?.n || 0, wins: played.get(u.id)?.w || 0,
+          overall: skill.summary(db, u.id, skill.OVERALL),
+          // How they relate to me (family / relative with its tag / friend / none + request state),
+          // and where they are now (their own privacy settings apply).
+          ...(f ? f.relationOf(req.user, u) : {}),
+          presence: f ? f.publicPresence(u.id) : null,
+          playedWith: r ? { at: r.at, gameId: r.game_id, game: games.get(r.game_id)?.manifest.name || r.game_id } : null,
+        };
+      }),
     });
+  });
+
+  // Every table people sit at right now (?game=<id> for one game): the library's "Tables open now",
+  // each game card's lobby row and the game page's Lobby panel.
+  api.get('/lobbies', auth.requireUser, (req, res) => {
+    const gameId = req.query.game ? String(req.query.game) : null;
+    const list = live.friends ? live.friends.lobbies(req.user, gameId) : [];
+    res.json({ tables: list.filter((t) => { const g = games.get(t.gameId); return g && visible(req.user, g); }) });
   });
 
   api.get('/players/:id', auth.requireUser, (req, res) => {
