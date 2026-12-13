@@ -15,6 +15,7 @@ const { createAdmin } = require('./admin');
 const { createLoadMonitor, defaultDataDir } = require('./load');
 const { createHub } = require('./hub');
 const { createCasino } = require('./casino');
+const { createUpdates } = require('./updates');
 
 const ROOT = path.join(__dirname, '..');
 
@@ -25,6 +26,8 @@ function createApp({
   secureCookies = process.env.SECURE_COOKIES === '1',
   // Unlocks the admin panel. Unset: each admin unlocks it with their own password.
   adminPassword = process.env.ADMIN_PASSWORD || '',
+  // Shared with the updater container (docs/AUTO_UPDATE.md). Empty: auto-update is off.
+  updaterSecret = process.env.UPDATER_SECRET || '',
   log = console,
 } = {}) {
   const db = openDb(dbFile);
@@ -39,15 +42,20 @@ function createApp({
   const casino = createCasino({ db });
   // The sync API external games call (player tokens, settings, stats, results). See docs/LAUNCHER_SYNC.md.
   app.use('/api/v1', createSyncApi({ db, games, tokens, casino, log }));
+  // Auto-update: the updater container asks who is playing and reports updates here
+  // (internal network only, UPDATER_SECRET). See docs/AUTO_UPDATE.md.
+  let io = null;
+  let roomManager = null;
+  const updates = createUpdates({ db, games, getIo: () => io, getRooms: () => roomManager?.rooms, secret: updaterSecret });
+  app.use('/api/internal', updates.internal);
   // Admin panel API; wired up below once sockets and rooms exist.
   let adminApi = null;
   app.use('/api/admin', (req, res, next) => adminApi(req, res, next));
   // Family Hub sign-in for the kids' computers (docs/FAMILY_HUB.md).
-  let roomManager = null;
   const hub = createHub({ db, games, tokens, secureCookies, log, getRooms: () => roomManager?.rooms });
   app.use('/api/hub', hub.router);
   app.get('/hub-login', hub.loginPage);
-  app.use('/api', createApi({ db, games, tokens, casino, secureCookies }));
+  app.use('/api', createApi({ db, games, tokens, casino, secureCookies, updates }));
 
   // Each playable game's client folder is served at /games/<id>/<client folder>/.
   // Only the client folder is public: a game's server code never is.
@@ -73,14 +81,14 @@ function createApp({
   app.get(/^\/(?!api\/|games\/|game-assets\/|socket\.io\/|hub-login$|play(?:\/|$)|admin(?:\/|$)).*/, (_req, res) => res.sendFile(path.join(ROOT, 'public', 'index.html')));
 
   const server = http.createServer(app);
-  const io = new Server(server);
+  io = new Server(server);
   let friends = null;
   roomManager = createRoomManager({ io, db, games, log, onUsers: (ids) => friends?.touch(ids) });
   friends = createFriends({ io, db, games, rooms: roomManager.rooms, log });
   const load = createLoadMonitor({ dataDir: defaultDataDir(dbFile), games, io, rooms: roomManager.rooms });
-  adminApi = createAdmin({ db, games, io, rooms: roomManager.rooms, friends, load, secureCookies, adminPassword });
+  adminApi = createAdmin({ db, games, io, rooms: roomManager.rooms, friends, load, updates, secureCookies, adminPassword });
   server.on('close', () => load.stop());
-  return { app, server, io, db, games, tokens, roomManager, friends, load, hub };
+  return { app, server, io, db, games, tokens, roomManager, friends, load, hub, updates };
 }
 
 if (require.main === module) {

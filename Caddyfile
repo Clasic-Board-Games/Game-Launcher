@@ -11,7 +11,9 @@
 
 	# Game servers post results and reports to the launcher over the internal
 	# Docker network (http://launcher:3000), never through the internet.
-	@internal_only path /api/v1/matches /api/v1/reports
+	# The same goes for /api/internal/* (the updater asks who is playing and posts
+	# update notices there).
+	@internal_only path /api/v1/matches /api/v1/reports /api/internal/*
 	handle @internal_only {
 		respond 404
 	}
@@ -22,6 +24,22 @@
 	# Everything else: the launcher's pages, API and live connection (WebSockets).
 	handle {
 		reverse_proxy launcher:3000
+	}
+
+	# While a container restarts for an update (a few seconds), a page that someone
+	# opens gets a short "updating" page that reloads itself, not a bare 502.
+	handle_errors 502 503 504 {
+		@page header Accept *text/html*
+		handle @page {
+			header Content-Type "text/html; charset=utf-8"
+			header Retry-After 5
+			respond <<HTML
+				<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+				<meta http-equiv="refresh" content="5"><title>Updating</title>
+				<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#1F2340;color:#fff;font:16px/1.5 system-ui,sans-serif}main{max-width:460px;padding:24px;text-align:center}h1{font-size:22px;margin:0 0 8px}p{margin:0;color:#c9cbe0}</style>
+				</head><body><main><h1>Updating to a new version</h1><p>Back in a few seconds. This page reloads on its own.</p></main></body></html>
+				HTML 503
+		}
 	}
 
 	header {

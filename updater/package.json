@@ -1,0 +1,8 @@
+{
+  "name": "launcher-updater",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Keeps the games server on the latest main of the launcher and every game. See docs/AUTO_UPDATE.md.",
+  "main": "index.js",
+  "license": "UNLICENSED"
+}

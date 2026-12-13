@@ -417,14 +417,28 @@ async function pageLibrary() {
     <div class="section-head"><div><h2>Game library</h2><p class="muted" style="margin:4px 0 0">${games.length ? `${live} game${live === 1 ? '' : 's'} ready to play. ` : ''}Every game gets stats, ranks and invites automatically.</p></div></div>
     ${games.length ? '' : '<div class="card"><h3 style="font-size:20px">No games yet</h3><p class="muted" style="margin:6px 0 0">Games show up here once they are added to the launcher. New ones are on the way.</p></div>'}
     <div class="grid-games">${games.map((g) => `<article class="game-card">
-      <div class="game-cover" style="background:${g.playable ? cover(g) : `${cover(g)}`};${g.playable ? '' : 'filter:saturate(.55)'}"><span class="badge" style="background:${g.playable ? '#FDE7C7' : '#FFFFFF'};color:${g.playable ? '#8A4B05' : '#565B7A'}">${g.status === 'coming-soon' ? 'Coming soon' : g.status === 'beta' ? 'Family beta' : 'Live'}</span></div>
-      <div class="game-body"><h3 class="game-title">${gameIcon(g, 32)}${esc(g.name)}</h3><p class="small muted" style="margin:0">${esc(gameMeta(g))}</p>
+      <div class="game-cover" style="background:${g.playable ? cover(g) : `${cover(g)}`};${g.playable ? '' : 'filter:saturate(.55)'}"><span class="badge" style="background:${g.playable ? '#FDE7C7' : '#FFFFFF'};color:${g.playable ? '#8A4B05' : '#565B7A'}">${g.status === 'coming-soon' ? 'Coming soon' : g.status === 'beta' ? 'Family beta' : 'Live'}</span>${updateBadge(g)}</div>
+      <div class="game-body"><h3 class="game-title">${gameIcon(g, 32)}${esc(g.name)}</h3><p class="small muted" style="margin:0">${esc(gameMeta(g))}</p>${whatsNew(g)}
         <div class="row" style="margin-top:auto;gap:8px">${g.playable ? `<button class="btn sm primary" data-act="host" data-game="${g.id}">Play</button>` : ''}<a class="btn sm soft" href="/game/${g.id}">${g.playable ? 'Stats' : 'Details'}</a></div>
       </div></article>`).join('')}</div>`, {
     host: (el) => hostRoom(el.dataset.game),
     joinRoom: async (f) => go(`/room/${f.code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '')}`),
   });
   refreshFriends();
+}
+
+// "New" for a week after a game first goes live, "Updated" for three days after an
+// update (both set by the auto-updater, docs/AUTO_UPDATE.md).
+function updateBadge(g) {
+  const u = g.recentUpdate;
+  if (!u) return '';
+  return u.kind === 'new'
+    ? '<span class="badge" style="background:#F59E0B;color:#1F2340;margin-left:6px">New</span>'
+    : '<span class="badge" style="background:#DDF3EF;color:#0A4F49;margin-left:6px">Updated</span>';
+}
+function whatsNew(g) {
+  const w = g.recentUpdate?.kind === 'updated' ? g.recentUpdate.whatsNew : null;
+  return w?.length ? `<p class="small" style="margin:4px 0 0;color:#0A4F49"><b>What's new:</b> ${esc(w.join(' · '))}</p>` : '';
 }
 
 // ---------- game detail ----------
@@ -823,6 +837,14 @@ function socket() {
     if (S.playOpen) { renderPlayBar(); renderResultsLayer(); }
   });
   s.on('game:started', ({ code }) => { if (code === S.roomCode) openPlay(); });
+  // The auto-updater has a new version of the game this player is in: it goes live
+  // once their table finishes, never mid-game. Shown once per game per half hour.
+  s.on('launcher:update-waiting', ({ gameId, name }) => {
+    S.updateNoticeAt = S.updateNoticeAt || {};
+    if (Date.now() - (S.updateNoticeAt[gameId] || 0) < 30 * 60e3) return;
+    S.updateNoticeAt[gameId] = Date.now();
+    toast(`<b>A new version of ${esc(name)} is ready.</b><br>It installs after this game ends. Keep playing, nothing changes mid-game.`, { ms: 9000 });
+  });
   s.on('game:ended', ({ code }) => {
     if (code !== S.roomCode) return;
     closePlay();

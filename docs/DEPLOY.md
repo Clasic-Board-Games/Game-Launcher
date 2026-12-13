@@ -45,7 +45,7 @@
 
 | Task | Command |
 | --- | --- |
-| Update to the latest code (and games in `games.json`) | `git pull && docker compose up -d --build` |
+| Update to the latest code | Automatic after every merge to `main` ([AUTO_UPDATE.md](AUTO_UPDATE.md)); by hand: `./scripts/setup.sh --update` |
 | See logs | `docker compose logs -f launcher` |
 | Restart | `docker compose restart` |
 | Stop | `docker compose down` (data and certificates are kept) |

@@ -5,7 +5,7 @@ const $dialog = document.getElementById('dialog');
 const $toasts = document.getElementById('toasts');
 const $live = document.getElementById('liveDot');
 
-const S = { colors: [], families: [], users: [], filters: { q: '', family: '', status: '' }, timer: null };
+const S = { colors: [], families: [], users: [], filters: { q: '', family: '', status: '' }, timer: null, updSel: null, updAttention: 0 };
 
 // ---------- helpers ----------
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -75,6 +75,7 @@ const ICONS = {
   users: '<circle cx="9" cy="8" r="4" fill="currentColor"/><path d="M1 21a8 8 0 0 1 16 0z" fill="currentColor"/><circle cx="18" cy="7" r="3" fill="currentColor" opacity=".6"/><path d="M17 13a6 6 0 0 1 6 8h-4a10 10 0 0 0-2-8z" fill="currentColor" opacity=".6"/>',
   families: '<path d="M12 3 2 11h3v9h5v-6h4v6h5v-9h3z" fill="currentColor"/>',
   games: '<rect x="2" y="7" width="20" height="11" rx="5" fill="currentColor"/><path d="M7 10v5M4.5 12.5h5" stroke="#1F2340" stroke-width="2"/><circle cx="16" cy="11" r="1.4" fill="#1F2340"/><circle cx="18.5" cy="13.5" r="1.4" fill="#1F2340"/>',
+  updates: '<path d="M20 12a8 8 0 1 1-2.3-5.6" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M20 3v5h-5" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
   server: '<rect x="3" y="3" width="18" height="7" rx="2" fill="currentColor"/><rect x="3" y="14" width="18" height="7" rx="2" fill="currentColor"/><circle cx="7" cy="6.5" r="1.3" fill="#1F2340"/><circle cx="7" cy="17.5" r="1.3" fill="#1F2340"/>',
 };
 const PAGES = [
@@ -84,14 +85,15 @@ const PAGES = [
   ['families', 'Families', '/admin/families'],
   ['games', 'Games', '/admin/games'],
   ['server', 'Server load', '/admin/server'],
+  ['updates', 'Updates', '/admin/updates'],
 ];
-const pageFns = { overview: pageOverview, live: pageLive, users: pageUsers, families: pageFamilies, games: pageGames, server: pageServer };
+const pageFns = { overview: pageOverview, live: pageLive, users: pageUsers, families: pageFamilies, games: pageGames, server: pageServer, updates: pageUpdates };
 let current = 'overview';
 let onlineCount = null;
 
 function renderNav() {
   $nav.innerHTML = PAGES.map(([id, label, href]) => `<a href="${href}" data-page="${id}"${id === current ? ' class="on" aria-current="page"' : ''}>
-    <svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[id]}</svg>${label}${id === 'live' && onlineCount ? `<span class="count">${onlineCount}</span>` : ''}</a>`).join('');
+    <svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[id]}</svg>${label}${id === 'live' && onlineCount ? `<span class="count">${onlineCount}</span>` : ''}${id === 'updates' && S.updAttention ? `<span class="count">${S.updAttention}</span>` : ''}</a>`).join('');
 }
 function pageFromPath() {
   const seg = location.pathname.replace(/^\/admin\/?/, '').split('/')[0];
@@ -120,7 +122,7 @@ async function route({ quiet = false } = {}) {
     if (!quiet) $view.innerHTML = `<div class="card"><h2>Couldn’t load this page</h2><p class="muted">${esc(e.message)}</p></div>`;
   }
   // Live pages refresh themselves (paused while a dialog is open).
-  const every = { overview: 15000, live: 5000, server: 5000, games: 30000 }[current];
+  const every = { overview: 15000, live: 5000, server: 5000, games: 30000, updates: 5000 }[current];
   if (every) S.timer = setInterval(() => { if ($dialog.hidden && !document.hidden) route({ quiet: true }); }, every);
 }
 
@@ -526,10 +528,99 @@ async function pageServer() {
   </div>`;
 }
 
+// ---------- Updates (auto-update from main, docs/AUTO_UPDATE.md) ----------
+const UPD_STATUS = {
+  ok: ['Up to date', 'green'], building: ['Building', 'teal'], installing: ['Installing', 'teal'], swapping: ['Swapping', 'teal'],
+  waiting: ['Waiting for players', 'amber'], 'waiting-launcher': ['Waits for launcher', 'amber'], failed: ['Rolled back', 'rose'],
+  error: ['Failed', 'rose'], held: ['Held back', 'amber'], paused: ['Paused · update waiting', ''], off: ['Off', ''], new: ['New game', 'teal'],
+};
+const UPD_STEPS = [['fetch', 'Change found on main'], ['build', 'Build the new version (the current one keeps running)'], ['wait', 'Wait for empty tables'], ['swap', 'Restart with it'], ['health', 'Check it answers']];
+const sha7 = (s) => (s ? esc(String(s).slice(0, 7)) : '—');
+function updBadge(t) {
+  const [label, cls] = UPD_STATUS[t.status] || [t.status, ''];
+  const text = t.status === 'waiting' && t.playing ? `Waiting · ${t.playing} playing` : t.paused && t.status === 'ok' ? 'Up to date · paused' : label;
+  return `<span class="badge ${cls}">${esc(text)}</span>`;
+}
+function repoLink(t) {
+  const m = /github\.com[/:]([^/]+\/[^/.]+)/i.exec(t.repo || '');
+  return m ? `<a href="https://github.com/${esc(m[1])}/commits/${esc(t.ref || 'main')}" target="_blank" rel="noopener">${esc(m[1])}</a>` : esc(t.repo || 'no source');
+}
+async function pageUpdates() {
+  const d = await api('GET', '/updates');
+  if (!d.available) {
+    S.updAttention = 0;
+    $view.innerHTML = `${head('Updates', 'Auto-update follows main of the launcher and every game and puts new versions live by itself.')}
+    <div class="card" style="max-width:720px"><h2>Auto-update isn’t running</h2><p class="muted">${esc(d.error)}</p>
+    <p>On the server, in the launcher folder:</p><pre class="logbox">git pull
+./scripts/setup.sh</pre><p class="tiny muted">setup.sh fills in UPDATER_SECRET and the other settings, adds <code>updater</code> to COMPOSE_PROFILES and starts it. Details: docs/AUTO_UPDATE.md.</p></div>`;
+    return;
+  }
+  const ts = d.targets;
+  const on = ts.filter((t) => t.enabled);
+  const count = (fn) => on.filter(fn).length;
+  const attention = count((t) => ['failed', 'error', 'held'].includes(t.status));
+  if (S.updAttention !== attention) { S.updAttention = attention; renderNav(); }
+  if (!S.updSel || !ts.some((t) => t.id === S.updSel)) S.updSel = (on.find((t) => t.status !== 'ok') || ts[0])?.id;
+  const sel = ts.find((t) => t.id === S.updSel);
+  const actions = `<button class="btn" data-act="upd" data-action="${d.paused ? 'resume' : 'pause'}"><span class="switch${d.paused ? '' : ' on'}" aria-hidden="true"><i></i></span>${d.paused ? 'Auto-update paused' : 'Auto-update on'}</button>
+    <button class="btn" data-act="upd" data-action="check">Check now</button>`;
+  $view.innerHTML = `${head('Updates', `Watching main on ${on.length} repo${on.length === 1 ? '' : 's'}. Checked ${ago(d.lastCheck)}, every ${Math.round(d.pollSeconds / 60) || 1} min. Updates wait for players to finish (up to ${d.maxWaitMinutes} min, then ${d.quietHour}:00 ${esc(d.timeZone)}).`, actions)}
+  ${d.paused ? '<div class="card notice">Auto-update is paused for the whole site. New commits on main are listed below, but nothing changes until you turn it back on or press Update now.</div>' : ''}
+  ${d.lastError ? `<div class="card notice rose">Last check failed: ${esc(d.lastError)}</div>` : ''}
+  <div class="grid g4">
+    <div class="card stat accent"><div class="label">Up to date</div><div class="value num">${count((t) => t.status === 'ok')} of ${on.length}</div></div>
+    <div class="card stat"><div class="label">Updating</div><div class="value num">${count((t) => ['building', 'installing', 'swapping'].includes(t.status))}</div></div>
+    <div class="card stat"><div class="label">Waiting for players</div><div class="value num">${count((t) => t.status === 'waiting')}</div></div>
+    <div class="card stat"><div class="label">Needs a look</div><div class="value num"${attention ? ' style="color:var(--rose)"' : ''}>${attention}</div></div>
+  </div>
+  <div class="grid g21" style="margin-top:16px;align-items:start">
+    <div class="card table-wrap"><table><thead><tr><th>Game</th><th>Running</th><th>On main</th><th>Status</th><th>Changed</th></tr></thead><tbody>
+    ${ts.map((t) => `<tr class="click${t.id === S.updSel ? ' sel' : ''}" data-upd="${esc(t.id)}" tabindex="0"><td><b>${esc(t.name)}</b><div class="tiny muted">${t.kind === 'launcher' ? 'the site itself' : esc((t.repo || '').replace(/^https:\/\/github\.com\//, '').replace(/\.git$/, ''))}</div></td>
+      <td class="mono">${sha7(t.running)}</td><td class="mono"${t.behind ? ' style="color:var(--teal);font-weight:800"' : ''}>${sha7(t.main)}</td>
+      <td>${updBadge(t)}</td><td class="tiny muted">${ago(t.changedAt)}</td></tr>`).join('')}
+    </tbody></table></div>
+    ${sel ? updDetail(sel) : ''}
+  </div>`;
+}
+function updDetail(t) {
+  const at = UPD_STEPS.findIndex(([k]) => k === t.step);
+  const done = (i) => t.status === 'ok' || (at >= 0 && i < at);
+  const failedStep = ['failed'].includes(t.status) ? 4 : -1;
+  const steps = t.status === 'off' ? '' : `<ol class="steps">${UPD_STEPS.map(([, label], i) => {
+    const cls = i === failedStep ? 'fail' : done(i) ? 'done' : i === at ? 'now' : '';
+    return `<li class="${cls}"><span>${i === failedStep ? '!' : done(i) ? '✓' : i + 1}</span>${esc(label)}</li>`;
+  }).join('')}</ol>`;
+  const canRollback = t.history.some((h) => h.result === 'updated' && h.from);
+  const buttons = t.status === 'off' ? '' : `<div class="row">
+    ${t.waiting ? `<button class="btn primary" data-act="upd" data-action="swap-now" data-target="${esc(t.id)}" data-confirm="Swap now? Anyone playing ${esc(t.name)} loses the game in progress.">Swap now${t.playing ? ` (ends ${t.playing} player${t.playing === 1 ? '' : 's'}’ game)` : ''}</button>`
+      : `<button class="btn primary" data-act="upd" data-action="update" data-target="${esc(t.id)}"${t.busy ? ' disabled' : ''}>${t.behind ? 'Update now' : 'Rebuild'}</button>`}
+    ${canRollback ? `<button class="btn" data-act="upd" data-action="rollback" data-target="${esc(t.id)}" data-confirm="Go back to the version before the last update? It stays there until main changes again."${t.busy ? ' disabled' : ''}>Roll back</button>` : ''}
+    <button class="btn" data-act="upd" data-action="${t.paused ? 'resume' : 'pause'}" data-target="${esc(t.id)}">${t.paused ? 'Resume' : 'Pause'} this ${t.kind === 'launcher' ? 'one' : 'game'}</button></div>`;
+  const hist = t.history.length ? `<table class="hist"><tbody>${t.history.slice(0, 6).map((h) => `<tr><td class="tiny muted">${ago(h.at)}</td><td class="mono">${sha7(h.from)} → ${sha7(h.to)}</td><td>${esc(h.result)}${h.subjects?.length ? `<div class="tiny muted">${esc(h.subjects.slice(0, 2).join(' · '))}</div>` : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="tiny muted">No updates yet.</p>';
+  return `<div class="card upd-detail">
+    <div class="tiny muted">${repoLink(t)} · ${esc(t.ref || 'main')}</div>
+    <h2>${esc(t.name)}</h2>
+    <p style="margin:0">${updBadge(t)} ${esc(t.message || '')}</p>
+    ${t.error ? `<p class="lock-err" style="margin:0">${esc(t.error)}</p>` : ''}
+    ${t.checkError ? `<p class="tiny" style="color:var(--rose);margin:0">Can’t reach the repo: ${esc(t.checkError)}</p>` : ''}
+    ${steps}
+    ${t.log.length ? `<pre class="logbox">${esc(t.log.slice(-14).join('\n'))}</pre>` : ''}
+    ${buttons}
+    <h3>History</h3>${hist}
+  </div>`;
+}
+
+document.addEventListener('keydown', (e) => {
+  const upd = e.key === 'Enter' && e.target.closest?.('tr[data-upd]');
+  if (upd) { S.updSel = upd.dataset.upd; pageUpdates().catch(() => {}); }
+});
+
 // ---------- clicks ----------
 document.addEventListener('click', (e) => {
   const link = e.target.closest('a[data-go]');
   if (link) { e.preventDefault(); go(link.getAttribute('href')); return; }
+  const upd = e.target.closest('tr[data-upd]');
+  if (upd) { S.updSel = upd.dataset.upd; pageUpdates().catch(() => {}); return; }
   const row = e.target.closest('tr[data-user]');
   if (row) { editUserDialog(Number(row.dataset.user)); return; }
   const b = e.target.closest('button[data-act]');
@@ -541,6 +632,15 @@ document.addEventListener('click', (e) => {
     'family-edit': () => familyDialog(fam()),
     'family-add': () => addUserDialog(fam()?.id),
     'family-invite': () => inviteDialog(fam()),
+    upd: async () => {
+      if (b.dataset.confirm && !confirm(b.dataset.confirm)) return;
+      b.disabled = true;
+      try {
+        const r = await api('POST', '/updates/action', { action: b.dataset.action, target: b.dataset.target || null });
+        toast(r.note || { check: 'Checking main now.', update: 'Update started.', 'swap-now': 'Swapping now.', rollback: 'Rolling back.', pause: 'Paused.', resume: 'Auto-update back on.' }[b.dataset.action] || 'Done.');
+      } catch (err) { toast(err.message, true); }
+      setTimeout(() => pageUpdates().catch(() => {}), 600);
+    },
   })[b.dataset.act]?.();
 });
 
