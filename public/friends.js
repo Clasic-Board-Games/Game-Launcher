@@ -300,7 +300,7 @@ function picker(f) {
 function friendRow(f, scope) {
   return `<div class="fr-row ${f.presence.status === 'offline' ? 'off' : ''}">
     <div class="fr-main">${avDot(f, f.presence.status === 'offline' ? 34 : 40)}
-      <div class="fr-text"><div class="fr-name">${C.esc(f.name)}${f.role === 'kid' ? ' <span class="tiny muted">· kid</span>' : f.role === 'guest' ? ' <span class="tiny muted">· guest</span>' : ''}${f.sameFamily === false ? ` <span class="fr-fam">${C.esc(f.familyName)}</span>` : ''}</div>
+      <div class="fr-text"><div class="fr-name">${C.esc(f.name)}${f.role === 'kid' ? ' <span class="tiny muted">· kid</span>' : f.role === 'guest' ? ' <span class="tiny muted">· guest</span>' : ''}${f.relation === 'relative' && f.relationTag ? ` <span class="fr-fam rel">${C.esc(f.relationTag)}</span>` : f.sameFamily === false ? ` <span class="fr-fam">${C.esc(f.familyName)}</span>` : ''}</div>
       <div class="tiny muted">${describe(f.presence)}</div>${outgoingNote(f)}</div>
       <div class="fr-acts">${actions(f, scope)}</div></div>
     ${F.pickerFor === f.id && F.pickerScope === scope ? picker(f) : ''}
@@ -335,7 +335,7 @@ function renderDrawer() {
       <button type="button" class="fr-close" data-fr="close" aria-label="Close friends">×</button></div>
     ${F.privacy.visible ? '' : '<p class="fr-hidden">You appear offline. <a href="/friends">Change</a></p>'}
     <div class="fr-scroll">${drawerRequestsHtml()}${suggestHtml('table')}${listHtml()}${suggestHtml('recent', 3)}</div>
-    <div class="fr-foot"><a class="btn sm soft" href="/friends">Friends page</a><a class="btn sm soft" href="/friends#add">Add friends</a></div>`;
+    <div class="fr-foot"><a class="btn sm soft" href="/friends">Friends page</a><a class="btn sm soft" href="/players">Find players</a></div>`;
 }
 
 // Friend requests right in the drawer, with one-tap Accept.
@@ -454,6 +454,8 @@ export function handleClick(e) {
     F.pickerFor = same ? null : Number(el.dataset.id); F.pickerScope = el.dataset.scope; refresh();
   }
   if (act === 'unpick') { F.pickerFor = null; refresh(); }
+  // "Invite to play" anywhere on a page (Players page cards): open the drawer with that friend's game picker.
+  if (act === 'invitefriend') { F.pickerFor = Number(el.dataset.id); F.pickerScope = 'drawer'; toggleDrawer(true); }
   if (act === 'join' || act === 'watch') goToRoom(el.dataset.code);
   if (act === 'jointable') goToTable(el.dataset.game, el.dataset.table);
   if (act === 'sharelink') {
@@ -500,7 +502,7 @@ function requestsHtml() {
 }
 
 function acrossHtml() {
-  const across = [...F.list.values()].filter((f) => f.sameFamily === false).sort((a, b) => a.name.localeCompare(b.name));
+  const across = [...F.list.values()].filter((f) => f.sameFamily === false && f.relation !== 'relative').sort((a, b) => a.name.localeCompare(b.name));
   if (!across.length) return '';
   return `<div class="card stack"><h2>Friends from other families</h2>
     ${across.map((f) => `<div class="fr-row"><div class="fr-main">${C.av(f, 34)}<div class="fr-text"><div class="fr-name">${C.esc(f.name)}</div><div class="tiny muted">${C.esc(f.familyName)}</div></div>

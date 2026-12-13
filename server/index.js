@@ -16,6 +16,8 @@ const { createLoadMonitor, defaultDataDir } = require('./load');
 const { createHub } = require('./hub');
 const { createCasino } = require('./casino');
 const { createUpdates } = require('./updates');
+const { createRelatives } = require('./relatives');
+const { COLORS } = require('./api');
 
 const ROOT = path.join(__dirname, '..');
 
@@ -55,7 +57,10 @@ function createApp({
   const hub = createHub({ db, games, tokens, secureCookies, log, getRooms: () => roomManager?.rooms });
   app.use('/api/hub', hub.router);
   app.get('/hub-login', hub.loginPage);
-  app.use('/api', createApi({ db, games, tokens, casino, secureCookies, updates }));
+  // Relatives (linked families) and the live bits the REST API reads (friends, rooms), filled in below.
+  const live = { friends: null };
+  app.use('/api', createRelatives({ db, colors: COLORS, secureCookies, onChange: (ids) => live.friends?.familiesChanged(ids) }));
+  app.use('/api', createApi({ db, games, tokens, casino, secureCookies, live, updates }));
 
   // Each playable game's client folder is served at /games/<id>/<client folder>/.
   // Only the client folder is public: a game's server code never is.
@@ -83,8 +88,9 @@ function createApp({
   const server = http.createServer(app);
   io = new Server(server);
   let friends = null;
-  roomManager = createRoomManager({ io, db, games, log, onUsers: (ids) => friends?.touch(ids) });
+  roomManager = createRoomManager({ io, db, games, log, onUsers: (ids) => friends?.touch(ids), getFriends: () => friends });
   friends = createFriends({ io, db, games, rooms: roomManager.rooms, log });
+  live.friends = friends;
   const load = createLoadMonitor({ dataDir: defaultDataDir(dbFile), games, io, rooms: roomManager.rooms });
   adminApi = createAdmin({ db, games, io, rooms: roomManager.rooms, friends, load, updates, secureCookies, adminPassword });
   server.on('close', () => load.stop());

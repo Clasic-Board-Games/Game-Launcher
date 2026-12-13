@@ -83,3 +83,39 @@ Presence is worked out from each player's open tabs: the page they're on, whethe
 they've gone idle, and the room they're in. Invites live in memory (they only last
 minutes). Last-seen times are stored in the `last_seen` table. Events are listed
 at the top of `server/friends.js`; the front end is `public/friends.js`.
+
+## Relatives (linked families)
+
+Parents can invite cousins, grandparents, aunts and uncles from **Family >
+Relatives**. The invite has a tag ("Cousins", "Grandparents", ...) and a choice
+to include kids. The link lasts 14 days and can be used two ways:
+
+- **Start our family**: the relative creates a brand-new family and parent
+  account straight from the link (no admin needed; ordinary public sign-up still
+  can't make a family).
+- **We already play here**: a parent of an existing family signs in and links.
+
+Linked families stay linked. Everyone in both families is friends automatically,
+including people added to either family later (kids too, unless the invite left
+them out; guests never). Each side has its own tag, and the reverse is filled in
+for you (Grandparents ↔ Grandkids, Aunts & uncles ↔ Nieces & nephews). Unlinking
+removes the automatic friendships but keeps any friendships people made by hand.
+
+Tables: `family_links` (one row per pair, `family_a < family_b`) and
+`relative_invites`. Code: `server/relatives.js`, `public/people.js`.
+
+## Players page and lobbies
+
+`/players` has tabs Online, In a lobby, Played with, Relatives, Friends and
+Everyone, with friend requests on top, search, and Join / Invite / Add friend on
+every card. `GET /api/players` returns `relation` (me, family, relative, friend,
+none), `relationTag`, `presence` and `playedWith`.
+
+`GET /api/lobbies?game=<id>` lists open tables (launcher rooms and tables in
+games with their own server) with host, seats and who's invited. The library
+shows "Tables open now" plus an "In the lobby" row on each game card, and each
+game page has a Lobby panel. Both refresh every 10 seconds.
+
+The host picks who can join each table: **Open** (default, anyone can join) or
+**Friends only** (the host's friends and invited players). Friends-only tables
+are hidden from everyone else.
