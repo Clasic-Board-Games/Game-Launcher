@@ -2,7 +2,8 @@
 // Friends: who's online, what they're playing, and game invites between them.
 //
 // Everyone in your family is your friend automatically (people join a family by invite
-// link or family code, with a parent approving kids). Players in OTHER families become
+// link or family code, with a parent approving kids), and so is everyone in a family linked
+// to yours as relatives (server/relatives.js: cousins, grandparents...). Players in OTHER families become
 // friends by friend request: one sends, the other accepts (table friendships). Kids can
 // too (Cade, 2026-12-06: no parent approval); guest accounts can't.
 // Presence is live over the Socket.IO connection every signed-in page keeps
@@ -35,6 +36,7 @@
 //                                    who has been invited, so the game's lobby can show them
 const { randomToken, publicUser } = require('./auth');
 const { lobbyPerson } = require('./avatar');
+const { linkBetween, linkedUsers, tagFor, LINKED_SQL, linkedParams } = require('./relatives');
 
 const INVITE_MS = 5 * 60 * 1000;
 const LATER_MS = 90 * 60 * 1000;
@@ -89,7 +91,7 @@ function createFriends({ io, db, games, rooms, log = console }) {
             ? { status: 'playing', gameId: room.gameId, roomCode: room.code, canWatch: true, players: room.seats.length }
             : { status: 'watching', gameId: room.gameId, roomCode: room.code, canWatch: true });
         } else {
-          take({ status: 'lobby', gameId: room.gameId, roomCode: room.code, openSeats: room.status === 'lobby' ? Math.max(0, max - room.seats.length) : 0 });
+          take({ status: 'lobby', gameId: room.gameId, roomCode: room.code, openSeats: room.status === 'lobby' ? Math.max(0, max - room.seats.length) : 0, ...(room.access === 'friends' ? { friendsOnly: true } : {}) });
         }
       }
       const p = s.data.presence || {};
@@ -112,7 +114,7 @@ function createFriends({ io, db, games, rooms, log = console }) {
     if (!privacy.showGame && ['playing', 'watching', 'lobby'].includes(raw.status)) p = { status: 'online' };
     const out = { userId, status: p.status, invites: privacy.invites };
     if (p.gameId) { out.gameId = p.gameId; out.gameName = gameName(p.gameId); }
-    for (const k of ['roomCode', 'tableId', 'canWatch', 'openSeats', 'players', 'lastSeen']) if (p[k] !== undefined) out[k] = p[k];
+    for (const k of ['roomCode', 'tableId', 'canWatch', 'openSeats', 'players', 'lastSeen', 'friendsOnly']) if (p[k] !== undefined) out[k] = p[k];
     return out;
   }
 
@@ -120,6 +122,9 @@ function createFriends({ io, db, games, rooms, log = console }) {
   const canFriendAcross = (u) => !!u && ['parent', 'player', 'kid'].includes(u.role);
   /** 'none' | 'sent' | 'incoming' | 'friends' between me and another player (other family). */
   function requestState(meId, otherId) {
+    const u1 = db.prepare('SELECT id, family_id, role FROM users WHERE id = ?').get(meId);
+    const u2 = db.prepare('SELECT id, family_id, role FROM users WHERE id = ?').get(otherId);
+    if (linkedUsers(db, u1, u2)) return 'friends';
     const [a, b] = pair(meId, otherId);
     const r = db.prepare('SELECT * FROM friendships WHERE user_a = ? AND user_b = ?').get(a, b);
     if (!r) return 'none';
@@ -164,30 +169,118 @@ function createFriends({ io, db, games, rooms, log = console }) {
     }).filter(Boolean);
   }
 
-  /** Everyone this player counts as a friend: their family plus accepted friends from other families. */
+  /**
+   * Everyone this player counts as a friend: their family, everyone in families linked to theirs
+   * (relatives), and accepted friends from other families.
+   */
   function friendRows(user) {
     return db.prepare(`SELECT u.*, f.name AS family_name FROM users u JOIN families f ON f.id = u.family_id
       WHERE u.status = 'active' AND u.disabled = 0 AND u.id != ? AND (u.family_id = ? OR u.id IN (
         SELECT CASE WHEN user_a = ? THEN user_b ELSE user_a END FROM friendships
-        WHERE status = 'accepted' AND (user_a = ? OR user_b = ?)))
-      ORDER BY u.name COLLATE NOCASE`).all(user.id, user.family_id, user.id, user.id, user.id);
+        WHERE status = 'accepted' AND (user_a = ? OR user_b = ?)) OR ${LINKED_SQL})
+      ORDER BY u.name COLLATE NOCASE`).all(user.id, user.family_id, user.id, user.id, user.id, ...linkedParams(user));
   }
   function friendIds(userId) {
-    const u = db.prepare('SELECT id, family_id FROM users WHERE id = ?').get(userId);
+    const u = db.prepare('SELECT id, family_id, role FROM users WHERE id = ?').get(userId);
     return u ? friendRows(u).map((r) => r.id) : [];
   }
   function isFriend(me, other) {
     if (!other || other.id === me.id) return false;
     if (other.family_id === me.family_id) return true;
+    if (linkedUsers(db, me, other)) return true;
     const [a, b] = pair(me.id, other.id);
     return !!db.prepare(`SELECT 1 FROM friendships WHERE user_a = ? AND user_b = ? AND status = 'accepted'`).get(a, b);
   }
 
+  /**
+   * How another player relates to me: { relation: 'me'|'family'|'relative'|'friend'|'none', tag, state }.
+   * tag is what to show next to them: "Your family", the link's word ("Cousins"), or "Friend".
+   */
+  function relationOf(me, u) {
+    if (u.id === me.id) return { relation: 'me', tag: '', state: 'me' };
+    if (u.family_id === me.family_id) return { relation: 'family', tag: 'Your family', state: 'friends' };
+    if (linkedUsers(db, me, u)) return { relation: 'relative', tag: tagFor(linkBetween(db, me.family_id, u.family_id), me.family_id) || 'Relatives', state: 'friends' };
+    const state = requestState(me.id, u.id);
+    return state === 'friends' ? { relation: 'friend', tag: 'Friend', state } : { relation: 'none', tag: '', state };
+  }
+
   function friendsFor(user) {
-    return friendRows(user).map((u) => ({
-      ...publicUser(u), familyName: u.family_name, sameFamily: u.family_id === user.family_id,
-      presence: publicPresence(u.id),
-    }));
+    return friendRows(user).map((u) => {
+      const r = relationOf(user, u);
+      return {
+        ...publicUser(u), familyName: u.family_name, sameFamily: u.family_id === user.family_id,
+        relation: r.relation, relationTag: r.tag, presence: publicPresence(u.id),
+      };
+    });
+  }
+
+  /** Two families were linked, unlinked or retagged: everyone in them reloads friends and presence. */
+  function familiesChanged(familyIds) {
+    const ids = [];
+    for (const fid of familyIds) for (const r of db.prepare(`SELECT id FROM users WHERE family_id = ?`).all(fid)) ids.push(r.id);
+    if (!ids.length) return;
+    changed(...ids);
+    touch(ids);
+  }
+
+  /** True when this player has a live invite to that launcher room (friends-only tables let them in). */
+  function invitedTo(userId, roomCode) {
+    const now = Date.now();
+    for (const inv of invites.values()) {
+      if (inv.to.id === userId && inv.roomCode === roomCode && inv.expiresAt > now && ['sent', 'later', 'joined'].includes(inv.status)) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Every table people are sitting at right now, for the library and game pages: launcher rooms
+   * (with the host's Open / Friends only choice) and tables in external games (from what each game
+   * frame reports). A friends-only room is listed only for the host's friends, players already
+   * seated, and anyone invited. Players who hide their game don't show at external tables.
+   */
+  function lobbies(me, gameId = null) {
+    const out = [];
+    const person = (u) => ({ id: u.id, name: u.name, color: u.color, role: u.role, familyId: u.family_id, familyName: u.family_name, ...relationOf(me, u) });
+    for (const room of rooms.values()) {
+      if ((gameId && room.gameId !== gameId) || room.status === 'finished') continue;
+      const g = games.get(room.gameId);
+      if (!g) continue;
+      const host = userWithFamily.get(room.hostId);
+      const access = room.access === 'friends' ? 'friends' : 'open';
+      const seated = room.seats.some((x) => x.userId === me.id);
+      if (access === 'friends' && !seated && !(host && (host.id === me.id || isFriend(me, host))) && !invitedTo(me.id, room.code)) continue;
+      const seats = room.seats.map((x) => userWithFamily.get(x.userId)).filter(Boolean).map(person);
+      out.push({
+        kind: 'room', gameId: room.gameId, gameName: g.manifest.name, code: room.code,
+        status: room.status === 'playing' ? 'playing' : 'waiting', access, host: host ? person(host) : null, seats,
+        maxPlayers: g.manifest.players.max, openSeats: room.status === 'lobby' ? Math.max(0, g.manifest.players.max - room.seats.length) : 0,
+        seated, canWatch: room.status === 'playing',
+      });
+    }
+    const tables = new Map();
+    for (const s of io.sockets.sockets.values()) {
+      const p = s.data.presence;
+      if (!(p?.where === 'game' && p.table) || (gameId && p.gameId !== gameId)) continue;
+      const u = s.data.user;
+      const priv = privacyOf(u.id);
+      if (u.id !== me.id && (!priv.visible || !priv.showGame)) continue;
+      const key = tableKey(p.gameId, p.table.id);
+      let t = tables.get(key);
+      if (!t) {
+        t = { kind: 'table', gameId: p.gameId, gameName: gameName(p.gameId), tableId: p.table.id, name: p.table.name || '', status: 'waiting', access: 'open', openSeats: null, ids: [] };
+        tables.set(key, t);
+      }
+      if (!t.ids.includes(u.id)) t.ids.push(u.id);
+      if (p.table.status === 'playing') t.status = 'playing';
+      if (p.table.openSeats != null) t.openSeats = p.table.openSeats;
+    }
+    for (const { ids, ...t } of tables.values()) {
+      const seats = ids.map((id) => userWithFamily.get(id)).filter(Boolean).map(person);
+      if (!seats.length) continue;
+      out.push({ ...t, host: seats[0], seats, openSeats: t.status === 'waiting' ? (t.openSeats ?? 1) : 0, seated: ids.includes(me.id), canWatch: false });
+    }
+    const rank = (t) => (t.status === 'waiting' ? (t.openSeats ? 0 : 1) : 2);
+    return out.sort((a, b) => rank(a) - rank(b) || a.gameName.localeCompare(b.gameName));
   }
 
   /** Pending requests to and from this player. */
@@ -349,6 +442,7 @@ function createFriends({ io, db, games, rooms, log = console }) {
       const other = db.prepare(`SELECT * FROM users WHERE id = ? AND status = 'active' AND disabled = 0`).get(Number(userId));
       if (!other || other.id === me.id) return err(ack, 'No such player.');
       if (other.family_id === me.family_id) return err(ack, `${other.name} is in your family, so you're already friends.`);
+      if (linkedUsers(db, me, other)) return ok(ack, { request: { status: 'accepted' } });
       if (!canFriendAcross(other)) return err(ack, `${other.name} can't take friend requests.`);
       const [a, b] = pair(me.id, other.id);
       const row = db.prepare('SELECT * FROM friendships WHERE user_a = ? AND user_b = ?').get(a, b);
@@ -478,7 +572,7 @@ function createFriends({ io, db, games, rooms, log = console }) {
     });
   });
 
-  return { touch, publicPresence, rawPresence, friendsFor, friendIds, isFriend, requestsFor, invites, tableLobby };
+  return { touch, publicPresence, rawPresence, friendsFor, friendIds, isFriend, requestsFor, invites, tableLobby, relationOf, familiesChanged, invitedTo, lobbies };
 }
 
 module.exports = { createFriends };
