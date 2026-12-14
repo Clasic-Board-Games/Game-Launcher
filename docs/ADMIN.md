@@ -32,6 +32,7 @@ The panel is locked until you enter a password, even when you're signed in as an
 | Players | Every account in every family. Search and filter (online, waiting for approval, switched off, admins). Click someone to rename, change colour, move to another family, change account type, set a new password or PIN, approve, make admin, switch off, sign out everywhere, or delete. **+ Add a player** makes an account straight into any family (no approval). |
 | Families | Every family with its code, members, who's online and games played. **+ New family**, add a player, make an invite link, rename, make a new family code, delete (only empty families with no games). |
 | Games | Each game's server status, people on it now, plays this week, times opened this week (external games), all-time plays, players in 30 days, average length, last played. |
+| Updates | Auto-update from `main` ([AUTO_UPDATE.md](AUTO_UPDATE.md)): the launcher and every game with the commit running and the one on `main`, what it's doing (building, waiting for players, rolled back), its log and last updates. **Update now**, **Swap now** (stop waiting for players), **Roll back**, **Pause** one game or everything, **Check now**. Refreshes every 5 s. |
 | Server load | CPU, memory, load average and live connections with one-hour graphs, disk on the database volume, the launcher's own CPU, memory and response lag, and an up/down check for each game container. Refreshes every 5 s. |
 
 ## What the numbers mean

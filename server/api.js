@@ -11,7 +11,7 @@ const { createCasino, casinoAllowed, isCasinoGame } = require('./casino');
 const COLORS = ['#1D4ED8', '#B4235A', '#0F766E', '#7C3AED', '#B45309', '#334155', '#BE123C', '#15803D'];
 const INVITE_DAYS = 7;
 
-function createApi({ db, games, tokens, casino = createCasino({ db }), secureCookies = false, live = {} }) {
+function createApi({ db, games, tokens, casino = createCasino({ db }), secureCookies = false, live = {}, updates = null }) {
   const api = express.Router();
   api.use(express.json({ limit: '100kb' }));
 
@@ -285,7 +285,7 @@ function createApi({ db, games, tokens, casino = createCasino({ db }), secureCoo
   // Kid accounts without the parent switch don't see the casino at all.
   const visible = (user, g) => !isCasinoGame(g.manifest) || casinoAllowed(user);
   api.get('/games', auth.requireUser, (req, res) => {
-    const list = [...games.values()].filter((g) => visible(req.user, g)).map((g) => publicManifest(g.manifest));
+    const list = [...games.values()].filter((g) => visible(req.user, g)).map((g) => ({ ...publicManifest(g.manifest), recentUpdate: updates?.recentFor(g.manifest.id) || null }));
     const order = { live: 0, beta: 1, 'coming-soon': 2 };
     list.sort((a, b) => order[a.status] - order[b.status] || a.name.localeCompare(b.name));
     res.json({ games: list });
@@ -297,7 +297,7 @@ function createApi({ db, games, tokens, casino = createCasino({ db }), secureCoo
     const mine = stats.playerSummaries(db, g.manifest, null, { userId: req.user.id })[0];
     const fam = family(req.user.family_id);
     res.json({
-      game: publicManifest(g.manifest),
+      game: { ...publicManifest(g.manifest), recentUpdate: updates?.recentFor(g.manifest.id) || null },
       // Every player on the site, and the same board for just your family.
       leaderboard: stats.leaderboard(db, g.manifest, null),
       familyLeaderboard: stats.leaderboard(db, g.manifest, req.user.family_id),

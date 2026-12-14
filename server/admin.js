@@ -22,7 +22,7 @@ function dayKey(ms) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-function createAdmin({ db, games, io, rooms, friends, load, secureCookies = false, adminPassword = process.env.ADMIN_PASSWORD || '' }) {
+function createAdmin({ db, games, io, rooms, friends, load, updates = null, secureCookies = false, adminPassword = process.env.ADMIN_PASSWORD || '' }) {
   // The panel is password protected on top of the admin account: an admin unlocks it
   // with ADMIN_PASSWORD from .env when that is set, otherwise with their own password.
   // An unlock lasts UNLOCK_HOURS, belongs to that one sign-in session, and ends on sign-out.
@@ -247,6 +247,9 @@ function createAdmin({ db, games, io, rooms, friends, load, secureCookies = fals
     list.sort((a, b) => b.plays7d - a.plays7d || b.plays - a.plays || a.name.localeCompare(b.name));
     res.json({ games: list });
   });
+
+  // ---- Updates (auto-update from main, docs/AUTO_UPDATE.md) ----------------
+  if (updates) updates.adminRoutes(api);
 
   // ---- Families ----------------------------------------------------------
   function familyList() {

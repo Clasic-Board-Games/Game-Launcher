@@ -85,6 +85,13 @@ for id in "${GAMES[@]}"; do
   if [ -z "$(get "$var")" ]; then put "$var" "$(openssl rand -hex 32)"; echo "  made $var"; fi
 done
 
+# Auto-update (docs/AUTO_UPDATE.md): the updater needs this folder's full path, the
+# user that owns it, the docker group, and a secret shared with the launcher.
+if [ -z "$(get UPDATER_SECRET)" ]; then put UPDATER_SECRET "$(openssl rand -hex 32)"; echo "  made UPDATER_SECRET"; fi
+if [ "$(get LAUNCHER_DIR)" != "$(pwd)" ]; then put LAUNCHER_DIR "$(pwd)"; echo "  LAUNCHER_DIR=$(pwd)"; fi
+if [ -z "$(get UPDATER_UID)" ]; then put UPDATER_UID "$(stat -c %u .)"; put UPDATER_GID "$(stat -c %g .)"; fi
+if [ -z "$(get DOCKER_GID)" ] && [ -S /var/run/docker.sock ]; then put DOCKER_GID "$(stat -c %g /var/run/docker.sock)"; fi
+
 # 3. Profiles
 if [ -z "$(get COMPOSE_PROFILES)" ]; then
   profiles="voice"
@@ -99,6 +106,15 @@ else
     esac
   done
 fi
+
+case "$(get AUTO_UPDATE)" in
+  off|OFF|0|no|false) ;;
+  *)
+    case ",$(get COMPOSE_PROFILES)," in
+      *",updater,"*) ;;
+      *) p=$(get COMPOSE_PROFILES); put COMPOSE_PROFILES "${p:+$p,}updater"; echo "  turned on: updater (auto-update from main; AUTO_UPDATE=off in .env to stop)" ;;
+    esac ;;
+esac
 
 # 4. Game code
 for id in "${GAMES[@]}"; do

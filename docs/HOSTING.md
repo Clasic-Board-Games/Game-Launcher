@@ -76,6 +76,13 @@ id). Remove one to run without it; the launcher and Caddy always run.
 
 ## Updating
 
+**Normally nothing to do:** the updater follows `main` of the launcher and every game and
+puts merges live by itself, waiting for tables to finish and rolling back if a new
+version doesn't answer. Status and buttons on `/admin/updates`. See
+[AUTO_UPDATE.md](AUTO_UPDATE.md).
+
+By hand:
+
 | What | Command (in `Game-Launcher/`) |
 | --- | --- |
 | Everything | `./scripts/setup.sh --update` (pulls the launcher and every game, then rebuilds) |
@@ -108,6 +115,9 @@ ladders) and commit. Then on the server:
 ```bash
 git pull && ./scripts/setup.sh
 ```
+
+(With auto-update on, merging that commit to `main` is enough: the updater runs those
+steps itself. See [AUTO_UPDATE.md](AUTO_UPDATE.md).)
 
 The script checks out the game into `game-src/card-castle`, makes its result secret,
 adds it to `COMPOSE_PROFILES` and starts it. The game then shows in the library and
