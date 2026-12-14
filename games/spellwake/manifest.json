@@ -1,0 +1,129 @@
+{
+  "id": "spellwake",
+  "name": "Spellwake",
+  "version": "0.1.0",
+  "status": "beta",
+  "tagline": "A family card table for two to eight players.",
+  "playsLike": "Magic: The Gathering",
+  "showcase": false,
+  "description": "A card table for the family that plays like Magic: The Gathering, with the real card pool. Build a deck or pick a ready-made one, sit down with two to eight people, fill empty seats with computers from Apprentice to Archmage, and play free-for-all until one player is left. Voice and a camera at every seat. Family only: Spellwake never shows on the public sign-in page. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
+  "category": "Card game",
+  "players": {
+    "min": 2,
+    "max": 8
+  },
+  "durationMinutes": 30,
+  "ages": "12+",
+  "cover": {
+    "image": "assets/cover.jpg",
+    "position": "center",
+    "colors": [
+      "#0B0C22",
+      "#F2C75C",
+      "#43E3D0"
+    ]
+  },
+  "banner": "assets/banner-wide.jpg",
+  "icon": "assets/icon.svg",
+  "external": {
+    "url": "/play/spellwake",
+    "$comment": "The game runs on the same server: Caddy sends this path to the spellwake container. GAME_URL_SPELLWAKE overrides it (a path or a full address)."
+  },
+  "stats": [
+    {
+      "key": "won",
+      "label": "Wins",
+      "aggregate": "sum"
+    },
+    {
+      "key": "place",
+      "label": "Average place",
+      "aggregate": "avg",
+      "format": "number"
+    },
+    {
+      "key": "life",
+      "label": "Best finishing life",
+      "aggregate": "max"
+    },
+    {
+      "key": "turns",
+      "label": "Average turns",
+      "aggregate": "avg"
+    },
+    {
+      "key": "poison",
+      "label": "Most poison",
+      "aggregate": "max"
+    }
+  ],
+  "ranking": {
+    "type": "openskill",
+    "label": "Duel rating",
+    "description": "Only the official free-for-all at a ranked table counts. Casual tables and computer hands never move a rating.",
+    "ladders": [
+      {
+        "key": "duel",
+        "label": "Duel ladder"
+      }
+    ],
+    "primaryLadder": "duel",
+    "tiers": [
+      {
+        "min": 0,
+        "name": "Apprentice",
+        "color": "#E6E8F7",
+        "textColor": "#24284F"
+      },
+      {
+        "min": 1000,
+        "name": "Adept",
+        "color": "#D7F5F1",
+        "textColor": "#0F5C55"
+      },
+      {
+        "min": 1200,
+        "name": "Spellwright",
+        "color": "#E6DDF8",
+        "textColor": "#43237A"
+      },
+      {
+        "min": 1400,
+        "name": "Archmage",
+        "color": "#FFEBC2",
+        "textColor": "#7A4E00"
+      },
+      {
+        "min": 1600,
+        "name": "Wakeborn",
+        "color": "#0B0C22",
+        "textColor": "#F2C75C"
+      }
+    ]
+  },
+  "leaderboard": {
+    "columns": [
+      "rank",
+      "score",
+      "played",
+      "wins",
+      "winRate",
+      "stat:place",
+      "stat:life"
+    ],
+    "sortBy": "score"
+  },
+  "profileStats": [
+    "stat:won",
+    "stat:place",
+    "stat:turns",
+    "winRate"
+  ],
+  "familyTotals": [
+    {
+      "stat": "won",
+      "aggregate": "sum",
+      "label": "Games won across the family"
+    }
+  ]
+}

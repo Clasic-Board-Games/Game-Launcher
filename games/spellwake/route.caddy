@@ -1,0 +1,5 @@
+# Spellwake: https://<site>/play/spellwake/ goes to its container, prefix stripped.
+redir /play/spellwake /play/spellwake/ 308
+handle_path /play/spellwake/* {
+	reverse_proxy spellwake:2567
+}

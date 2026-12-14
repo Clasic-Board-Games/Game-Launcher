@@ -10,7 +10,7 @@ const silent = { warn: () => {} };
 test('the library ships with Low Tide, Skyline Syndicate and Tantrum', () => {
   const games = loadGames(path.join(__dirname, '..', 'games'), { log: { warn: (m) => assert.fail(m) } });
   // The real family games, each in its own container on the same server, under /play/<id>.
-  assert.deepEqual([...games.keys()].sort(), ['broadside', 'bushel-bell', 'homestead-harvest', 'iron-horizon', 'kingfall', 'last-card', 'living-room-live', 'low-tide', 'new-frontier', 'orbitfall', 'paper-moon', 'pipstorm', 'rebound-rush', 'skyline-syndicate', 'sugar-trail', 'tantrum', 'tessera', 'warcrown']);
+  assert.deepEqual([...games.keys()].sort(), ['broadside', 'bushel-bell', 'homestead-harvest', 'iron-horizon', 'kingfall', 'last-card', 'living-room-live', 'low-tide', 'new-frontier', 'orbitfall', 'paper-moon', 'pipstorm', 'rebound-rush', 'skyline-syndicate', 'spellwake', 'sugar-trail', 'tantrum', 'tessera', 'warcrown']);
   const lt = games.get('low-tide').manifest;
   assert.equal(lt.kind, 'external');
   assert.equal(lt.playable, true);
@@ -139,6 +139,13 @@ test('every bundled game says what classic it plays like', () => {
   assert.throws(() => norm('x'.repeat(91)), /playsLike/);
 });
 
+test('showcase defaults to true and only takes true or false', () => {
+  const norm = (v) => normalizeManifest({ id: 'x-game', name: 'X', status: 'coming-soon', showcase: v }, 'x-game').showcase;
+  assert.equal(norm(undefined), true);
+  assert.equal(norm(false), false);
+  assert.throws(() => norm('no'), /showcase/);
+});
+
 test('the sign-in showcase lists every loaded game without signing in', async () => {
   const { createApp } = require('../server/index');
   const app = createApp({ dbFile: ':memory:', log: { warn() {}, error() {}, log() {} } });
@@ -147,7 +154,10 @@ test('the sign-in showcase lists every loaded game without signing in', async ()
     const res = await fetch(`http://127.0.0.1:${app.server.address().port}/api/showcase`);
     assert.equal(res.status, 200);
     const { games } = await res.json();
-    assert.equal(games.length, app.games.size, 'a new game folder shows up with no list to edit');
+    const hidden = [...app.games.values()].filter((g) => g.manifest.showcase === false).map((g) => g.manifest.id);
+    assert.deepEqual(hidden, ['spellwake'], 'family-only games set showcase false');
+    assert.equal(games.length, app.games.size - hidden.length, 'a new game folder shows up with no list to edit');
+    assert.equal(games.find((g) => g.id === 'spellwake'), undefined, 'a family-only game never shows to visitors');
     const lc = games.find((g) => g.id === 'last-card');
     assert.equal(lc.playsLike, 'the classic Uno');
     assert.match(lc.banner, /^\/game-assets\/last-card\/banner-wide\.jpg/);

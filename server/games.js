@@ -69,6 +69,12 @@ function normalizeManifest(raw, folderName, folder) {
     else if (m.playsLike.length > 90) fail(id, 'playsLike must be 90 characters or fewer');
   }
 
+  // "showcase": false keeps a family-only game off the public sign-in page (for a
+  // game that can't be shown to visitors, like one that uses another company's cards).
+  // Signed-in players still see it in the library as usual.
+  if (m.showcase != null && typeof m.showcase !== 'boolean') fail(id, 'showcase must be true or false');
+  m.showcase = m.showcase !== false;
+
   m.stats = Array.isArray(m.stats) ? m.stats : [];
   const statKeys = new Set();
   for (const s of m.stats) {

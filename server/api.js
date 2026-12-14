@@ -65,7 +65,7 @@ function createApi({ db, games, tokens, casino = createCasino({ db }), secureCoo
   // signed in; built from the loaded manifests, so a new game shows up on its own.
   api.get('/showcase', (_req, res) => {
     const order = { live: 0, beta: 1, 'coming-soon': 2 };
-    const list = [...games.values()].map((g) => showcaseEntry(g.manifest))
+    const list = [...games.values()].filter((g) => g.manifest.showcase !== false).map((g) => showcaseEntry(g.manifest))
       .sort((a, b) => (order[a.status] - order[b.status]) || a.name.localeCompare(b.name));
     res.set('Cache-Control', 'no-cache');
     res.json({ games: list });
