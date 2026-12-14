@@ -13,7 +13,7 @@ every ranked game with two or more people feeds one family-wide **Family rank**.
 
 Kids can be signed in by the family's **Family Hub** (the 🎲 Family Games tile on their computers): **[docs/FAMILY_HUB.md](docs/FAMILY_HUB.md)**.
 
-Writing a game? Read **[docs/GAME_PLUGINS.md](docs/GAME_PLUGINS.md)**. A game
+Building a new family game? Start with **[docs/BUILDING_GAMES.md](docs/BUILDING_GAMES.md)**, the builder's guide. Small in-launcher games: **[docs/GAME_PLUGINS.md](docs/GAME_PLUGINS.md)**. A game
 that runs on its own server (like Skyline Syndicate) connects as an **external
 game** instead: see **[docs/LAUNCHER_SYNC.md](docs/LAUNCHER_SYNC.md)**.
 
