@@ -45,6 +45,8 @@ include:
     project_directory: .
   - path: games/new-frontier/compose.yml
     project_directory: .
+  - path: games/spellwake/compose.yml
+    project_directory: .
 
 services:
   launcher:

@@ -132,6 +132,7 @@ The launcher learns about a game from `games/<id>/manifest.json` in the game-lau
 | `name`, `version`, `status` | yes | `status` is `beta` for every family game today |
 | `tagline` | yes | One line for the library |
 | `playsLike` | yes | Finishes "Plays like ..." on the sign-in page and game page, in plain words, up to 90 characters (`"Catan"`, `"the classic Uno"`). A test enforces it |
+| `showcase` | no | `false` keeps a family-only game off the public sign-in page; signed-in players still see it. Only for a game Cade has approved as family only (Spellwake, which uses real Magic cards). Default `true` |
 | `description` | yes | A paragraph for the game page |
 | `category`, `players {min,max}`, `durationMinutes`, `ages` | yes (`ages` optional) | Library filters and game page facts |
 | `cover` | yes | `image` (`assets/cover.jpg`), `position` (CSS crop, cards are about 2:1), `colors` (3 stripes shown while loading) |

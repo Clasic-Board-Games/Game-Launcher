@@ -44,6 +44,7 @@ sockets or accounts.
   "status": "beta",                // "live", "beta" (shown as Family beta) or "coming-soon" (listed, not playable)
   "tagline": "One line for the library hero.",
   "playsLike": "the classic Uno",  // finishes "Plays like ..." on the sign-in page and game page; plain words, never another company's logo or art
+  "showcase": true,                // optional; false keeps a family-only game off the public sign-in page
   "description": "A paragraph for the game page.",
   "category": "Card game",
   "players": { "min": 2, "max": 6 },
