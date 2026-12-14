@@ -1,0 +1,171 @@
+{
+  "id": "new-frontier",
+  "name": "New Frontier",
+  "version": "0.1.0",
+  "status": "beta",
+  "tagline": "Settle a fresh island. Build roads, towns and cities, trade with the table and be the first to 10 points.",
+  "playsLike": "Catan",
+  "description": "An island-settling board game on a tilted 3D table in a modern look. Place your first towns, roll for production from Timberland, Quarry, Solar Farm, Farmland and the Iron Range, trade with the bank, the harbors and each other, and build roads, towns and cities. Play Venture cards, send the Blackout after the leader, and race for Longest Highway and Top Crew. The first to 10 points on their own turn wins. Three or four players on the 19-tile island, five or six on the 30-tile island with a special build after every turn. Play ranked, or a casual 8 or 12 point game, against family or bots from Rookie to Tycoon, with voice and a camera at every seat. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
+  "category": "Board game",
+  "players": {
+    "min": 3,
+    "max": 6
+  },
+  "durationMinutes": 75,
+  "cover": {
+    "image": "assets/cover.jpg",
+    "position": "center",
+    "colors": [
+      "#0B1424",
+      "#FFB020",
+      "#22C7F0"
+    ]
+  },
+  "external": {
+    "url": "/play/new-frontier",
+    "$comment": "The game runs on the same server: Caddy sends this path to the new-frontier container. GAME_URL_NEW_FRONTIER overrides it (a path or a full address)."
+  },
+  "stats": [
+    {
+      "key": "won",
+      "label": "Wins",
+      "aggregate": "sum"
+    },
+    {
+      "key": "points",
+      "label": "Best points",
+      "aggregate": "max"
+    },
+    {
+      "key": "cities",
+      "label": "Cities built",
+      "aggregate": "sum"
+    },
+    {
+      "key": "towns",
+      "label": "Towns standing",
+      "aggregate": "sum"
+    },
+    {
+      "key": "longestRoad",
+      "label": "Longest road",
+      "aggregate": "max"
+    },
+    {
+      "key": "longestHighway",
+      "label": "Longest Highway awards",
+      "aggregate": "sum"
+    },
+    {
+      "key": "topCrew",
+      "label": "Top Crew awards",
+      "aggregate": "sum"
+    },
+    {
+      "key": "trades",
+      "label": "Trades made",
+      "aggregate": "sum"
+    },
+    {
+      "key": "produced",
+      "label": "Resources produced",
+      "aggregate": "sum"
+    }
+  ],
+  "ranking": {
+    "type": "openskill",
+    "label": "Frontier rating",
+    "description": "OpenSkill rating. Only the official 10-point game is ranked: the Frontier ladder for 3-4 players, the Big Island ladder for 5-6.",
+    "ladders": [
+      {
+        "key": "classic",
+        "label": "Frontier ladder"
+      },
+      {
+        "key": "big",
+        "label": "Big Island ladder"
+      }
+    ],
+    "primaryLadder": "classic",
+    "tiers": [
+      {
+        "min": 0,
+        "name": "Settler",
+        "color": "#E6EEF7",
+        "textColor": "#24344F"
+      },
+      {
+        "min": 1000,
+        "name": "Builder",
+        "color": "#D7F2FB",
+        "textColor": "#0F5C86"
+      },
+      {
+        "min": 1200,
+        "name": "Developer",
+        "color": "#DDF5E3",
+        "textColor": "#1F6B35"
+      },
+      {
+        "min": 1400,
+        "name": "Planner",
+        "color": "#FFEBC2",
+        "textColor": "#7A4E00"
+      },
+      {
+        "min": 1600,
+        "name": "Mayor",
+        "color": "#FFD9DF",
+        "textColor": "#8E1830"
+      },
+      {
+        "min": 1800,
+        "name": "Tycoon",
+        "color": "#0B1424",
+        "textColor": "#FFB020"
+      }
+    ]
+  },
+  "leaderboard": {
+    "columns": [
+      "rank",
+      "score",
+      "played",
+      "wins",
+      "winRate",
+      "stat:points",
+      "stat:longestRoad"
+    ],
+    "sortBy": "score"
+  },
+  "icon": "assets/icon.svg",
+  "profileStats": [
+    "stat:points",
+    "stat:cities",
+    "stat:longestRoad",
+    "winRate"
+  ],
+  "familyTotals": [
+    {
+      "stat": "cities",
+      "aggregate": "sum",
+      "label": "Cities built"
+    },
+    {
+      "stat": "produced",
+      "aggregate": "sum",
+      "label": "Resources produced"
+    },
+    {
+      "stat": "trades",
+      "aggregate": "sum",
+      "label": "Trades made"
+    },
+    {
+      "stat": "longestRoad",
+      "aggregate": "max",
+      "label": "Longest road"
+    }
+  ],
+  "banner": "assets/banner-wide.jpg"
+}
