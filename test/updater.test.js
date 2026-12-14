@@ -70,7 +70,7 @@ function push(work, file, text, msg) {
 }
 
 /** docker is fake (records calls); git and bash are real. */
-function harness(env, { buildFails = false, health = () => 200, playing = () => 0 } = {}) {
+function harness(env, { buildFails = false, health = () => 200, playing = () => 0, conflictOnce = false, stateFile = null } = {}) {
   const real = makeRun(env.dir);
   const docker = [];
   const told = [];
@@ -78,6 +78,8 @@ function harness(env, { buildFails = false, health = () => 200, playing = () => 
     if (cmd === 'docker') {
       docker.push(args.join(' '));
       if (buildFails && args[0] === 'compose' && args[1] === 'build') return { code: 1, out: 'npm ERR! build broke' };
+      if (conflictOnce && args[0] === 'compose' && args[1] === 'up') { conflictOnce = false; return { code: 1, out: 'Error response from daemon: Conflict. The container name "/880f1a038b93_game-launcher-demo-1" is already in use by container "bdc3"' }; }
+      if (args[0] === 'compose' && args[1] === 'ps') return { code: 0, out: 'bdc3c25f54f5 880f1a038b93_game-launcher-demo-1\naaaa game-launcher-caddy-1\n' };
       return { code: 0, out: args[0] === 'image' && args[1] === 'ls' ? 'rollback-5\nrollback-4\nrollback-3\nrollback-2\nlocal' : '' };
     }
     return real(cmd, args, opts);
@@ -89,7 +91,7 @@ function harness(env, { buildFails = false, health = () => 200, playing = () => 
     return new Response('', { status: health(url) });
   };
   const u = createUpdater({
-    dir: env.dir, run, fetchImpl, secret: 's', log: quiet, backupDir: '/app/data/backups', sleep: () => new Promise((r) => setImmediate(r)),
+    dir: env.dir, run, fetchImpl, secret: 's', log: quiet, stateFile, backupDir: '/app/data/backups', sleep: () => new Promise((r) => setImmediate(r)),
     options: { waitPollMs: 0, healthTimeoutMs: 30, healthEveryMs: 0 },
   });
   return { u, docker, told, polls: () => polls };
@@ -232,4 +234,28 @@ test('updater: a launcher change that adds a game sets it up and starts it', asy
   assert.equal(f.status, 'ok');
   assert.equal(f.history[0].result, 'installed');
   assert.ok(h.told.some((b) => b.updated?.gameId === 'fresh' && b.updated.first));
+});
+
+test('updater: clears a container left half-renamed by another compose run, and redoes an interrupted update', async () => {
+  const env = setup();
+  const after = push(env.demo.work, 'index.html', 'v2', 'Change');
+  const h = harness(env, { conflictOnce: true });
+  await h.u.check(); await h.u.idle();
+  assert.ok(h.docker.includes('rm -f bdc3c25f54f5'));
+  assert.equal((await statusOf(h.u, 'demo')).running, after);
+  assert.equal(h.docker.filter((c) => c === 'compose up -d --no-deps --no-build demo').length, 2);
+
+  // The updater was stopped mid-build: on restart it runs that update again...
+  const stateFile = path.join(env.tmp, 'state.json');
+  fs.writeFileSync(stateFile, JSON.stringify({ targets: { demo: { status: 'building', step: 'build', log: [], history: [], changedAt: Date.now() + 1000 } } }));
+  const again = harness(env, { stateFile });
+  await again.u.check(); await again.u.idle();
+  assert.ok(again.docker.includes('compose build demo'));
+  assert.equal((await statusOf(again.u, 'demo')).status, 'ok');
+  // ...unless setup.sh ran by hand afterwards (it stamps .update.lock).
+  fs.writeFileSync(stateFile, JSON.stringify({ targets: { demo: { status: 'building', step: 'build', log: [], history: [], changedAt: Date.now() - 60000 } } }));
+  fs.writeFileSync(path.join(env.dir, '.update.lock'), '');
+  const hand = harness(env, { stateFile });
+  await hand.u.check(); await hand.u.idle();
+  assert.ok(!hand.docker.some((c) => c.includes('build')));
 });
