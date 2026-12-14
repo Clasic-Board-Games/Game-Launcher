@@ -94,6 +94,18 @@ function createUpdater({
   let timer = null;
   let checking = null;
   let lock = Promise.resolve();
+  // A job cut short (the updater was stopped or restarted mid-update, for example by a
+  // setup.sh run by hand): its checkout may be ahead of its container, so redo it.
+  // Not needed when setup.sh ran by hand after it was cut short: that rebuilt and
+  // restarted everything (it stamps .update.lock).
+  let manualRunAt = 0;
+  try { manualRunAt = fs.statSync(path.join(dir, '.update.lock')).mtimeMs; } catch { /* never ran */ }
+  for (const s of Object.values(state.targets)) {
+    if (['building', 'waiting', 'swapping', 'installing'].includes(s.status)) {
+      const redo = !(manualRunAt > (s.changedAt || 0));
+      Object.assign(s, { status: 'ok', step: null, playing: null, message: redo ? 'Interrupted. Running it again.' : 'Interrupted, then updated by hand.', interrupted: redo });
+    }
+  }
   const jobs = new Map();     // target id -> running job promise
   const wake = new Map();     // target id -> function that ends a wait early ("swap now")
 
@@ -125,11 +137,29 @@ function createUpdater({
   function set(id, fields) { Object.assign(ts(id), fields, { changedAt: now() }); save(); }
 
   // ---- commands --------------------------------------------------------
-  async function sh(id, cmd, args, { cwd = dir, timeoutMs = 10 * MIN, quiet = false } = {}) {
-    const r = await run(cmd, args, { cwd, timeoutMs });
+  async function sh(id, cmd, args, { cwd = dir, timeoutMs = 10 * MIN, quiet = false, env } = {}) {
+    let r = await run(cmd, args, { cwd, timeoutMs, ...(env ? { env } : {}) });
+    // docker compose keeps the old container under "<id>_<name>" while it recreates a
+    // service. If that run was cut short (or another compose run raced it), the next
+    // recreate fails with "is already in use by container". Clear the leftover, retry once.
+    if (r.code !== 0 && cmd === 'docker' && args[0] === 'compose' && args.includes('up') && /is already in use by container/.test(r.out)) {
+      const removed = await removeLeftovers(id);
+      if (removed) r = await run(cmd, args, { cwd, timeoutMs });
+    }
     if (r.code !== 0 && !quiet) note(id, `${cmd} ${args.slice(0, 4).join(' ')} failed:\n${tail(r.out, 1500)}`);
     return r;
   }
+  async function removeLeftovers(id) {
+    const ps = await run('docker', ['compose', 'ps', '-a', '--format', '{{.ID}} {{.Name}}'], { cwd: dir, timeoutMs: MIN });
+    const ids = ps.code === 0 ? ps.out.split('\n').map((l) => l.trim().split(/\s+/)).filter(([, n]) => /^[0-9a-f]{12}_/.test(n || '')).map(([i]) => i) : [];
+    if (!ids.length) return false;
+    note(id, `Removing leftover container(s) from an interrupted recreate: ${ids.join(' ')}`);
+    await run('docker', ['rm', '-f', ...ids], { cwd: dir, timeoutMs: MIN });
+    return true;
+  }
+  // setup.sh stops the updater when someone runs it by hand; this tells it the updater is the caller.
+  const SETUP_ENV = { UPDATER_RUNNING_SETUP: '1' };
+
   async function must(id, cmd, args, opts) {
     const r = await sh(id, cmd, args, opts);
     if (r.code !== 0) throw Object.assign(new Error(`${cmd} ${args.slice(0, 3).join(' ')} failed`), { out: r.out });
@@ -351,7 +381,7 @@ function createUpdater({
       await withLock(async () => {
         set(t.id, { status: 'installing', step: 'setup', message: 'New game: secret, profile and checkout', error: null });
         note(t.id, `New game: ${t.name}`);
-        await must(t.id, 'bash', ['scripts/setup.sh', '--no-start'], { timeoutMs: 15 * MIN });
+        await must(t.id, 'bash', ['scripts/setup.sh', '--no-start'], { timeoutMs: 15 * MIN, env: SETUP_ENV });
         const g = (await targets()).find((x) => x.id === t.id) || t;
         set(t.id, { step: 'build', message: 'Building' });
         await compose(t.id, ['up', '-d', '--build', g.service], { timeoutMs: o.buildTimeoutMs });
@@ -410,7 +440,7 @@ function createUpdater({
         tag = await saveImage(t, from);
         await moveTo(t, to);
         // New settings, secrets, profiles and game checkouts, like setup.sh on a fresh server.
-        const setup = await sh(t.id, 'bash', ['scripts/setup.sh', '--no-start'], { timeoutMs: 15 * MIN });
+        const setup = await sh(t.id, 'bash', ['scripts/setup.sh', '--no-start'], { timeoutMs: 15 * MIN, env: SETUP_ENV });
         note(t.id, setup.code === 0 ? 'setup.sh --no-start done' : 'setup.sh reported a problem (see above), carrying on');
         const after = (await targets()).filter((x) => x.kind === 'game' && x.enabled);
         newGames = after.filter((g) => !before.has(g.id) || !before.get(g.id).enabled);
@@ -518,6 +548,12 @@ function createUpdater({
           // A new game. The launcher update that added it installs it; this covers one added by hand.
           if (!state.paused && !s.paused && !jobs.has('launcher')) start(t, () => installGame(t));
           else set(t.id, { status: 'new', message: 'New game, not installed yet' });
+          continue;
+        }
+        if (s.interrupted && !state.paused && !s.paused && !(t.kind === 'game' && jobs.has('launcher'))) {
+          s.interrupted = false;
+          note(t.id, 'The last update was interrupted: running it again');
+          start(t, () => (t.kind === 'launcher' ? updateLauncher(t, { force: true }) : updateGame(t, { force: true })));
           continue;
         }
         const remote = await remoteHead(t);

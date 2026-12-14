@@ -113,4 +113,12 @@ the top of the Updates page pauses everything (or **Pause this game** for one).
 * **Permission denied on the Docker socket:** `DOCKER_GID` in `.env` must be the group of
   `/var/run/docker.sock` (`stat -c %g /var/run/docker.sock`); then `docker compose up -d updater`.
 * **Doing it by hand still works:** `./scripts/setup.sh --update` updates everything at once,
-  as before. The updater notices the code is already current.
+  as before. It stops the updater first (its last step starts it again) and takes
+  `.update.lock`, so two runs never recreate the same container at once. An update the
+  updater was in the middle of is then already done, and it notices. Use setup.sh rather
+  than a bare `docker compose up -d --build`, which doesn't pause the updater.
+* **"The container name /…_game-launcher-launcher-1 is already in use":** two compose runs
+  recreated the same container at once and left the old copy under a temporary name.
+  setup.sh and the updater both remove such leftovers and retry now. By hand:
+  `docker ps -a --filter name=_game-launcher- ` to find it, `docker rm -f <id>`, then
+  `docker compose up -d`.

@@ -28,6 +28,17 @@ say() { printf '\033[1m%s\033[0m\n' "$*"; }
 need() { command -v "$1" >/dev/null || { echo "This needs '$1'. Install it first."; exit 1; }; }
 need docker; need git; need openssl
 
+# Containers named "<12 hex>_<project>-<service>-1": the old copy docker compose keeps
+# while it recreates a service. One that outlives its compose run blocks the next one.
+remove_leftovers() {
+  local ids
+  ids=$(docker compose ps -a --format '{{.ID}} {{.Name}}' 2>/dev/null | awk '$2 ~ /^[0-9a-f]{12}_/ {print $1}')
+  [ -z "$ids" ] && return 0
+  echo "  removing leftover container(s) from an interrupted update: $ids"
+  # shellcheck disable=SC2086
+  docker rm -f $ids >/dev/null
+}
+
 # Read and write KEY=value lines in .env.
 get() { grep -E "^$1=" .env | tail -n1 | cut -d= -f2- || true; }
 has() { grep -qE "^$1=" .env; }
@@ -39,6 +50,29 @@ put() {
     printf '%s=%s\n' "$1" "$2" >> .env
   fi
 }
+
+# Only one update at a time. Two docker compose runs recreating the same container at
+# once leave a renamed copy behind ("container name ... is already in use"), so:
+#  - a run by hand first stops the auto-updater (the final docker compose up starts it
+#    again with everything current), and
+#  - every run takes .update.lock, so a second setup.sh waits for the first.
+# The updater runs this script with UPDATER_RUNNING_SETUP=1 and must not stop itself.
+if [ -z "${UPDATER_RUNNING_SETUP:-}" ] && [ -f .env ] \
+   && [ -n "$(docker compose ps -q updater 2>/dev/null)" ]; then
+  say "Pausing auto-update while this runs"
+  docker compose stop updater >/dev/null 2>&1 || true
+  [ "$START" = 1 ] || echo "  (--no-start: start it again afterwards with: docker compose up -d updater)"
+fi
+# A run by hand stamps the lock file's time: the updater then knows this run already
+# finished anything it was in the middle of.
+[ -n "${UPDATER_RUNNING_SETUP:-}" ] || touch .update.lock
+if command -v flock >/dev/null; then
+  exec 9>>.update.lock
+  if ! flock -n 9; then
+    echo "  another update is running; waiting for it (up to 30 minutes)..."
+    flock -w 1800 9 || { echo "  gave up waiting for .update.lock. Is another setup.sh stuck?"; exit 1; }
+  fi
+fi
 
 if [ "$UPDATE" = 1 ]; then
   say "Updating the launcher code"
@@ -150,7 +184,11 @@ done
 # 6. Start
 if [ "$START" = 1 ]; then
   say "Starting everything"
-  docker compose up -d --build --remove-orphans
+  remove_leftovers
+  if ! docker compose up -d --build --remove-orphans; then
+    # A container left half-renamed by an interrupted recreate: clear it and try once more.
+    remove_leftovers && docker compose up -d --remove-orphans
+  fi
   # Caddy only reads the game routes (games/*/route.caddy) when it loads its config,
   # and compose doesn't restart it when a game is added, so reload it every time.
   docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile \
