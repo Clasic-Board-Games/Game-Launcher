@@ -7,6 +7,8 @@
   "playsLike": "Catan",
   "description": "An island-settling board game on a tilted 3D table in a modern look. Place your first towns, roll for production from Timberland, Quarry, Solar Farm, Farmland and the Iron Range, trade with the bank, the harbors and each other, and build roads, towns and cities. Play Venture cards, send the Blackout after the leader, and race for Longest Highway and Top Crew. The first to 10 points on their own turn wins. Three or four players on the 19-tile island, five or six on the 30-tile island with a special build after every turn. Play ranked, or a casual 8 or 12 point game, against family or bots from Rookie to Tycoon, with voice and a camera at every seat. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
   "category": "Board game",
+  "shelf": "board",
+  "tags": [],
   "players": {
     "min": 3,
     "max": 6

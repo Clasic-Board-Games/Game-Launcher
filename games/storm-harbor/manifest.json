@@ -7,6 +7,8 @@
   "playsLike": "Forbidden Island",
   "description": "A storm rolls toward a little harbor town and everyone plays together. Each player is a different helper (Skipper, Builder, Lifeguard, Lookout, Quartermaster). Move, bail water, hand supplies to each other, and raise the four seawalls before the town takes too much damage or the supplies run out. Calm, Rough and Gale storms. Co-op, so tables are never ranked: the whole crew wins or loses together. Bot crewmates at four levels. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
   "category": "Co-op game",
+  "shelf": "party",
+  "tags": ["co-op", "kid-friendly"],
   "players": {
     "min": 2,
     "max": 5

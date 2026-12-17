@@ -7,6 +7,8 @@
   "playsLike": "Rummikub",
   "description": "Play numbered tiles in runs (same colour, in order) and sets (same number, different colours). Rework the whole table to fit your tiles in, and be first to empty your rack. Official rules (first meld of 30, one round) are ranked on two ladders: Duel (2) and Table (3 or 4). Casual tables can skip the 30-point first meld or play 3 rounds. Two jokers. Bots at four levels. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
   "category": "Tile game",
+  "shelf": "dice-tile",
+  "tags": ["kid-friendly"],
   "players": {
     "min": 2,
     "max": 4

@@ -7,6 +7,8 @@
   "playsLike": "Guess Who?",
   "description": "Each player has a secret face. Ask yes or no questions (glasses? hat? curly hair?), flip down the faces that don't fit, and guess theirs first. Official rules (24 faces, a wrong guess loses) are ranked on the Duel ladder. Casual tables offer an easier 16-face board, no-penalty guesses and best of 3. Questions answer themselves, so nobody can fib by mistake. Bots at four levels. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
   "category": "Guessing game",
+  "shelf": "two-player",
+  "tags": ["kid-friendly"],
   "players": {
     "min": 2,
     "max": 2

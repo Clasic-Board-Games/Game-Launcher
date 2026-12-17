@@ -7,6 +7,8 @@
   "playsLike": "the modern classic Azul",
   "description": "A tile-drafting game for 2 to 4 players on a tilted 3D table. Take every tile of one glaze from a kiln or the courtyard, fill your racks, and set tiles into your palace mosaic for points: neighbours score, full rows, columns and glaze sets earn bonuses, and broken tiles on your floor cost you. Play the family on the ranked Classic ladder (Apprentice to Grandmaster), set up a casual table with the free mosaic or the kids helper, or practise against bots from Easy to Expert. Plays on phones and computers. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
   "category": "Board game",
+  "shelf": "board",
+  "tags": [],
   "players": {
     "min": 2,
     "max": 4
