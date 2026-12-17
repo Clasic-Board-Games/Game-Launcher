@@ -3,6 +3,7 @@ import { initFriends, attachSocket, reportPresence, topbarButton, bindTopbar, pa
 import { initAv, avRoute, clearAv, pageAudioVideo, openAvPanel, gearSvg } from './av.js';
 import { initParty, attachPartySocket, partyTopbar, bindPartyTop, clearParty } from './party.js';
 import { initRewards, loadProgress, clearProgress, levelChip, attachRewardsSocket, pageRewards, pageLocker, pagePrizes, profileLevelHtml, familyPrizeState } from './rewards.js';
+import { initCouch, attachCouchSocket, couchTopbar, bindCouchTop, setWatching, howToHtml, pageJoinTable, pageTvPair, mountFamilyTvs } from './couch.js';
 import { initPeople, pagePlayers, pageRelativeInvite, loadRelatives, relativesMain, relativesForm, relativesHandlers, presetLink, mountLobbies } from './people.js';
 const S = {
   me: null, family: null, colors: [], hasFamilies: true, progress: null, looks: {},
@@ -136,6 +137,9 @@ function go(path, { replace = false } = {}) {
 const routes = [
   [/^\/join\/([^/]+)$/, (m) => pageInvite(m[1]), { public: true }],
   [/^\/join$/, () => pageJoinCode(), { public: true }],
+  [/^\/j$/, () => pageJoinTable(''), { public: true }],
+  [/^\/j\/([A-Za-z0-9]{4,6})$/, (m) => pageJoinTable(m[1]), { public: true }],
+  [/^\/tv\/pair$/, () => pageTvPair()],
   [/^\/relatives\/([^/]+)$/, (m) => pageRelativeInvite(m[1]), { public: true }],
   [/^\/$/, () => pageLibrary()],
   [/^\/game\/([a-z0-9-]+)$/, (m) => pageGame(m[1])],
@@ -191,6 +195,7 @@ function renderTop() {
     </nav>
     ${S.playingGame ? `<span class="playing-chip">Playing ${esc(S.playingGame.name)}</span>
       <button type="button" class="fs-btn av-top-btn" id="gameAvBtn" aria-label="Audio and video settings" title="Audio and video settings">${gearSvg(18)}<span class="label">Audio &amp; video</span></button>
+      ${couchTopbar()}
       <button type="button" class="fs-btn" id="gameFsBtn">Full screen</button>` : ''}
     ${partyTopbar()}
     ${topbarButton()}
@@ -199,6 +204,7 @@ function renderTop() {
   </div>`;
   bindTopbar();
   bindPartyTop();
+  bindCouchTop();
   const avBtn = document.getElementById('gameAvBtn');
   if (avBtn) avBtn.onclick = () => openAvPanel();
   const fs = document.getElementById('gameFsBtn');
@@ -493,6 +499,7 @@ async function pageGame(id) {
       <a class="btn outline" href="/family">Invite someone to play</a></div></div>
     ${g.description ? `<p style="max-width:760px;margin:-6px 0 22px;line-height:1.5">${esc(g.description)}</p>` : ''}
     <div class="stat-tiles">${tiles.map((t) => `<div class="stat-tile"><div class="k">${esc(t.k)}</div><div class="v">${t.v}</div></div>`).join('')}</div>
+    ${g.howToPlay?.steps?.length ? `<details class="card stack couch-howto"${d.me?.played ? '' : ' open'}><summary><h2 style="display:inline">How to play</h2></summary>${howToHtml(g)}</details>` : ''}
     ${g.playable ? `<section class="card stack game-lobby" id="gameLobby" data-game="${esc(g.id)}" style="margin-bottom:20px"></section>` : ''}
     <div class="split">
       <div class="main stack">
@@ -740,6 +747,7 @@ async function pageFamily(lastInvite) {
           <p class="form-error" role="alert"></p>
           <button class="btn primary" type="submit">Add kid</button>
         </form>` : ''}
+        <div id="familyTvs"></div>
         ${parent ? hubCard(hub) : ''}
         ${fam.family.code ? `<div class="code-box">Family code <span class="code">${esc(fam.family.code)}</span><br>Kids use it to sign in. New people can use it at <a href="/join">/join</a> to sign up, then a parent approves them.</div>` : ''}
       </aside>
@@ -768,7 +776,7 @@ async function pageFamily(lastInvite) {
     copyText: (el) => copy(el.dataset.text),
     hubConnect: async (f) => { const r = await api('POST', '/hub/link', f); toast(`Connected to Family Hub. Key ${esc(r.fingerprint)}`); await pageFamily(); },
     hubDisconnect: async () => { await api('DELETE', '/hub/link'); toast('Family Hub disconnected.'); await pageFamily(); },
-  });
+  });  mountFamilyTvs();
 }
 
 // Family Hub (the family's organizer) signs kids in on their computers: docs/FAMILY_HUB.md.
@@ -873,6 +881,7 @@ function socket() {
   });
   attachSocket(s);
   attachPartySocket(s);
+  attachCouchSocket(s);
   attachRewardsSocket(s);
   return s;
 }
@@ -904,10 +913,12 @@ async function pagePlayExternal(id) {
   show('<p class="muted">Opening the game…</p>');
   // ?join=<table> (from a friend's invite or the Join button): the game opens straight at that table.
   const join = new URLSearchParams(location.search).get('join');
-  if (join) history.replaceState(history.state, '', location.pathname);
+  // ?watch=<table> (Watch button): open a friend's table from a spectator seat, if they allow it.
+  const watch = join ? null : new URLSearchParams(location.search).get('watch');
+  if (join || watch) history.replaceState(history.state, '', location.pathname);
   let url;
   try {
-    ({ url } = await api('POST', `/games/${g.id}/launch`));
+    ({ url } = await api('POST', `/games/${g.id}/launch`, watch ? { watch } : undefined));
     if (join) url += `&join=${encodeURIComponent(join)}`;
   } catch (e) {
     show(`<div class="card stack" style="max-width:520px"><h2>Can't open ${esc(g.name)}</h2><p class="muted" style="margin:0">${esc(e.message)}</p><a class="btn primary" href="/game/${esc(g.id)}" style="align-self:flex-start">Back</a></div>`);
@@ -926,6 +937,8 @@ async function pagePlayExternal(id) {
       <button type="button" class="corner-menu" id="cornerMenu" aria-label="Show the launcher menu" aria-pressed="false">☰</button>` : ''}
   </div>`);
   document.getElementById('gameFrame').focus();
+  setWatching(watch ? { gameId: g.id, tableId: watch } : null);
+  renderTop();
   if (phone) setupPhonePlay();
 }
 
@@ -1200,6 +1213,7 @@ if (window.self !== window.top) {
   initAv({ S, api, esc, toast, show });
   initParty({ S, emit, esc, av, go, toast, gameById, games: () => S.games, hostRoom });
   initRewards({ S, api, esc, go, toast, show, renderTop: () => renderTop(), games: () => S.games });
+  initCouch({ S, api, emit, esc, av, go, toast, gameById, show });
   initPeople({ S, api, emit, esc, av, go, toast, show, copy, swatches, pickColor, relDate, boot, addFriendSlot, refreshFriends });
   boot().catch((e) => show(`<div class="card"><h2>Can't reach the server</h2><p class="muted">${esc(e.message)}</p></div>`));
 }

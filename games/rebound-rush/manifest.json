@@ -153,5 +153,26 @@
       "label": "Rebounds played"
     }
   ],
-  "banner": "assets/banner-wide.jpg"
+  "banner": "assets/banner-wide.jpg",
+  "howToPlay": {
+    "goal": "Get all your pawns home first.",
+    "steps": [
+      {
+        "title": "Draw a card",
+        "text": "Each card says how to move."
+      },
+      {
+        "title": "Leave Start",
+        "text": "Only some cards let a pawn out of Start."
+      },
+      {
+        "title": "Bump",
+        "text": "Land on someone and they go back to Start. Slides carry you farther."
+      },
+      {
+        "title": "Home",
+        "text": "Exact count to get into Home. First with all pawns home wins."
+      }
+    ]
+  }
 }

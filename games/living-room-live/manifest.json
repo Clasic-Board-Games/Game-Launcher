@@ -65,5 +65,29 @@
     { "stat": "fooled", "aggregate": "sum", "label": "People fooled" },
     { "stat": "truths", "aggregate": "sum", "label": "Truths found" }
   ],
-  "banner": "assets/banner-wide.jpg"
+  "banner": "assets/banner-wide.jpg",
+  "howToPlay": {
+    "goal": "Make the room laugh and fool your friends to earn points.",
+    "steps": [
+      {
+        "title": "Pick a game",
+        "text": "The host picks one party game or a full show."
+      },
+      {
+        "title": "Answer on your phone",
+        "text": "Prompts appear on your screen. Type, draw or pick before the timer runs out."
+      },
+      {
+        "title": "Vote",
+        "text": "Everyone votes for the best answer or tries to spot the real one."
+      },
+      {
+        "title": "Score",
+        "text": "Points for votes and good guesses. Highest score at the end wins."
+      }
+    ],
+    "tip": "Kids' prompts are used when a kid is at the table."
+  },
+  "tv": true,
+  "watch": true
 }

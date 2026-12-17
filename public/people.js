@@ -251,6 +251,7 @@ function playerCard(p) {
   if (pr.status === 'lobby' && pr.openSeats && pr.roomCode && (friend || !pr.friendsOnly)) acts.push(`<a class="btn sm primary" href="/room/${esc(pr.roomCode)}">Join table</a>`);
   if (pr.status === 'lobby' && pr.openSeats && pr.tableId) acts.push(`<button class="btn sm primary" data-fr="jointable" data-game="${esc(pr.gameId)}" data-table="${esc(pr.tableId)}">Join table</button>`);
   if (friend && pr.status === 'playing' && pr.canWatch && pr.roomCode) acts.push(`<a class="btn sm soft" href="/room/${esc(pr.roomCode)}">Watch</a>`);
+  else if (pr.status === 'playing' && pr.canWatch && pr.tableId && pr.gameId) acts.push(`<a class="btn sm soft" href="/game/${esc(pr.gameId)}/play?watch=${encodeURIComponent(pr.tableId)}">Watch</a>`);
   if (friend && pr.status && !['offline', 'playing', 'watching'].includes(pr.status) && pr.invites !== false) acts.push(`<button class="btn sm amber" data-fr="invitefriend" data-id="${p.id}">Invite to play</button>`);
   const add = friend ? '' : C.addFriendSlot(p);
   return `<article class="pl-card${pr.status === 'offline' ? ' off' : ''}">
@@ -355,7 +356,10 @@ const LB = { timer: null, tables: [] };
 
 function joinBtn(t, cls = 'btn sm primary') {
   if (t.seated) return t.kind === 'room' ? `<a class="${cls}" href="/room/${esc(t.code)}">Back to your table</a>` : '';
-  if (t.status === 'playing') return t.canWatch && t.kind === 'room' ? `<a class="btn sm soft" href="/room/${esc(t.code)}">Watch</a>` : '';
+  if (t.status === 'playing') {
+    if (!t.canWatch) return '';
+    return t.kind === 'room' ? `<a class="btn sm soft" href="/room/${esc(t.code)}">Watch</a>` : t.tableId ? `<a class="btn sm soft" href="/game/${esc(t.gameId)}/play?watch=${encodeURIComponent(t.tableId)}">Watch</a>` : '';
+  }
   if (!t.openSeats) return '';
   return t.kind === 'room' ? `<a class="${cls}" href="/room/${esc(t.code)}">Join table</a>`
     : `<button type="button" class="${cls}" data-fr="jointable" data-game="${esc(t.gameId)}" data-table="${esc(t.tableId)}">Join table</button>`;

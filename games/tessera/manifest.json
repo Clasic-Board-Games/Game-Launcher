@@ -141,5 +141,26 @@
       "label": "Glaze sets"
     }
   ],
-  "banner": "assets/banner-wide.jpg"
+  "banner": "assets/banner-wide.jpg",
+  "howToPlay": {
+    "goal": "Build the best mosaic wall.",
+    "steps": [
+      {
+        "title": "Draft",
+        "text": "Take all tiles of one colour from a display or the centre."
+      },
+      {
+        "title": "Place",
+        "text": "Put them on one pattern line. Extras fall to the floor and cost points."
+      },
+      {
+        "title": "Tile the wall",
+        "text": "Full lines move one tile to your wall at round end."
+      },
+      {
+        "title": "Score",
+        "text": "Points for touching tiles and bonuses for rows, columns and colours."
+      }
+    ]
+  }
 }

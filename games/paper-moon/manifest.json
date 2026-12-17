@@ -47,5 +47,26 @@
   },
   "leaderboard": {
     "columns": ["rank", "score", "played"]
+  },
+  "howToPlay": {
+    "goal": "Grow your play-chip bank at the casino tables.",
+    "steps": [
+      {
+        "title": "Pick a table",
+        "text": "Pick any table in the casino hub."
+      },
+      {
+        "title": "Place bets",
+        "text": "Use play chips from your one bank."
+      },
+      {
+        "title": "Play the round",
+        "text": "Follow the dealer's lead on each table."
+      },
+      {
+        "title": "Play chips only",
+        "text": "Chips are play money. They can never be bought or cashed out."
+      }
+    ]
   }
 }

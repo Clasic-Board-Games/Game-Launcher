@@ -158,5 +158,26 @@
       "label": "Biggest harvest check"
     }
   ],
-  "banner": "assets/banner-wide.jpg"
+  "banner": "assets/banner-wide.jpg",
+  "howToPlay": {
+    "goal": "Build the biggest farm in the valley.",
+    "steps": [
+      {
+        "title": "Roll and move",
+        "text": "Roll the die and move around the year."
+      },
+      {
+        "title": "Plant and harvest",
+        "text": "Buy fields and animals, then harvest them when their season comes."
+      },
+      {
+        "title": "Draw cards",
+        "text": "Farm Operations and Fate cards bring good and bad luck."
+      },
+      {
+        "title": "Grow",
+        "text": "First to the net worth target wins."
+      }
+    ]
+  }
 }

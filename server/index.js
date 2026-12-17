@@ -19,6 +19,7 @@ const { createUpdates } = require('./updates');
 const { createRelatives } = require('./relatives');
 const { createParty } = require('./party');
 const { createProgress } = require('./progress');
+const { createCouch } = require('./couch');
 const { setLookSource } = require('./avatar');
 const { COLORS } = require('./api');
 
@@ -51,7 +52,9 @@ function createApp({
   const progress = createProgress({ db, games, casino, log });
   setLookSource(progress.lookFor);
   // The sync API external games call (player tokens, settings, stats, results). See docs/LAUNCHER_SYNC.md.
-  app.use('/api/v1', createSyncApi({ db, games, tokens, casino, progress, log }));
+  // Couch play (TVs, guest passes, the What's next? vote): docs/COUCH.md. Made once sockets exist, below.
+  let couch = null;
+  app.use('/api/v1', createSyncApi({ db, games, tokens, casino, progress, log, tvPlayer: (sub) => couch?.tvPlayer(sub) || null }));
   // Auto-update: the updater container asks who is playing and reports updates here
   // (internal network only, UPDATER_SECRET). See docs/AUTO_UPDATE.md.
   let io = null;
@@ -69,6 +72,7 @@ function createApp({
   const live = { friends: null };
   app.use('/api', createRelatives({ db, colors: COLORS, secureCookies, onChange: (ids) => live.friends?.familiesChanged(ids) }));
   app.use('/api', progress.router);
+  app.use('/api', (req, res, next) => (couch ? couch.router(req, res, next) : next()));
   app.use('/api', createApi({ db, games, tokens, casino, secureCookies, live, updates }));
 
   // Each playable game's client folder is served at /games/<id>/<client folder>/.
@@ -88,6 +92,8 @@ function createApp({
   app.use(express.static(path.join(ROOT, 'public'), { index: false }));
   // The admin panel is its own page (it checks admin access through /api/admin).
   app.get(/^\/admin(?:\/.*)?$/, (_req, res) => res.sendFile(path.join(ROOT, 'public', 'admin.html')));
+  // The TV page: a TV's browser opens /tv once, pairs, and then shows whatever table the family puts on it.
+  app.get('/tv', (_req, res) => res.sendFile(path.join(ROOT, 'public', 'tv.html')));
   // /play/<id>/ belongs to a game's own container (Caddy sends it there). If a request
   // reaches the launcher instead, that game isn't running or Caddy hasn't loaded its
   // route yet. Answer with a plain page, never the launcher shell: the launcher shows
@@ -102,14 +108,15 @@ function createApp({
   let friends = null;
   roomManager = createRoomManager({ io, db, games, log, progress, onUsers: (ids) => friends?.touch(ids), getFriends: () => friends });
   let party = null;
-  friends = createFriends({ io, db, games, rooms: roomManager.rooms, log, onPresence: (ids) => party?.presenceChanged(ids) });
+  friends = createFriends({ io, db, games, rooms: roomManager.rooms, log, onPresence: (ids) => party?.presenceChanged(ids), onTable: (e) => couch?.onTable(e) });
+  couch = createCouch({ db, games, tokens, io, friends, secureCookies, log });
   live.friends = friends;
   // Party voice: a call that stays on across pages and games (docs/PARTY.md).
   party = createParty({ io, db, games, rooms: roomManager.rooms, friends, voice: partyVoice, log });
   const load = createLoadMonitor({ dataDir: defaultDataDir(dbFile), games, io, rooms: roomManager.rooms });
   adminApi = createAdmin({ db, games, io, rooms: roomManager.rooms, friends, load, updates, casino, secureCookies, adminPassword });
   server.on('close', () => load.stop());
-  return { app, server, io, db, games, tokens, roomManager, friends, party, load, hub, updates, progress, casino };
+  return { app, server, io, db, games, tokens, roomManager, friends, party, load, hub, updates, progress, casino, couch };
 }
 
 if (require.main === module) {

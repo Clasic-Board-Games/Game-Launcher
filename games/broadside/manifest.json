@@ -156,5 +156,26 @@
       "label": "Best accuracy %"
     }
   ],
-  "banner": "assets/banner-wide.jpg"
+  "banner": "assets/banner-wide.jpg",
+  "howToPlay": {
+    "goal": "Sink the whole enemy fleet before they sink yours.",
+    "steps": [
+      {
+        "title": "Place your fleet",
+        "text": "Drag your ships onto your grid. They can't overlap."
+      },
+      {
+        "title": "Call a shot",
+        "text": "Tap a square on the enemy grid. Hit or miss shows right away."
+      },
+      {
+        "title": "Sink ships",
+        "text": "Hit every square of a ship to sink it."
+      },
+      {
+        "title": "Win",
+        "text": "Sink every ship to win."
+      }
+    ]
+  }
 }

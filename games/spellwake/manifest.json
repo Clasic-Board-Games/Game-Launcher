@@ -125,5 +125,26 @@
       "aggregate": "sum",
       "label": "Games won across the family"
     }
-  ]
+  ],
+  "howToPlay": {
+    "goal": "Bring your opponents' life to zero.",
+    "steps": [
+      {
+        "title": "Draw",
+        "text": "Start your turn by drawing a card."
+      },
+      {
+        "title": "Play lands",
+        "text": "One land a turn gives you mana."
+      },
+      {
+        "title": "Cast",
+        "text": "Spend mana on creatures and spells."
+      },
+      {
+        "title": "Attack",
+        "text": "Attack with creatures. Blockers can stop them."
+      }
+    ]
+  }
 }
