@@ -71,6 +71,8 @@ function publish() {
   const s = avSettings();
   try { localStorage.setItem(MIRROR_KEY, JSON.stringify(s)); } catch { /* storage off */ }
   postToGame({ type: 'av', settings: s });
+  // Party voice (party.js) runs on this page and applies changes live too.
+  window.dispatchEvent(new CustomEvent('fgl-av-change', { detail: s }));
 }
 
 async function ensureLoaded() {

@@ -17,6 +17,7 @@ const { createHub } = require('./hub');
 const { createCasino } = require('./casino');
 const { createUpdates } = require('./updates');
 const { createRelatives } = require('./relatives');
+const { createParty } = require('./party');
 const { COLORS } = require('./api');
 
 const ROOT = path.join(__dirname, '..');
@@ -30,6 +31,8 @@ function createApp({
   adminPassword = process.env.ADMIN_PASSWORD || '',
   // Shared with the updater container (docs/AUTO_UPDATE.md). Empty: auto-update is off.
   updaterSecret = process.env.UPDATER_SECRET || '',
+  // Party voice uses the games' LiveKit server: LIVEKIT_API_KEY / LIVEKIT_API_SECRET, VOICE_ADDRESS or LIVEKIT_URL.
+  partyVoice = undefined,
   log = console,
 } = {}) {
   const db = openDb(dbFile);
@@ -74,6 +77,8 @@ function createApp({
     app.use(`/game-assets/${g.manifest.id}`, express.static(path.join(g.folder, 'assets'), { maxAge: '1d', fallthrough: false }));
   }
   app.use('/sdk', express.static(path.join(ROOT, 'public', 'sdk')));
+  // The LiveKit web client for party voice (public/party.js loads it when someone joins a party).
+  app.get('/vendor/livekit-client.mjs', (_req, res) => res.type('text/javascript').sendFile(path.join(ROOT, 'node_modules', 'livekit-client', 'dist', 'livekit-client.esm.mjs'), { maxAge: '7d' }));
   app.use(express.static(path.join(ROOT, 'public'), { index: false }));
   // The admin panel is its own page (it checks admin access through /api/admin).
   app.get(/^\/admin(?:\/.*)?$/, (_req, res) => res.sendFile(path.join(ROOT, 'public', 'admin.html')));
@@ -89,12 +94,15 @@ function createApp({
   io = new Server(server);
   let friends = null;
   roomManager = createRoomManager({ io, db, games, log, onUsers: (ids) => friends?.touch(ids), getFriends: () => friends });
-  friends = createFriends({ io, db, games, rooms: roomManager.rooms, log });
+  let party = null;
+  friends = createFriends({ io, db, games, rooms: roomManager.rooms, log, onPresence: (ids) => party?.presenceChanged(ids) });
   live.friends = friends;
+  // Party voice: a call that stays on across pages and games (docs/PARTY.md).
+  party = createParty({ io, db, games, rooms: roomManager.rooms, friends, voice: partyVoice, log });
   const load = createLoadMonitor({ dataDir: defaultDataDir(dbFile), games, io, rooms: roomManager.rooms });
   adminApi = createAdmin({ db, games, io, rooms: roomManager.rooms, friends, load, updates, secureCookies, adminPassword });
   server.on('close', () => load.stop());
-  return { app, server, io, db, games, tokens, roomManager, friends, load, hub, updates };
+  return { app, server, io, db, games, tokens, roomManager, friends, party, load, hub, updates };
 }
 
 if (require.main === module) {

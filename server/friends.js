@@ -42,7 +42,7 @@ const INVITE_MS = 5 * 60 * 1000;
 const LATER_MS = 90 * 60 * 1000;
 const DEFAULT_PRIVACY = { visible: true, showGame: true, invites: true };
 
-function createFriends({ io, db, games, rooms, log = console }) {
+function createFriends({ io, db, games, rooms, onPresence = null, log = console }) {
   db.exec(`CREATE TABLE IF NOT EXISTS last_seen (
     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     at INTEGER NOT NULL
@@ -308,6 +308,7 @@ function createFriends({ io, db, games, rooms, log = console }) {
       flushing = false;
       const ids = [...dirty];
       dirty.clear();
+      if (onPresence) { try { onPresence(ids); } catch (e) { log.error?.(e); } }
       for (const id of ids) {
         const to = friendIds(id);
         if (!to.length) continue;
