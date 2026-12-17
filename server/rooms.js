@@ -8,7 +8,7 @@ const stats = require('./stats');
 
 const ROOM_IDLE_MS = 6 * 60 * 60 * 1000;
 
-function createRoomManager({ io, db, games, log = console, onUsers = () => {}, getFriends = () => null }) {
+function createRoomManager({ io, db, games, log = console, progress = null, onUsers = () => {}, getFriends = () => null }) {
   // Host's choice per table (Cade, 2026-12-13): 'open' (anyone signed in can sit down, the default)
   // or 'friends' (the host's friends, including family and linked relatives, plus anyone invited).
   function mayJoin(room, user) {
@@ -104,6 +104,16 @@ function createRoomManager({ io, db, games, log = console, onUsers = () => {}, g
     } catch (e) {
       log.error('[rooms] could not store result', e);
       room.result = { error: 'The result could not be saved.', players: [] };
+      return;
+    }
+    // Site-wide XP and rewards (docs/PROGRESS.md). Never let it break the game's result.
+    if (progress) {
+      try {
+        progress.recordMatch({
+          gameId: game.manifest.id, ref: `local:${room.result.matchId}`, startedAt: room.startedAt, endedAt: Date.now(),
+          players: room.result.players.map((p) => ({ userId: p.userId, place: p.place })),
+        });
+      } catch (e) { log.error('[rooms] could not record XP', e); }
     }
   }
 

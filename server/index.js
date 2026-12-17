@@ -18,6 +18,8 @@ const { createCasino } = require('./casino');
 const { createUpdates } = require('./updates');
 const { createRelatives } = require('./relatives');
 const { createParty } = require('./party');
+const { createProgress } = require('./progress');
+const { setLookSource } = require('./avatar');
 const { COLORS } = require('./api');
 
 const ROOT = path.join(__dirname, '..');
@@ -45,8 +47,11 @@ function createApp({
   app.get('/healthz', (_req, res) => res.json({ ok: true, games: games.size }));
   const tokens = createTokens(db);
   const casino = createCasino({ db });
+  // Player levels and rewards: XP from every finished game, Moon Points, Prize Counter (docs/PROGRESS.md).
+  const progress = createProgress({ db, games, casino, log });
+  setLookSource(progress.lookFor);
   // The sync API external games call (player tokens, settings, stats, results). See docs/LAUNCHER_SYNC.md.
-  app.use('/api/v1', createSyncApi({ db, games, tokens, casino, log }));
+  app.use('/api/v1', createSyncApi({ db, games, tokens, casino, progress, log }));
   // Auto-update: the updater container asks who is playing and reports updates here
   // (internal network only, UPDATER_SECRET). See docs/AUTO_UPDATE.md.
   let io = null;
@@ -63,6 +68,7 @@ function createApp({
   // Relatives (linked families) and the live bits the REST API reads (friends, rooms), filled in below.
   const live = { friends: null };
   app.use('/api', createRelatives({ db, colors: COLORS, secureCookies, onChange: (ids) => live.friends?.familiesChanged(ids) }));
+  app.use('/api', progress.router);
   app.use('/api', createApi({ db, games, tokens, casino, secureCookies, live, updates }));
 
   // Each playable game's client folder is served at /games/<id>/<client folder>/.
@@ -92,8 +98,9 @@ function createApp({
 
   const server = http.createServer(app);
   io = new Server(server);
+  progress.setIo(io);
   let friends = null;
-  roomManager = createRoomManager({ io, db, games, log, onUsers: (ids) => friends?.touch(ids), getFriends: () => friends });
+  roomManager = createRoomManager({ io, db, games, log, progress, onUsers: (ids) => friends?.touch(ids), getFriends: () => friends });
   let party = null;
   friends = createFriends({ io, db, games, rooms: roomManager.rooms, log, onPresence: (ids) => party?.presenceChanged(ids) });
   live.friends = friends;
@@ -102,7 +109,7 @@ function createApp({
   const load = createLoadMonitor({ dataDir: defaultDataDir(dbFile), games, io, rooms: roomManager.rooms });
   adminApi = createAdmin({ db, games, io, rooms: roomManager.rooms, friends, load, updates, casino, secureCookies, adminPassword });
   server.on('close', () => load.stop());
-  return { app, server, io, db, games, tokens, roomManager, friends, party, load, hub, updates };
+  return { app, server, io, db, games, tokens, roomManager, friends, party, load, hub, updates, progress, casino };
 }
 
 if (require.main === module) {
