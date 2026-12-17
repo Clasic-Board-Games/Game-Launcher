@@ -193,8 +193,19 @@ POST /v1/casino/claim        { playerId, kind: "topup" | "rescue" }      → 200
 POST /v1/casino/settle       { ref, entries: [ { playerId, delta, note? } ] }
   → 201 { ref, balances: { "12": 11000 } }    (same ref again → 200 with the first reply; nothing moves twice)
 POST /v1/casino/leaderboard  { playerId, board: "chips" | "win", scope: "family" | "site" } → { rows: [ { playerId, displayName, familyName, value } ] }
-POST /v1/casino/history      { playerId }   → { entries: [ { delta, balance, reason, note, at } ] }   (last 25)
+POST /v1/casino/history      { playerId }   → { entries: [ { delta, balance, reason, note, at } ], loans: [ { kind, amount, owedAfter, note, at } ] }   (last 25 each)
+POST /v1/casino/loan         { playerId, action: "borrow" | "repay", amount }  → 200 { ok, ..., wallet } | 409 { ok: false, error, wallet }
+POST /v1/casino/loans        {}   → { rows: [ { playerId, displayName, familyName, owed, borrowed, paid, since } ] }   (the public loan board)
 ```
+
+**Paper Moon Bank (loans).** A player may borrow up to 100,000 chips at a time (borrowed and still unpaid,
+`ceil(owed / 1.05)`); 5% is added once (borrow 20,000, owe 21,000). Pay back by hand with `loan` `repay`, and
+`settle` takes 10% of every winning entry (`delta > 0`) toward the loan until it is cleared: the wallet gets the
+whole win as a `table` entry, then a `repay` entry for the 10%. The `settle` reply adds `loans` (what each player
+still owes) and `repaid` (what this round paid). Every wallet summary has `loan: { owed, borrowed, paid, since,
+room, limit, rate, autoRepay, min }`, and chip board rows have `owes`. Top-up and rescue work as usual while
+someone owes. The loan board is public to every casino player. Admins can add chips to any wallet from the admin
+panel's Casino chips page (reason required, kept in `casino_grants`).
 
 The casino server keeps one in-memory view of each seated player's bank for all its tables, takes bets against
 it, and settles each finished round with one `settle` call (ref = table id + round number), retrying from its

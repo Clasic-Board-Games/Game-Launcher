@@ -323,7 +323,11 @@ function createSyncApi({ db, games, tokens, casino = createCasino({ db }), log =
       const r = casino.settle(b.ref, entries, req.game.manifest.id);
       const balances = {};
       for (const [k, v] of Object.entries(r.balances)) balances[String(k)] = v;
-      res.status(r.duplicate ? 200 : 201).json({ ref: b.ref, balances });
+      const loans = {};
+      for (const [k, v] of Object.entries(r.loans || {})) loans[String(k)] = v;
+      const repaid = {};
+      for (const [k, v] of Object.entries(r.repaid || {})) repaid[String(k)] = v;
+      res.status(r.duplicate ? 200 : 201).json({ ref: b.ref, balances, loans, repaid });
     } catch (e) {
       if (e.status) return bad(res, e.message, e.status);
       throw e;
@@ -343,7 +347,22 @@ function createSyncApi({ db, games, tokens, casino = createCasino({ db }), log =
   api.post('/casino/history', signed, casinoGame, (req, res) => {
     const u = casinoPlayer(res, req.body?.playerId);
     if (!u) return;
-    res.json({ entries: casino.history(u.id) });
+    res.json({ entries: casino.history(u.id), loans: casino.loanHistory(u.id) });
+  });
+
+  // Paper Moon Bank. { playerId, action: 'borrow' | 'repay', amount } -> 200 { ok, ..., wallet } | 409 { ok: false, error, wallet }
+  api.post('/casino/loan', signed, casinoGame, (req, res) => {
+    const u = casinoPlayer(res, req.body?.playerId);
+    if (!u) return;
+    const action = req.body.action;
+    if (action !== 'borrow' && action !== 'repay') return bad(res, 'action must be borrow or repay.', 422);
+    const r = action === 'borrow' ? casino.borrow(u.id, req.body.amount) : casino.repay(u.id, req.body.amount);
+    res.status(r.ok ? 200 : 409).json({ ...r, wallet: casino.summary(u.id) });
+  });
+
+  // The public loan board: everyone with a loan out, biggest first.
+  api.post('/casino/loans', signed, casinoGame, (_req, res) => {
+    res.json({ rows: casino.loanBoard() });
   });
 
   api.use((_req, res) => bad(res, 'Not found.', 404));

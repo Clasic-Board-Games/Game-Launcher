@@ -526,8 +526,11 @@ async function pageCasino(g) {
   const d = await api('GET', '/casino');
   const n = (v) => Number(v || 0).toLocaleString('en-US');
   const board = (rows, what) => (rows.length ? `<div class="table-wrap"><table><thead><tr><th>#</th><th>Player</th><th>Family</th><th>${what === 'win' ? 'Biggest win this week' : 'Chips'}</th></tr></thead><tbody>
-    ${rows.map((r, i) => `<tr${String(r.playerId) === String(S.me.id) ? ' style="background:#FFF7E0"' : ''}><td>${i + 1}</td><td><a class="player-btn" href="/players/${esc(r.playerId)}">${av({ name: r.displayName, color: r.color })}${esc(r.displayName)}</a>${addFriendSlot({ id: Number(r.playerId), name: r.displayName })}</td><td class="fam-tag">${esc(r.familyName)}</td><td style="font-weight:800">${n(r.value)}</td></tr>`).join('')}
+    ${rows.map((r, i) => `<tr${String(r.playerId) === String(S.me.id) ? ' style="background:#FFF7E0"' : ''}><td>${i + 1}</td><td><a class="player-btn" href="/players/${esc(r.playerId)}">${av({ name: r.displayName, color: r.color })}${esc(r.displayName)}</a>${addFriendSlot({ id: Number(r.playerId), name: r.displayName })}</td><td class="fam-tag">${esc(r.familyName)}</td><td style="font-weight:800">${n(r.value)}${r.owes ? ` <span class="badge" style="background:#FDE4EA;color:#BE123C" title="Has a Paper Moon Bank loan out">owes ${n(r.owes)}</span>` : ''}</td></tr>`).join('')}
     </tbody></table></div>` : `<p class="muted" style="padding:0 14px 14px">${what === 'win' ? 'No table wins this week yet.' : 'Nobody has opened the casino yet.'}</p>`);
+  const loanBoard = (rows) => (rows.length ? `<div class="table-wrap"><table><thead><tr><th>Player</th><th>Family</th><th>Owes the bank</th><th>Borrowed</th><th>Paid back</th></tr></thead><tbody>
+    ${rows.map((r) => `<tr${String(r.playerId) === String(S.me.id) ? ' style="background:#FFF7E0"' : ''}><td><a class="player-btn" href="/players/${esc(r.playerId)}">${av({ name: r.displayName, color: r.color })}${esc(r.displayName)}</a></td><td class="fam-tag">${esc(r.familyName)}</td><td style="font-weight:800;color:#BE123C">${n(r.owed)}</td><td>${n(r.borrowed)}</td><td>${n(r.paid)}</td></tr>`).join('')}
+    </tbody></table></div>` : '<p class="muted" style="padding:0 14px 14px">Nobody owes the bank right now.</p>');
   const me = d.me;
   const earn = [['First time in the casino', '10,000'], [`Daily top-up when you are under ${n(me.topUpTo)}`, `up to ${n(me.topUpTo)}`], ['Daily streak, days 1 to 7', me.streakTable.map(n).join(' · ')],
     ['Win any ranked launcher game', '+250'], ['Win a game against bots', '+50'], ['Rescue grant at zero, once a day', `+${n(me.rescue)}`]];
@@ -540,6 +543,7 @@ async function pageCasino(g) {
       <div class="stat-tile"><div class="k">Chip bank</div><div class="v">${n(me.chips)}</div></div>
       <div class="stat-tile"><div class="k">Daily streak</div><div class="v">${me.streak} day${me.streak === 1 ? '' : 's'}</div></div>
       <div class="stat-tile"><div class="k">${me.checkedInToday ? 'Streak bonus tomorrow' : 'Streak bonus today'}</div><div class="v">+${n(me.nextStreakBonus)}</div></div>
+      ${me.loan?.owed ? `<div class="stat-tile"><div class="k">Owed to the bank</div><div class="v" style="color:#BE123C">${n(me.loan.owed)}</div></div>` : ''}
       <div class="stat-tile"><div class="k">Daily top-up</div><div class="v" style="font-size:18px">${me.canTopUp ? `Ready (+${n(me.topUpTo - me.chips)})` : me.toppedUpToday ? 'Taken today' : `Over ${n(me.topUpTo)}`}</div></div>
     </div>
     <div class="split">
@@ -551,11 +555,13 @@ async function pageCasino(g) {
             <button class="tab" role="tab" data-act="lbTab" data-tab="schips" aria-selected="false">Everyone · chips</button>
             <button class="tab" role="tab" data-act="lbTab" data-tab="fwin" aria-selected="false">${esc(d.family.name)} · biggest win</button>
             <button class="tab" role="tab" data-act="lbTab" data-tab="swin" aria-selected="false">Everyone · biggest win</button>
+            <button class="tab" role="tab" data-act="lbTab" data-tab="loans" aria-selected="false">Loans</button>
           </div>
           <div data-lb="fchips">${board(d.family.chips, 'chips')}</div>
           <div data-lb="schips" hidden>${board(d.site.chips, 'chips')}</div>
           <div data-lb="fwin" hidden>${board(d.family.win, 'win')}</div>
           <div data-lb="swin" hidden>${board(d.site.win, 'win')}</div>
+          <div data-lb="loans" hidden><p class="tiny muted" style="padding:0 14px">Paper Moon Bank: everyone can see who has a loan out. A loan leaves this list once it's paid.</p>${loanBoard(d.loans || [])}</div>
         </div>
         ${d.history.length ? `<div class="card"><h2 style="margin-bottom:6px">Your chip bank</h2>${d.history.map((h) => `<div class="list-row"><div style="flex:1"><div style="font-weight:800">${esc(h.note || h.reason)}</div><div class="tiny muted">${relDate(Date.parse(h.at))} · bank ${n(h.balance)}</div></div>
           <strong style="color:${h.delta >= 0 ? '#166534' : '#9A2A12'}">${h.delta >= 0 ? '+' : '−'}${n(Math.abs(h.delta))}</strong></div>`).join('')}</div>` : ''}

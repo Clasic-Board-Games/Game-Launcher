@@ -76,6 +76,7 @@ const ICONS = {
   families: '<path d="M12 3 2 11h3v9h5v-6h4v6h5v-9h3z" fill="currentColor"/>',
   games: '<rect x="2" y="7" width="20" height="11" rx="5" fill="currentColor"/><path d="M7 10v5M4.5 12.5h5" stroke="#1F2340" stroke-width="2"/><circle cx="16" cy="11" r="1.4" fill="#1F2340"/><circle cx="18.5" cy="13.5" r="1.4" fill="#1F2340"/>',
   updates: '<path d="M20 12a8 8 0 1 1-2.3-5.6" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M20 3v5h-5" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+ casino: '<circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" fill="none"/><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3" stroke="currentColor" stroke-width="2"/>',
   server: '<rect x="3" y="3" width="18" height="7" rx="2" fill="currentColor"/><rect x="3" y="14" width="18" height="7" rx="2" fill="currentColor"/><circle cx="7" cy="6.5" r="1.3" fill="#1F2340"/><circle cx="7" cy="17.5" r="1.3" fill="#1F2340"/>',
 };
 const PAGES = [
@@ -84,10 +85,11 @@ const PAGES = [
   ['users', 'Players', '/admin/users'],
   ['families', 'Families', '/admin/families'],
   ['games', 'Games', '/admin/games'],
+  ['casino', 'Casino chips', '/admin/casino'],
   ['server', 'Server load', '/admin/server'],
   ['updates', 'Updates', '/admin/updates'],
 ];
-const pageFns = { overview: pageOverview, live: pageLive, users: pageUsers, families: pageFamilies, games: pageGames, server: pageServer, updates: pageUpdates };
+const pageFns = { overview: pageOverview, live: pageLive, users: pageUsers, families: pageFamilies, games: pageGames, casino: pageCasino, server: pageServer, updates: pageUpdates };
 let current = 'overview';
 let onlineCount = null;
 
@@ -292,6 +294,83 @@ function renderUsers() {
   fq.oninput = () => { f.q = fq.value; const pos = fq.selectionStart; renderUsers(); const el = document.getElementById('fq'); el.focus(); el.setSelectionRange(pos, pos); };
   document.getElementById('ff').onchange = (e) => { f.family = e.target.value; history.replaceState(null, '', f.family ? `/admin/users?family=${f.family}` : '/admin/users'); renderUsers(); };
   document.getElementById('fs').onchange = (e) => { f.status = e.target.value; renderUsers(); };
+}
+
+// ---------- casino chips ----------
+// Paper Moon play chips: every wallet, what it owes the bank, and admin grants (reason required, logged).
+async function pageCasino() {
+  const d = await api('GET', '/casino');
+  S.casino = d;
+  renderCasino();
+}
+function renderCasino() {
+  const d = S.casino; const t = d.totals;
+  const q = (S.casinoQ || '').toLowerCase();
+  const list = d.wallets.filter((w) => !q || `${w.name} ${w.family}`.toLowerCase().includes(q));
+  $view.innerHTML = `${head('Casino chips', 'Paper Moon play chips. Add chips to anyone’s wallet. Every grant needs a reason and is logged below.', '<button class="btn primary" data-act="grant">+ Add chips</button>')}
+  <div class="grid g4">
+    <div class="card stat accent"><div class="label">Chips in wallets</div><div class="value num">${n(t.chips)}</div><div class="sub">across ${n(t.wallets)} wallet${t.wallets === 1 ? '' : 's'}</div></div>
+    <div class="card stat"><div class="label">Owed to the bank</div><div class="value num">${n(t.owed)}</div><div class="sub">${n(t.loaners)} player${t.loaners === 1 ? '' : 's'} with a loan out</div></div>
+    <div class="card stat"><div class="label">Admin grants, 7 days</div><div class="value num">${n(t.grants7d)}</div><div class="sub">${n(t.grantCount7d)} grant${t.grantCount7d === 1 ? '' : 's'}</div></div>
+    <div class="card stat"><div class="label">Free chips, 24 h</div><div class="value num">${n(t.free24h)}</div><div class="sub">welcome, top-ups, rescues and streaks</div></div>
+  </div>
+  <div class="grid g21" style="margin-top:16px">
+    <div class="card"><div class="row" style="margin-bottom:10px"><h2 style="margin:0">Wallets</h2><span class="spacer"></span><input type="search" id="cq" placeholder="Search name or family" value="${esc(S.casinoQ || '')}" style="max-width:240px"></div>
+      <div class="table-wrap">${list.length ? `<table><thead><tr><th>Player</th><th style="text-align:right">Wallet</th><th style="text-align:right">Loan owed</th><th>Last grant</th><th></th></tr></thead><tbody>
+      ${list.map((w) => `<tr><td><div class="who">${av(w)}<div><b>${esc(w.name)}</b>${w.allowed ? '' : ' <span class="badge">Casino off</span>'}${w.disabled ? ' <span class="badge rose">Switched off</span>' : ''}<div class="tiny muted">${esc(w.family)}</div></div></div></td>
+        <td class="num" style="text-align:right;font-weight:800">${w.chips == null ? '<span class="muted tiny">not opened yet</span>' : n(w.chips)}</td>
+        <td class="num" style="text-align:right">${w.owed ? `<b style="color:var(--rose)">${n(w.owed)}</b>` : '<span class="muted">none</span>'}</td>
+        <td class="tiny muted">${w.lastGrant ? ago(w.lastGrant) : 'never'}</td>
+        <td style="text-align:right">${w.allowed && !w.disabled ? `<button class="btn small" style="background:var(--teal-soft);color:var(--teal);white-space:nowrap" data-act="grant" data-id="${w.id}">Add chips</button>` : ''}</td></tr>`).join('')}
+      </tbody></table>` : '<div class="empty">No one matches.</div>'}</div></div>
+    <div class="card"><h2 style="margin-bottom:4px">Audit log</h2><p class="tiny muted" style="margin:0 0 6px">Every admin grant, newest first. Entries can’t be edited or deleted.</p>
+      ${d.grants.length ? d.grants.map((g) => `<div style="padding:10px 0;border-bottom:1px solid var(--line-2)"><div><b>${esc(g.userName || 'Deleted account')}</b> <span class="muted">got</span> <b style="color:var(--green)">+${n(g.amount)}</b></div>
+        <div>“${esc(g.reason)}”</div><div class="tiny muted">by ${esc(g.adminName || 'a removed admin')} · ${new Date(g.at).toLocaleString()} · wallet ${n(g.before)} → ${n(g.after)}</div></div>`).join('') : '<div class="empty">No grants yet.</div>'}
+    </div>
+  </div>`;
+  const cq = document.getElementById('cq');
+  cq.oninput = () => { S.casinoQ = cq.value; const pos = cq.selectionStart; renderCasino(); const el = document.getElementById('cq'); el.focus(); el.setSelectionRange(pos, pos); };
+  $view.querySelectorAll('[data-act="grant"]').forEach((b) => { b.onclick = () => grantDialog(b.dataset.id ? Number(b.dataset.id) : null); });
+}
+function grantDialog(userId) {
+  const people = S.casino.wallets.filter((w) => w.allowed && !w.disabled);
+  if (!people.length) return toast('Nobody can use the casino yet.', true);
+  const pick = userId ?? people[0].id;
+  const amounts = [1000, 5000, 10000, 25000, 50000];
+  const reasons = ['Make up for a bug', 'Birthday bonus', 'Contest prize', 'Family night winner'];
+  openDialog(`<h2>Add chips</h2>
+    <label class="field">Player<select name="userId" id="gWho">${people.map((w) => `<option value="${w.id}"${w.id === pick ? ' selected' : ''}>${esc(w.name)} · ${esc(w.family)}</option>`).join('')}</select></label>
+    <div class="field"><b class="tiny">Amount</b><div class="row" style="gap:6px">${amounts.map((a) => `<button type="button" class="btn small" data-amt="${a}">${n(a)}</button>`).join('')}</div>
+      <input name="amount" id="gAmt" type="number" min="1" max="${S.casino.grantMax}" step="1" value="5000" required aria-label="Chips to add"></div>
+    <label class="field">Reason (required; shows in the audit log and the player’s chip history)<input name="reason" id="gWhy" maxlength="200" required placeholder="e.g. Lost chips when the table crashed"></label>
+    <div class="row" style="gap:6px;margin-top:-6px">${reasons.map((r) => `<button type="button" class="btn small" data-why="${esc(r)}">${esc(r)}</button>`).join('')}</div>
+    <div class="card" style="padding:12px 14px;background:var(--cream)"><div class="row"><span id="gNowL"></span><span class="spacer"></span><b class="num" id="gNow"></b></div>
+      <div class="row"><span>After this grant</span><span class="spacer"></span><b class="num" style="color:var(--green)" id="gAfter"></b></div>
+      <div class="tiny muted" style="margin-top:6px">Chips go to the wallet, not toward a loan. The player sees “Gift from the admin: <span id="gWhyShow">…</span>”.</div></div>
+    <div class="row"><span class="spacer"></span><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit" id="gGo">Add chips</button></div>`,
+  async (v) => {
+    if (!String(v.reason || '').trim()) throw new Error('Add a reason. It goes in the audit log.');
+    const who = people.find((w) => w.id === Number(v.userId));
+    const r = await api('POST', '/casino/grant', { userId: Number(v.userId), amount: Number(v.amount), reason: v.reason });
+    closeDialog();
+    toast(`Added ${n(r.amount)} chips to ${who ? who.name : 'their'}’s wallet.`);
+    await pageCasino();
+  },
+  (form) => {
+    const who = form.querySelector('#gWho'); const amt = form.querySelector('#gAmt'); const why = form.querySelector('#gWhy');
+    const upd = () => {
+      const w = people.find((x) => x.id === Number(who.value)); const a = Math.max(0, Math.trunc(Number(amt.value) || 0));
+      form.querySelector('#gNowL').textContent = `${w.name}’s wallet now`;
+      form.querySelector('#gNow').textContent = w.chips == null ? 'not opened yet' : n(w.chips);
+      form.querySelector('#gAfter').textContent = n((w.chips ?? 10000) + a);
+      form.querySelector('#gWhyShow').textContent = why.value.trim() || '…';
+      form.querySelector('#gGo').textContent = `Add ${n(a)} chips to ${w.name}`;
+    };
+    form.querySelectorAll('[data-amt]').forEach((b) => { b.onclick = () => { amt.value = b.dataset.amt; upd(); }; });
+    form.querySelectorAll('[data-why]').forEach((b) => { b.onclick = () => { why.value = b.dataset.why; upd(); }; });
+    who.onchange = upd; amt.oninput = upd; why.oninput = upd;
+    upd();
+  });
 }
 
 function swatches(selected) {

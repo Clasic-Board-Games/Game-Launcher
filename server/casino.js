@@ -21,6 +21,18 @@ const STREAK = [100, 150, 200, 300, 400, 500, 1000];
 const WIN_RANKED = 250;
 const WIN_VS_BOTS = 50;
 const MAX_DELTA = 10_000_000;
+const LOAN_LIMIT = 100000;
+const LOAN_RATE = 0.05;
+const LOAN_MIN = 100;
+const AUTO_REPAY = 0.1;
+const GRANT_MAX = 1_000_000;
+
+const fmtN = (n) => Math.round(n).toLocaleString('en-US');
+/** Chips still borrowed (without the interest) behind what someone owes. */
+const principalOf = (owed) => Math.ceil(owed / (1 + LOAN_RATE));
+const interestOn = (amount) => Math.round(amount * LOAN_RATE);
+/** The most someone owing `owed` can still borrow. */
+const loanRoom = (owed) => Math.max(0, LOAN_LIMIT - principalOf(owed));
 
 /** Kids need a parent's switch; every grown-up and guest account can play. */
 const casinoAllowed = (user) => !!user && (user.role !== 'kid' || !!user.casino_enabled);
@@ -83,7 +95,111 @@ function createCasino({ db, timeZone = process.env.CASINO_TIME_ZONE || process.e
       canRescue: w.last_rescue !== t && w.chips === 0,
       rescue: RESCUE,
       rescuedToday: w.last_rescue === t,
+      loan: loanView(w),
     };
+  }
+
+  function loanView(w) {
+    const owed = w.loan_owed || 0;
+    return { owed, borrowed: owed ? w.loan_borrowed || 0 : 0, paid: owed ? w.loan_paid || 0 : 0, since: owed && w.loan_since ? new Date(w.loan_since).toISOString() : null,
+      room: loanRoom(owed), limit: LOAN_LIMIT, rate: LOAN_RATE, autoRepay: AUTO_REPAY, min: LOAN_MIN };
+  }
+
+  function loanLog(userId, kind, amount, owedAfter, note) {
+    db.prepare('INSERT INTO casino_loan_log (user_id, kind, amount, owed_after, note, at) VALUES (?, ?, ?, ?, ?, ?)').run(userId, kind, amount, owedAfter, note, now());
+  }
+
+  /** Pay `amount` off a loan (no chip movement here). Returns what was paid. Call inside a transaction. */
+  function payLoan(userId, amount, kind, note) {
+    const w = ensure(userId);
+    const pay = Math.min(Math.max(0, Math.trunc(amount)), w.loan_owed || 0);
+    if (!pay) return 0;
+    const owed = w.loan_owed - pay;
+    if (owed > 0) db.prepare('UPDATE casino_wallets SET loan_owed = ?, loan_paid = loan_paid + ? WHERE user_id = ?').run(owed, pay, userId);
+    else db.prepare('UPDATE casino_wallets SET loan_owed = 0, loan_borrowed = 0, loan_paid = 0, loan_since = NULL WHERE user_id = ?').run(userId);
+    loanLog(userId, kind, pay, owed, owed > 0 ? note : `${note} · paid off`);
+    return pay;
+  }
+
+  /**
+   * Take a loan: amount goes to the bank, amount + 5% is added to what you owe.
+   * { ok, borrowed, owed } or { ok: false, error }.
+   */
+  function borrow(userId, amount) {
+    const a = Math.trunc(Number(amount));
+    return tx(db, () => {
+      const w = ensure(userId);
+      const room = loanRoom(w.loan_owed || 0);
+      if (!Number.isFinite(a) || a < LOAN_MIN) return { ok: false, error: `Borrow at least ${fmtN(LOAN_MIN)} chips.` };
+      if (a > room) return { ok: false, error: room ? `You can borrow up to ${fmtN(room)} more right now (limit ${fmtN(LOAN_LIMIT)}).` : `You are at the ${fmtN(LOAN_LIMIT)} loan limit. Pay some back first.` };
+      const fee = interestOn(a);
+      const owed = (w.loan_owed || 0) + a + fee;
+      db.prepare('UPDATE casino_wallets SET loan_owed = ?, loan_borrowed = ?, loan_since = COALESCE(loan_since, ?) WHERE user_id = ?')
+        .run(owed, (w.loan_owed ? w.loan_borrowed || 0 : 0) + a, now(), userId);
+      if (!w.loan_owed) db.prepare('UPDATE casino_wallets SET loan_paid = 0 WHERE user_id = ?').run(userId);
+      move(userId, a, 'loan', `Borrowed from the bank · owe ${fmtN(a + fee)}`);
+      loanLog(userId, 'borrow', a + fee, owed, `Borrowed ${fmtN(a)} (+${fmtN(fee)} interest)`);
+      return { ok: true, borrowed: a, interest: fee, owed };
+    });
+  }
+
+  /** Pay back by hand from the bank. { ok, paid, owed } or { ok: false, error }. */
+  function repay(userId, amount) {
+    const a = Math.trunc(Number(amount));
+    return tx(db, () => {
+      const w = ensure(userId);
+      if (!w.loan_owed) return { ok: false, error: 'You don’t owe the bank anything.' };
+      if (!Number.isFinite(a) || a < 1) return { ok: false, error: 'Pick how much to pay back.' };
+      const pay = Math.min(a, w.loan_owed);
+      if (pay > w.chips) return { ok: false, error: `You only have ${fmtN(w.chips)} chips in your bank.` };
+      move(userId, -pay, 'repay', 'Paid back to the bank');
+      payLoan(userId, pay, 'repay', 'Repaid by hand');
+      return { ok: true, paid: pay, owed: ensure(userId).loan_owed };
+    });
+  }
+
+  /** Everyone with a loan out (site-wide, casino players only), biggest first. */
+  function loanBoard(limit = 100) {
+    return db.prepare(`SELECT u.id, u.name, u.color, f.name AS familyName, w.loan_owed AS owed, w.loan_borrowed AS borrowed, w.loan_paid AS paid, w.loan_since AS since
+      FROM casino_wallets w JOIN users u ON u.id = w.user_id JOIN families f ON f.id = u.family_id
+      WHERE w.loan_owed > 0 AND u.status = 'active' AND u.disabled = 0 AND (u.role <> 'kid' OR u.casino_enabled = 1)
+      ORDER BY w.loan_owed DESC, u.name LIMIT ?`).all(limit)
+      .map((r) => ({ playerId: String(r.id), displayName: r.name, color: r.color, familyName: r.familyName, owed: r.owed, borrowed: r.borrowed, paid: r.paid, since: r.since ? new Date(r.since).toISOString() : null }));
+  }
+
+  function loanHistory(userId, limit = 25) {
+    return db.prepare('SELECT kind, amount, owed_after AS owedAfter, note, at FROM casino_loan_log WHERE user_id = ? ORDER BY id DESC LIMIT ?')
+      .all(userId, limit).map((r) => ({ ...r, at: new Date(r.at).toISOString() }));
+  }
+
+  /** What each listed player owes (0 when nothing), for seat cards and boards. */
+  function owedBy(userIds) {
+    const out = {};
+    for (const id of userIds) out[String(id)] = db.prepare('SELECT loan_owed FROM casino_wallets WHERE user_id = ?').get(Number(id))?.loan_owed || 0;
+    return out;
+  }
+
+  /** A site admin adds chips to a wallet. Reason required; kept in casino_grants. */
+  function grant(adminId, userId, amount, reason) {
+    const a = Math.trunc(Number(amount));
+    const why = String(reason ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 200);
+    if (!Number.isFinite(a) || a < 1) return { ok: false, error: 'Enter how many chips to add.' };
+    if (a > GRANT_MAX) return { ok: false, error: `One grant can be at most ${fmtN(GRANT_MAX)} chips.` };
+    if (!why) return { ok: false, error: 'Add a reason. It goes in the audit log.' };
+    return tx(db, () => {
+      const before = ensure(userId).chips;
+      const r = move(userId, a, 'gift', `Gift from the admin: ${why}`.slice(0, 120));
+      db.prepare('INSERT INTO casino_grants (user_id, admin_id, amount, reason, before_chips, after_chips, at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .run(userId, adminId, a, why, before, r.chips, now());
+      return { ok: true, amount: a, before, after: r.chips };
+    });
+  }
+
+  function grants(limit = 100) {
+    return db.prepare(`SELECT g.id, g.amount, g.reason, g.before_chips AS before, g.after_chips AS after, g.at,
+        u.id AS userId, u.name AS userName, a.id AS adminId, a.name AS adminName
+      FROM casino_grants g LEFT JOIN users u ON u.id = g.user_id LEFT JOIN users a ON a.id = g.admin_id ORDER BY g.id DESC LIMIT ?`).all(limit)
+      .map((r) => ({ ...r, at: new Date(r.at).toISOString() }));
   }
 
   /**
@@ -136,13 +252,27 @@ function createCasino({ db, timeZone = process.env.CASINO_TIME_ZONE || process.e
       const seen = db.prepare('SELECT reply FROM casino_settlements WHERE ref = ?').get(key);
       if (seen) return { ...JSON.parse(seen.reply), duplicate: true };
       const balances = {};
+      const loans = {};
+      const repaid = {};
       for (const e of entries) {
         const delta = Math.trunc(Number(e.delta) || 0);
         if (Math.abs(delta) > MAX_DELTA) throw Object.assign(new Error('Delta out of range.'), { status: 422 });
-        const r = move(e.userId, delta, String(e.reason || 'table').slice(0, 20), e.note ? String(e.note).slice(0, 120) : null, key);
+        let r = move(e.userId, delta, String(e.reason || 'table').slice(0, 20), e.note ? String(e.note).slice(0, 120) : null, key);
+        // Auto-repay: 10% of a winning result pays the loan down until it's cleared.
+        if (r.delta > 0) {
+          const win = r.delta;
+          const owed = ensure(e.userId).loan_owed || 0;
+          const pay = Math.min(owed, Math.floor(win * AUTO_REPAY), r.chips);
+          if (pay > 0) {
+            r = move(e.userId, -pay, 'repay', `Auto-repay · 10% of a ${fmtN(win)} win`, key);
+            payLoan(e.userId, pay, 'auto', `Auto-repay · 10% of a ${fmtN(win)} win`);
+            repaid[e.userId] = (repaid[e.userId] || 0) + pay;
+          }
+        }
         balances[e.userId] = r.chips;
+        loans[e.userId] = ensure(e.userId).loan_owed || 0;
       }
-      const reply = { ref, balances };
+      const reply = { ref, balances, loans, repaid };
       db.prepare('INSERT INTO casino_settlements (ref, reply, at) VALUES (?, ?, ?)').run(key, JSON.stringify(reply), now());
       return reply;
     });
@@ -169,16 +299,16 @@ function createCasino({ db, timeZone = process.env.CASINO_TIME_ZONE || process.e
     const args = familyId != null ? [familyId] : [];
     const allowed = `u.status = 'active' AND u.disabled = 0 AND (u.role <> 'kid' OR u.casino_enabled = 1)`;
     if (board === 'win') {
-      return db.prepare(`SELECT u.id, u.name, u.color, f.name AS familyName, MAX(l.delta) AS value FROM casino_ledger l
-        JOIN users u ON u.id = l.user_id JOIN families f ON f.id = u.family_id
+      return db.prepare(`SELECT u.id, u.name, u.color, f.name AS familyName, MAX(l.delta) AS value, MAX(w.loan_owed) AS owes FROM casino_ledger l
+        JOIN users u ON u.id = l.user_id JOIN families f ON f.id = u.family_id LEFT JOIN casino_wallets w ON w.user_id = u.id
         WHERE l.reason = 'table' AND l.delta > 0 AND l.at > ? AND ${allowed} ${fam}
         GROUP BY u.id ORDER BY value DESC, u.name LIMIT ?`).all(now() - 7 * 864e5, ...args, limit)
-        .map((r) => ({ playerId: String(r.id), displayName: r.name, color: r.color, familyName: r.familyName, value: r.value }));
+        .map((r) => ({ playerId: String(r.id), displayName: r.name, color: r.color, familyName: r.familyName, value: r.value, owes: r.owes || 0 }));
     }
-    return db.prepare(`SELECT u.id, u.name, u.color, f.name AS familyName, w.chips AS value, w.streak FROM casino_wallets w
+    return db.prepare(`SELECT u.id, u.name, u.color, f.name AS familyName, w.chips AS value, w.streak, w.loan_owed AS owes FROM casino_wallets w
       JOIN users u ON u.id = w.user_id JOIN families f ON f.id = u.family_id
       WHERE ${allowed} ${fam} ORDER BY w.chips DESC, u.name LIMIT ?`).all(...args, limit)
-      .map((r) => ({ playerId: String(r.id), displayName: r.name, color: r.color, familyName: r.familyName, value: r.value, streak: r.streak }));
+      .map((r) => ({ playerId: String(r.id), displayName: r.name, color: r.color, familyName: r.familyName, value: r.value, streak: r.streak, owes: r.owes || 0 }));
   }
 
   function history(userId, limit = 25) {
@@ -186,7 +316,9 @@ function createCasino({ db, timeZone = process.env.CASINO_TIME_ZONE || process.e
       .all(userId, limit).map((r) => ({ ...r, at: new Date(r.at).toISOString() }));
   }
 
-  return { summary, checkin, claim, settle, creditWin, leaderboard, history, today, allowed: casinoAllowed };
+  return { summary, checkin, claim, settle, creditWin, leaderboard, history, today, allowed: casinoAllowed,
+    borrow, repay, loanBoard, loanHistory, owedBy, grant, grants };
 }
 
-module.exports = { createCasino, casinoAllowed, isCasinoGame, START_CHIPS, TOP_UP_TO, RESCUE, STREAK, WIN_RANKED, WIN_VS_BOTS };
+module.exports = { createCasino, casinoAllowed, isCasinoGame, START_CHIPS, TOP_UP_TO, RESCUE, STREAK, WIN_RANKED, WIN_VS_BOTS,
+  LOAN_LIMIT, LOAN_RATE, AUTO_REPAY, GRANT_MAX, loanRoom };

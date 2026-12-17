@@ -205,6 +205,28 @@ CREATE TABLE IF NOT EXISTS casino_settlements (
   reply TEXT NOT NULL,
   at INTEGER NOT NULL
 );
+-- Paper Moon Bank: every borrow and repayment (by hand or 10% auto-repay from wins).
+CREATE TABLE IF NOT EXISTS casino_loan_log (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  amount INTEGER NOT NULL,
+  owed_after INTEGER NOT NULL,
+  note TEXT,
+  at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_casino_loan_log_user ON casino_loan_log(user_id, id);
+-- Chips a site admin added to a wallet, with the reason. Never edited or deleted.
+CREATE TABLE IF NOT EXISTS casino_grants (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  admin_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  amount INTEGER NOT NULL,
+  reason TEXT NOT NULL,
+  before_chips INTEGER NOT NULL,
+  after_chips INTEGER NOT NULL,
+  at INTEGER NOT NULL
+);
 CREATE INDEX IF NOT EXISTS idx_casino_ledger_user ON casino_ledger(user_id, id);
 CREATE INDEX IF NOT EXISTS idx_casino_ledger_at ON casino_ledger(reason, at);
 CREATE INDEX IF NOT EXISTS idx_friend_b ON friendships(user_b);
@@ -236,6 +258,11 @@ function migrate(db) {
   addColumn(db, 'users', 'disabled', 'disabled INTEGER NOT NULL DEFAULT 0');
   // Kid accounts can't see the casino until a parent switches this on (server/casino.js).
   addColumn(db, 'users', 'casino_enabled', 'casino_enabled INTEGER NOT NULL DEFAULT 0');
+  // Paper Moon Bank loans (server/casino.js): what is owed (with the 5%), borrowed and paid on the open loan.
+  addColumn(db, 'casino_wallets', 'loan_owed', 'loan_owed INTEGER NOT NULL DEFAULT 0');
+  addColumn(db, 'casino_wallets', 'loan_borrowed', 'loan_borrowed INTEGER NOT NULL DEFAULT 0');
+  addColumn(db, 'casino_wallets', 'loan_paid', 'loan_paid INTEGER NOT NULL DEFAULT 0');
+  addColumn(db, 'casino_wallets', 'loan_since', 'loan_since INTEGER');
 }
 
 /**
