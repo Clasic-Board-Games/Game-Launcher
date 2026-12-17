@@ -1,0 +1,51 @@
+# Tournaments and the family feed
+
+## Cups (`/cups`)
+
+Parents, players and admins can create a cup; kids can sign up but not create one.
+Two kinds:
+
+- **Online** (`mode: online`): pick a launcher game (not a casino table). Each match is
+  played at a normal table in that game. When a game ends, the launcher's match record
+  (`progress.onMatch`) tells the cup who won, so nobody types results. Each match has a
+  window (`matchHours`, 1 h to 2 days). When it closes: whoever showed up (pressed
+  Play now) goes through; if neither did, the higher seed does. The organizer can add
+  time or settle a match.
+- **At the table** (`mode: table`): any game played in person. Players check in at
+  `/e/<CODE>` (QR on the cup page, event desk and TV). Guests without an account get a
+  one-night pass (name + code, organizer approves, ends with the event, no prizes).
+  Only checked-in players play; the rest become alternates. The organizer names the
+  tables; free tables get the next match with a timer (`matchMinutes`). Both players
+  tap who won; matching answers finish the match, different answers go to the
+  organizer ("Settle it"), and a single answer stands after 3 minutes. The organizer
+  can report for players without phones, add 5 minutes, pause all timers and swap
+  in an alternate. `/cups/<id>/tv` is a full-screen bracket for a TV.
+
+Formats (`server/bracket.js`): single elimination (byes for the top seeds), double
+elimination (grand final with a reset), round robin (draws allowed) and score race
+(same number of rounds for everyone; online it counts each player's first finished game
+per round using the game's first `max` stat whose label mentions score or points).
+Seeding: by the game's rank, random, or manual.
+
+## Prizes
+
+Gold/Silver/Bronze Cup trophies, Moon Points (defaults 1,000 / 500 / 250, plus 100 for
+everyone who played and 150 XP) and the Cup Champion title. Entry is free. Points come
+from a monthly family event budget (default 5,000, admins change it on `/cups`); a cup
+reserves its full prize pool when created and releases what it didn't pay when it
+ends or is cancelled.
+
+## Family feed (`/feed`)
+
+Good news only: cup wins, cups opening, every 5th level, gold badges, family high
+scores, win streaks (3, 5, 10, 15, 20) and first wins. Never losses or chip counts.
+Six fixed reactions (Love, Cheer, Fire, Ha, Wow, GG), no typing. The player or a
+parent can hide a post. Parents can switch off a kid's posts or reactions. Families
+linked as relatives see each other's posts.
+
+## Data
+
+Tables are created on start: `cups`, `cup_entries`, `cup_matches`, `cup_scores`,
+`cup_seen`, `cup_trophies`, `cup_budget`, `feed_posts`, `feed_reactions`, `feed_prefs`.
+No new environment variables. A 15-second timer in the server handles start times,
+match windows and timers (single instance, like rooms).

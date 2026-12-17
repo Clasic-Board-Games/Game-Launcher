@@ -128,6 +128,7 @@ function unlockText(u, cat) {
   if (u.points) return `${fmtN(u.points)} pts`;
   if (u.quest) return 'Quest set';
   if (u.goal) return 'Family goal';
+  if (u.cup) return 'Win a tournament';
   if (u.streak) return `${u.streak}-day streak`;
   if (u.event) return (cat?.events || []).find((e) => e.id === u.event)?.name || 'Event';
   if (u.badge) { const b = (cat?.badges || []).find((x) => x.id === u.badge); return `${b ? b.name : 'Badge'} ${TIER[u.tier || 1].toLowerCase()}`; }

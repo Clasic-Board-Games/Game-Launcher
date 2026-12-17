@@ -3,6 +3,8 @@ import { initFriends, attachSocket, reportPresence, topbarButton, bindTopbar, pa
 import { initAv, avRoute, clearAv, pageAudioVideo, openAvPanel, gearSvg } from './av.js';
 import { initParty, attachPartySocket, partyTopbar, bindPartyTop, clearParty } from './party.js';
 import { initRewards, loadProgress, clearProgress, levelChip, attachRewardsSocket, pageRewards, pageLocker, pagePrizes, profileLevelHtml, familyPrizeState } from './rewards.js';
+import { initCups, attachCupsSocket, pageCups, pageCupNew, pageCup, pageCupDesk, pageCupTv, pageEventCode, leaveCupPages } from './cups.js';
+import { initFeed, pageFeed, feedUnread } from './feed.js';
 import { initPeople, pagePlayers, pageRelativeInvite, loadRelatives, relativesMain, relativesForm, relativesHandlers, presetLink, mountLobbies } from './people.js';
 const S = {
   me: null, family: null, colors: [], hasFamilies: true, progress: null, looks: {},
@@ -151,13 +153,22 @@ const routes = [
   [/^\/settings\/audio-video$/, () => pageAudioVideo()],
   [/^\/friends$/, () => pageFriends()],
   [/^\/room\/([A-Za-z0-9]+)$/, (m) => pageRoom(m[1].toUpperCase())],
+  [/^\/cups$/, () => pageCups()],
+  [/^\/cups\/new$/, () => pageCupNew()],
+  [/^\/cups\/(\d+)$/, (m) => pageCup(Number(m[1])), { public: true }],
+  [/^\/cups\/(\d+)\/desk$/, (m) => pageCupDesk(Number(m[1]))],
+  [/^\/cups\/(\d+)\/tv$/, (m) => pageCupTv(Number(m[1]))],
+  [/^\/e$/, () => pageEventCode(''), { public: true }],
+  [/^\/e\/([A-Za-z0-9]+)$/, (m) => pageEventCode(m[1].toUpperCase()), { public: true }],
+  [/^\/feed$/, () => pageFeed()],
 ];
 
 async function route() {
   const path = location.pathname;
   // Leaving a game page: drop the playing layout, and close an in-launcher game unless we're on its room.
-  document.body.classList.remove('playing', 'phone-play', 'phone-top');
+  document.body.classList.remove('playing', 'phone-play', 'phone-top', 'cup-guest');
   S.playingGame = null;
+  leaveCupPages();
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   if (S.playOpen && path !== `/room/${S.roomCode}`) { closePlay(); S.autoOpen = false; }
   for (const [re, fn, opts] of routes) {
@@ -186,6 +197,8 @@ function renderTop() {
       <a href="/"${on(p === '/' || p.startsWith('/game/') || p.startsWith('/room/'))}>Library</a>
       <a href="/players"${on(p.startsWith('/players'))}>Players</a>
       <a href="/rankings"${on(p === '/rankings')}>Rankings</a>
+      <a href="/cups"${on(p.startsWith('/cups'))}>Cups</a>
+      <a href="/feed"${on(p === '/feed')}>Feed${S.feedUnread ? `<span class="nav-dot" aria-label="${S.feedUnread} new">${S.feedUnread > 9 ? '9+' : S.feedUnread}</span>` : ''}</a>
       <a href="/family"${on(p === '/family')}>Family</a>
       ${S.me.admin ? '<a href="/admin">Admin</a>' : ''}
     </nav>
@@ -874,6 +887,7 @@ function socket() {
   attachSocket(s);
   attachPartySocket(s);
   attachRewardsSocket(s);
+  attachCupsSocket(s);
   return s;
 }
 
@@ -1182,7 +1196,11 @@ async function boot(path) {
     await Promise.all([refreshFamilyCache(), loadProgress()]);
     if (!S.games.length) S.games = (await api('GET', '/games').catch(() => ({ games: [] }))).games;
     document.title = brand();
+    feedUnread().then(() => renderTop());
   }
+  // Sign-in links can carry ?next=/somewhere (the tournament check-in page uses it).
+  const next = new URLSearchParams(location.search).get('next');
+  if (!path && S.me && next && /^\/[A-Za-z0-9/_-]*$/.test(next)) path = next;
   if (path) go(path, { replace: true }); else route();
 }
 
@@ -1200,6 +1218,8 @@ if (window.self !== window.top) {
   initAv({ S, api, esc, toast, show });
   initParty({ S, emit, esc, av, go, toast, gameById, games: () => S.games, hostRoom });
   initRewards({ S, api, esc, go, toast, show, renderTop: () => renderTop(), games: () => S.games });
+  initCups({ S, api, esc, av, go, toast, show, renderTop: () => renderTop() });
+  initFeed({ S, api, esc, av, go, toast, show, renderTop: () => renderTop() });
   initPeople({ S, api, emit, esc, av, go, toast, show, copy, swatches, pickColor, relDate, boot, addFriendSlot, refreshFriends });
   boot().catch((e) => show(`<div class="card"><h2>Can't reach the server</h2><p class="muted">${esc(e.message)}</p></div>`));
 }
