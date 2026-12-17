@@ -149,5 +149,26 @@
       "label": "Top bonus points"
     }
   ],
-  "banner": "assets/banner-wide.jpg"
+  "banner": "assets/banner-wide.jpg",
+  "howToPlay": {
+    "goal": "Score the most points in thirteen rounds.",
+    "steps": [
+      {
+        "title": "Roll",
+        "text": "Roll five dice up to three times. Tap dice to keep them."
+      },
+      {
+        "title": "Score a box",
+        "text": "Pick one empty box on your card for each turn."
+      },
+      {
+        "title": "Bonus",
+        "text": "Score 63 or more in the top section for a bonus."
+      },
+      {
+        "title": "Five of a kind",
+        "text": "The best roll in the game. Big points."
+      }
+    ]
+  }
 }

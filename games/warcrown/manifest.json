@@ -140,5 +140,28 @@
       "label": "Cards flipped"
     }
   ],
-  "banner": "assets/banner-wide.jpg"
+  "banner": "assets/banner-wide.jpg",
+  "howToPlay": {
+    "goal": "Win every card in the deck.",
+    "steps": [
+      {
+        "title": "Flip",
+        "text": "Everyone flips their top card at the same time."
+      },
+      {
+        "title": "High card wins",
+        "text": "The highest card takes the cards in the middle."
+      },
+      {
+        "title": "War!",
+        "text": "A tie means war: put three cards face down, then flip one more. Winner takes it all."
+      },
+      {
+        "title": "Claim the crown",
+        "text": "Run out of cards and you're out. Last one holding cards wins."
+      }
+    ]
+  },
+  "tv": true,
+  "watch": true
 }

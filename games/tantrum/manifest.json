@@ -139,5 +139,26 @@
       "aggregate": "sum",
       "label": "Tricks taken"
     }
-  ]
+  ],
+  "howToPlay": {
+    "goal": "Score points by taking exactly the tricks you bid.",
+    "steps": [
+      {
+        "title": "Bid",
+        "text": "Look at your hand and bid how many tricks you'll take."
+      },
+      {
+        "title": "Play",
+        "text": "Follow the lead colour if you can. The highest card wins the trick."
+      },
+      {
+        "title": "Action cards",
+        "text": "Special cards change the trump or the scores."
+      },
+      {
+        "title": "Score",
+        "text": "Hit your bid exactly for a bonus. Miss and you lose points."
+      }
+    ]
+  }
 }

@@ -90,5 +90,26 @@
       "label": "Stuck in taffy"
     }
   ],
-  "banner": "assets/banner-wide.jpg"
+  "banner": "assets/banner-wide.jpg",
+  "howToPlay": {
+    "goal": "Be the first to reach the end of the candy trail.",
+    "steps": [
+      {
+        "title": "Draw a colour",
+        "text": "Draw a card to see where to go."
+      },
+      {
+        "title": "Hop",
+        "text": "Move to the next space of that colour."
+      },
+      {
+        "title": "Picture cards",
+        "text": "Some cards jump you to a special spot, forward or back."
+      },
+      {
+        "title": "Finish",
+        "text": "First to the end wins."
+      }
+    ]
+  }
 }

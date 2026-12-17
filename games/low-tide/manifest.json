@@ -134,5 +134,29 @@
       "aggregate": "sum",
       "label": "Undertows"
     }
-  ]
+  ],
+  "howToPlay": {
+    "goal": "Have the lowest total when someone flips their last card.",
+    "steps": [
+      {
+        "title": "Flip two",
+        "text": "Everyone starts by flipping two of their twelve face-down cards."
+      },
+      {
+        "title": "Draw or take",
+        "text": "Take the top discard or draw a new card, then swap it into your grid or toss it."
+      },
+      {
+        "title": "Clear columns",
+        "text": "Three of the same number in a column? The whole column goes away."
+      },
+      {
+        "title": "Last round",
+        "text": "When someone flips every card, everyone gets one more turn. Lowest score wins."
+      }
+    ],
+    "tip": "Minus cards are gold. Keep them."
+  },
+  "tv": true,
+  "watch": true
 }

@@ -167,5 +167,26 @@
       "label": "Longest road"
     }
   ],
-  "banner": "assets/banner-wide.jpg"
+  "banner": "assets/banner-wide.jpg",
+  "howToPlay": {
+    "goal": "Be the first to 10 victory points.",
+    "steps": [
+      {
+        "title": "Roll",
+        "text": "Each roll gives resources to every town on the matching tiles."
+      },
+      {
+        "title": "Trade",
+        "text": "Trade with players or the bank to get what you need."
+      },
+      {
+        "title": "Build",
+        "text": "Roads, towns, cities and development cards."
+      },
+      {
+        "title": "Score",
+        "text": "Towns, cities and bonuses give points. First to 10 wins."
+      }
+    ]
+  }
 }

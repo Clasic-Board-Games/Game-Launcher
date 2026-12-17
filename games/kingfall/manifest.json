@@ -161,5 +161,26 @@
       "label": "Moves played"
     }
   ],
-  "banner": "assets/banner-wide.jpg"
+  "banner": "assets/banner-wide.jpg",
+  "howToPlay": {
+    "goal": "Checkmate the other king.",
+    "steps": [
+      {
+        "title": "Move",
+        "text": "White moves first. Tap a piece, then where it goes."
+      },
+      {
+        "title": "Capture",
+        "text": "Land on an enemy piece to take it."
+      },
+      {
+        "title": "Check",
+        "text": "If your king is attacked you must get it out of check."
+      },
+      {
+        "title": "Win",
+        "text": "Checkmate, or win on time when their clock runs out."
+      }
+    ]
+  }
 }

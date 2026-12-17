@@ -152,5 +152,26 @@
       "label": "Longest line"
     }
   ],
-  "banner": "assets/banner-wide.jpg"
+  "banner": "assets/banner-wide.jpg",
+  "howToPlay": {
+    "goal": "Score the most points with routes and tickets.",
+    "steps": [
+      {
+        "title": "Draw cards",
+        "text": "Take two colour cards, from the face-up row or the deck."
+      },
+      {
+        "title": "Claim a route",
+        "text": "Play cards matching a route's colour and length to place your trains."
+      },
+      {
+        "title": "Tickets",
+        "text": "Finish your destination tickets for points. Unfinished ones cost you."
+      },
+      {
+        "title": "Game end",
+        "text": "When someone has two or fewer trains, everyone gets one last turn."
+      }
+    ]
+  }
 }
