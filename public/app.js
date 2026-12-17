@@ -7,6 +7,7 @@ import { initCouch, attachCouchSocket, couchTopbar, bindCouchTop, setWatching, h
 import { initCups, attachCupsSocket, pageCups, pageCupNew, pageCup, pageCupDesk, pageCupTv, pageEventCode, leaveCupPages } from './cups.js';
 import { pageOpenPublic, pageKeeper } from './open.js';
 import { initFeed, pageFeed, feedUnread } from './feed.js';
+import { initLibrary, pageLibrary } from './library.js';
 import { initPeople, pagePlayers, pageRelativeInvite, loadRelatives, relativesMain, relativesForm, relativesHandlers, presetLink, mountLobbies } from './people.js';
 const S = {
   me: null, family: null, colors: [], hasFamilies: true, progress: null, looks: {},
@@ -115,6 +116,10 @@ $view.addEventListener('submit', async (e) => {
   } finally {
     if (btn) btn.disabled = false;
   }
+});
+$view.addEventListener('input', (e) => {
+  const el = e.target.closest('[data-input]');
+  if (el && handlers[el.dataset.input]) handlers[el.dataset.input](el, e);
 });
 $view.addEventListener('change', (e) => {
   const el = e.target.closest('[data-change]');
@@ -407,65 +412,7 @@ function pageJoinCode(isKid = false) {
   });
 }
 
-// ---------- library ----------
-async function pageLibrary() {
-  const [{ games }, { matches }, fam] = await Promise.all([api('GET', '/games'), api('GET', '/recent'), api('GET', '/family')]);
-  S.games = games;
-  const featured = games.find((g) => g.playable) || games[0];
-  const live = games.filter((g) => g.playable).length;
-  const winnerOf = (m) => m.players.find((p) => p.winner) || m.players[0];
-  show(`
-    ${featured ? `<section class="hero">
-      <div class="hero-text">
-        <span class="pill">${featured.status === 'live' ? 'Featured' : featured.status === 'beta' ? 'Family beta' : 'Coming soon'}</span>
-        <h1>${esc(featured.name)}</h1>
-        <p>${esc(featured.tagline || featured.description || '')}</p>
-        <div class="row" style="margin-top:6px">
-          ${featured.playable ? `<button class="btn amber" data-act="host" data-game="${featured.id}">${featured.kind === 'external' ? 'Play' : 'Host a game'}</button>` : ''}
-          <a class="btn ghost-light" href="/game/${featured.id}">Stats and leaderboard</a>
-        </div>
-      </div>
-      <div class="hero-art" style="background:${cover(featured)}" aria-hidden="true"></div>
-    </section>` : ''}
-    <div class="two-up">
-      <div class="card">
-        <h2 style="margin-bottom:10px">Recent family games</h2>
-        ${matches.length ? matches.slice(0, 5).map((m) => { const w = winnerOf(m); return `<div class="list-row">${av(w)}
-          <div style="flex:1"><div style="font-weight:800">${esc(w.name)} won ${esc(m.game)}</div><div class="tiny muted">${relDate(m.endedAt)} · ${m.players.length} player${m.players.length === 1 ? '' : 's'}${m.summary?.text ? ' · ' + esc(m.summary.text) : ''}</div></div></div>`; }).join('')
-          : '<p class="muted">No games yet. Host one and the results show up here.</p>'}
-      </div>
-      <div class="card stack">
-        <div class="row" style="justify-content:space-between"><h2>Friends</h2><span class="small" style="font-weight:800;color:#166534" id="friendsCardCount"></span></div>
-        <div id="friendsCard" class="stack" style="gap:4px"></div>
-        <a class="btn sm outline" href="/friends" style="align-self:flex-start">All friends</a>
-      </div>
-      <div class="card stack">
-        <h2>Family</h2>
-        <p class="muted" style="margin:0">${fam.members.length} member${fam.members.length === 1 ? '' : 's'}${fam.invites.length ? ` · ${fam.invites.length} invite${fam.invites.length === 1 ? '' : 's'} pending` : ''}${fam.pending.length ? ` · ${fam.pending.length} waiting for approval` : ''}</p>
-        <div class="row" style="gap:8px">${fam.members.map((m) => `<a href="/players/${m.id}" title="${esc(m.name)}">${av(m)}</a>`).join('')}</div>
-        <form class="join-box" data-submit="joinRoom" style="margin-top:6px">
-          <label class="sr-only" for="joinCode">Room code</label>
-          <input id="joinCode" name="code" placeholder="Room code" maxlength="8" required>
-          <button class="btn sm dark" type="submit">Join a room</button>
-        </form>
-        <a class="btn sm outline" href="/family" style="align-self:flex-start">Invite family</a>
-      </div>
-    </div>
-    <div id="lobbyStrip"></div>
-    <div class="section-head"><div><h2>Game library</h2><p class="muted" style="margin:4px 0 0">${games.length ? `${live} game${live === 1 ? '' : 's'} ready to play. ` : ''}Every game gets stats, ranks and invites automatically.</p></div></div>
-    ${games.length ? '' : '<div class="card"><h3 style="font-size:20px">No games yet</h3><p class="muted" style="margin:6px 0 0">Games show up here once they are added to the launcher. New ones are on the way.</p></div>'}
-    <div class="grid-games">${games.map((g) => `<article class="game-card">
-      <div class="game-cover" style="background:${g.playable ? cover(g) : `${cover(g)}`};${g.playable ? '' : 'filter:saturate(.55)'}"><span class="badge" style="background:${g.playable ? '#FDE7C7' : '#FFFFFF'};color:${g.playable ? '#8A4B05' : '#565B7A'}">${g.status === 'coming-soon' ? 'Coming soon' : g.status === 'beta' ? 'Family beta' : 'Live'}</span>${updateBadge(g)}</div>
-      <div class="game-body"><h3 class="game-title">${gameIcon(g, 32)}${esc(g.name)}</h3><p class="small muted" style="margin:0">${esc(gameMeta(g))}</p>${whatsNew(g)}
-        ${g.playable && !g.casino ? `<div data-lobby-for="${esc(g.id)}"></div>` : ''}
-        <div class="row" style="margin-top:auto;gap:8px">${g.playable ? `<button class="btn sm primary" data-act="host" data-game="${g.id}">Play</button>` : ''}<a class="btn sm soft" href="/game/${g.id}">${g.playable ? 'Stats' : 'Details'}</a></div>
-      </div></article>`).join('')}</div>`, {
-    host: (el) => hostRoom(el.dataset.game),
-    joinRoom: async (f) => go(`/room/${f.code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '')}`),
-  });
-  refreshFriends();
-  mountLobbies();
-}
+// ---------- library: public/library.js ----------
 
 // "New" for a week after a game first goes live, "Updated" for three days after an
 // update (both set by the auto-updater, docs/AUTO_UPDATE.md).
@@ -1237,6 +1184,7 @@ if (window.self !== window.top) {
   initCouch({ S, api, emit, esc, av, go, toast, gameById, show });
   initCups({ S, api, esc, av, go, toast, show, renderTop: () => renderTop() });
   initFeed({ S, api, esc, av, go, toast, show, renderTop: () => renderTop() });
+  initLibrary({ S, api, esc, av, show, toast, go, cover, gameIcon, updateBadge, whatsNew, hostRoom, relDate, refreshFriends });
   initPeople({ S, api, emit, esc, av, go, toast, show, copy, swatches, pickColor, relDate, boot, addFriendSlot, refreshFriends });
   boot().catch((e) => show(`<div class="card"><h2>Can't reach the server</h2><p class="muted">${esc(e.message)}</p></div>`));
 }

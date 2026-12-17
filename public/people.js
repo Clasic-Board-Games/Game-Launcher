@@ -412,7 +412,7 @@ function gamePanelHtml(gameId, tables) {
     <p class="tiny muted" style="margin:0">Hosts choose whether their table is open to everyone or friends only.</p>`;
 }
 
-function paintLobbies() {
+export function paintLobbies() {
   const strip = document.getElementById('lobbyStrip');
   if (strip) strip.innerHTML = stripHtml(LB.tables);
   for (const el of document.querySelectorAll('[data-lobby-for]')) el.innerHTML = cardLobbyHtml(el.dataset.lobbyFor, LB.tables);

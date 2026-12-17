@@ -7,6 +7,8 @@
   "playsLike": "Connect Four",
   "description": "Drop discs into a standing grid and get four in a row before your opponent does. Official rules (7 by 6, one game) are ranked on the Duel ladder. Casual tables add the wide 9 by 7 grid, Pop Out (take a disc out from the bottom) and best of 3 or 5. Bots at four levels, from a beginner to a deep thinker. Plays on phones and computers. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
   "category": "Strategy game",
+  "shelf": "two-player",
+  "tags": ["kid-friendly"],
   "players": {
     "min": 2,
     "max": 2

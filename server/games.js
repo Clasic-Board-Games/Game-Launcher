@@ -10,6 +10,21 @@ const STATUSES = ['live', 'beta', 'coming-soon'];
 const AGGREGATES = ['sum', 'max', 'min', 'avg', 'last', 'count'];
 const RANKING_TYPES = ['elo', 'reported', 'stat', 'openskill'];
 const BUILTIN_COLUMNS = ['rank', 'score', 'played', 'wins', 'winRate', 'lastPlayed'];
+// Library shelves (the type tabs) and the tags the library filters use.
+const SHELVES = ['board', 'card', 'dice-tile', 'two-player', 'party', 'kids', 'casino'];
+const TAGS = ['co-op', 'kid-friendly'];
+
+/** A shelf for a manifest that doesn't name one, from its category and player count. */
+function guessShelf(m) {
+  const c = String(m.category || '').toLowerCase();
+  if (m.casino || /casino/.test(c)) return 'casino';
+  if (/kid/.test(c)) return 'kids';
+  if (/party|mystery|co-?op/.test(c)) return 'party';
+  if (/card/.test(c)) return 'card';
+  if (/dice|tile/.test(c)) return 'dice-tile';
+  if (m.players?.max === 2) return 'two-player';
+  return 'board';
+}
 
 function fail(id, msg) {
   throw new Error(`Game plug-in "${id}": ${msg}`);
@@ -74,6 +89,14 @@ function normalizeManifest(raw, folderName, folder) {
   // Signed-in players still see it in the library as usual.
   if (m.showcase != null && typeof m.showcase !== 'boolean') fail(id, 'showcase must be true or false');
   m.showcase = m.showcase !== false;
+
+  // Where the game sits in the library (docs/GAME_PLUGINS.md "Library shelf and tags"): one
+  // shelf (the type tabs) and optional tags the filters use. A game without a shelf gets one
+  // guessed from its category, so older plug-ins still land somewhere sensible.
+  if (m.shelf != null && !SHELVES.includes(m.shelf)) fail(id, `shelf must be one of ${SHELVES.join(', ')}`);
+  m.shelf = m.shelf || guessShelf(m);
+  if (m.tags != null && (!Array.isArray(m.tags) || m.tags.some((t) => !TAGS.includes(t)))) fail(id, `tags can only hold ${TAGS.join(', ')}`);
+  m.tags = [...new Set(m.tags || [])];
 
   // Couch play (docs/COUCH.md). "tv": true means the game can show a table on a paired TV
   // (spectator seat with #tv=1). "watch": true lets friends watch a table from another home
@@ -222,4 +245,4 @@ function showcaseEntry(m) {
   };
 }
 
-module.exports = { loadGames, normalizeManifest, publicManifest, showcaseEntry, BUILTIN_COLUMNS, AGGREGATES };
+module.exports = { loadGames, normalizeManifest, publicManifest, showcaseEntry, BUILTIN_COLUMNS, AGGREGATES, SHELVES, TAGS };

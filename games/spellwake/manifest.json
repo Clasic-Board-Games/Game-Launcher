@@ -8,6 +8,8 @@
   "showcase": false,
   "description": "A card table for the family that plays like Magic: The Gathering, with the real card pool. Build a deck or pick a ready-made one, sit down with two to eight people, fill empty seats with computers from Apprentice to Archmage, and play free-for-all until one player is left. Voice and a camera at every seat. Family only: Spellwake never shows on the public sign-in page. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
   "category": "Card game",
+  "shelf": "card",
+  "tags": [],
   "players": {
     "min": 2,
     "max": 8

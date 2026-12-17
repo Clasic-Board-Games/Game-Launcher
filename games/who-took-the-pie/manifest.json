@@ -7,6 +7,8 @@
   "playsLike": "Clue",
   "description": "Somebody took Granny's pie. Three cards are hidden in the pie tin: who took it, what they carried it in, and the room. Walk round the house, ask \"Was it ... with the ... in this room?\", and the next player holding one of those cards shows you one in secret. Your notebook fills in by itself. Name all three to win. Official rules (roll to move, a wrong accusation puts you out) are ranked on the Table ladder. \"Little detectives\" tables walk anywhere and a wrong guess just ends your turn. Bots at four levels, the best of which really reason it out. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
   "category": "Mystery game",
+  "shelf": "party",
+  "tags": ["kid-friendly"],
   "players": {
     "min": 2,
     "max": 6

@@ -7,6 +7,8 @@
   "playsLike": "Splendor",
   "description": "Take gems, buy workshops that make every later card cheaper, reserve a card (and take a gold star), and win over patrons when your workshops match what they want. Reach 15 points, finish the round, and the most points wins. Official rules are ranked on Duel (2) and Table (3 or 4). Casual tables play a quick game to 10 or a long game to 21. Its own 90 workshops and 10 patrons. Bots at four levels. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
   "category": "Strategy game",
+  "shelf": "board",
+  "tags": [],
   "players": {
     "min": 2,
     "max": 4
