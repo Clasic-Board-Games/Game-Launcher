@@ -49,3 +49,18 @@ Tables are created on start: `cups`, `cup_entries`, `cup_matches`, `cup_scores`,
 `cup_seen`, `cup_trophies`, `cup_budget`, `feed_posts`, `feed_reactions`, `feed_prefs`.
 No new environment variables. A 15-second timer in the server handles start times,
 match windows and timers (single instance, like rooms).
+
+## Open brackets (brackets for anything)
+
+Parents and admins can make a bracket for anything (cornhole, a chili cook-off, a spelling bee), not only launcher games. Start from **Cups → Open brackets → New open bracket** (`/cups/new?kind=open`).
+
+- **No size limit.** Paste names one per line, or `Team name: Ray, Mia` for teams. Family members can be added with their picture. Nobody else needs an account. A 3,000-entry bracket starts in under a second.
+- **Formats:** single elimination, double elimination, round robin, Swiss (a set number of rounds paired by record, with no rematches), groups then knockout (groups of 4 by default, top 2 go through), heats and a final (6 per heat by default, top 2 go through), and a leaderboard.
+- **How a match is won:** tap who won, scores (optionally "first to N"), best of sets, or a family vote (signed-in family members vote until the deadline; a tie goes to the higher seed).
+- **Who enters results:** either player (both must agree), a scorekeeper link (`/k/TOKEN`, no account, optionally limited to some courts), a co-organizer, or the organizer. When a player's result and a scorekeeper's result disagree, it goes to the organizer under "Needs you" on the event desk. In person, a single report stands after 3 minutes.
+- **Courts:** optional. Each free court gets the next match and its timer. On the event desk the organizer can send a waiting match to a specific court.
+- **Always public:** every open bracket has a view-only page at `/b/CODE` with a QR code (live courts, the bracket, everyone). Watchers can follow names and get a browser ping when their match is called. Sign-ups from the public page are optional and wait for the organizer.
+- **No rewards:** open brackets give no trophies, Moon Points or XP and use none of the family prize budget. There is just the champion screen.
+- **Big brackets:** the viewer folds early rounds, has round chips, search, zoom and a mini-map. Print and CSV export are on the bracket page.
+
+Code: `server/bracket.js` (Swiss pairing, groups, heats), `server/tournaments.js` (`mode = 'open'`), `public/open.js` (pages), tests in `test/open-brackets.test.js`.
