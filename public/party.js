@@ -310,7 +310,9 @@ function render() {
 export function partyTopbar() {
   if (!C?.S.me) return '';
   if (!P.party) {
-    if (!P.canStart) return '';
+    const n = pendingInvites().length;
+    if (!P.canStart && !n) return '<span id="partyBtn" hidden></span>';
+    if (n) return `<button type="button" class="party-start-btn invited" id="partyBtn" aria-label="Party invites: ${n}">${icon('users', 16)}<span class="label">Party</span><span class="count">${n}</span></button>`;
     return `<button type="button" class="party-start-btn" id="partyBtn">${icon('plus', 16)}<span class="label">Party</span></button>`;
   }
   return `<button type="button" class="party-pill" id="partyBtn" aria-expanded="${P.panel}" aria-controls="partyPanel">${pillInner()}</button>`;
@@ -327,13 +329,24 @@ function pillInner() {
 export function bindPartyTop() {
   const b = document.getElementById('partyBtn');
   if (!b) return;
-  b.onclick = () => (P.party ? togglePanel() : openStart());
+  b.onclick = () => {
+    if (P.party) return togglePanel();
+    // Invites waiting: show their cards again (Join / Join muted / Not now) instead of starting a new party.
+    if (pendingInvites().length) { renderCards(); cardsEl.querySelector('.party-card button')?.focus(); return; }
+    openStart();
+  };
 }
+const pendingInvites = () => [...P.invites.values()].filter((i) => i.expiresAt > Date.now() && i.partyId !== P.party?.id);
 function renderTopPill() {
   const b = document.getElementById('partyBtn');
   if (!b) return;
   const wantPill = !!P.party;
-  if (wantPill !== b.classList.contains('party-pill')) { b.outerHTML = partyTopbar(); bindPartyTop(); return; }
+  if (!wantPill) {
+    const n = String(pendingInvites().length);
+    if (b.classList.contains('party-pill') || (b.querySelector('.count')?.textContent || '0') !== n) { b.outerHTML = partyTopbar() || '<span id="partyBtn" hidden></span>'; bindPartyTop(); }
+    return;
+  }
+  if (!b.classList.contains('party-pill')) { b.outerHTML = partyTopbar(); bindPartyTop(); return; }
   if (wantPill) { b.innerHTML = pillInner(); b.setAttribute('aria-expanded', String(P.panel)); }
 }
 
@@ -469,11 +482,26 @@ function tripCard() {
 
 function renderCards() {
   if (!cardsEl) return;
-  const list = [...P.invites.values()].filter((i) => i.expiresAt > Date.now() && i.partyId !== P.party?.id);
+  const list = pendingInvites();
   cardsEl.innerHTML = tripCard() + list.map(inviteCard).join('');
-  // The Friends invite cards and these share one column.
+  attachCards();
+  renderTopPill();
+}
+
+// The Friends invite cards and these share one column. friends.js redraws that column with innerHTML
+// (on every friends reload, which also runs when the window gets focus), which takes our cards out of
+// the page: put them straight back, or an invite vanishes before the player can tap Join.
+let cardsWatch = null;
+function attachCards() {
   const host = document.getElementById('inviteCards');
-  if (host && cardsEl.parentElement !== host) host.prepend(cardsEl);
+  if (!host) return;
+  if (cardsEl.parentElement !== host) host.prepend(cardsEl);
+  if (cardsWatch?.host !== host) {
+    cardsWatch?.obs.disconnect();
+    const obs = new MutationObserver(() => { if (cardsEl.parentElement !== host) host.prepend(cardsEl); });
+    obs.observe(host, { childList: true });
+    cardsWatch = { host, obs };
+  }
 }
 
 /** Phones (and full screen, where the top bar is hidden): a small party bar instead of the pill. */

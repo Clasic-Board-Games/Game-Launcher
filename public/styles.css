@@ -562,3 +562,4 @@ button.lk-item[aria-disabled=true] { cursor: default; }
 @keyframes lvconf { from { transform: translateY(-40px) rotate(0); } to { transform: translateY(110vh) rotate(540deg); } }
 @media (prefers-reduced-motion: reduce) { .lv-up-card, .lv-up-rays, .lv-up-confetti i { animation: none !important; } .lv-up-confetti { display: none; } }
 .lv-pinned-b { display: inline-flex; align-items: center; gap: 8px; background: var(--cream); border-radius: 14px; padding: 6px 12px 6px 6px; font-size: 14px; }
+.party-start-btn.invited { background: var(--amber); color: var(--ink); } .party-start-btn .count { background: var(--ink); color: var(--cream); border-radius: 999px; font-size: 12px; padding: 2px 8px; }
