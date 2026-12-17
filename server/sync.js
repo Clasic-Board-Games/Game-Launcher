@@ -95,6 +95,21 @@ function createSyncApi({ db, games, tokens, casino = createCasino({ db }), progr
     res.json(me);
   });
 
+  // What other players at the table have on (levels, titles, avatars, cosmetics), for drawing their pieces.
+  // ?ids=1,2,3 (up to 20). Players the launcher doesn't know are left out. docs/LAUNCHER_SYNC.md "Levels and cosmetics".
+  api.get('/looks', player, (req, res) => {
+    const ids = [...new Set(String(req.query.ids || '').split(',').map((x) => x.trim()).filter((x) => /^\d+$/.test(x)))].slice(0, 20);
+    const looks = {};
+    for (const id of ids) {
+      const u = db.prepare("SELECT * FROM users WHERE id = ? AND status = 'active'").get(Number(id));
+      if (!u) continue;
+      const one = { id: String(u.id), displayName: u.name, color: u.color, avatar: avatarUrl(u) };
+      if (progress) { try { Object.assign(one, progress.gameLook(u.id, req.tokenGame)); } catch (e) { log.warn('[sync] looks', e.message); } }
+      looks[id] = one;
+    }
+    res.json({ looks });
+  });
+
   // Settings: `shared` is used by every game (mic, camera, volume); `game` belongs to one game.
   // A token can only read and write its own game's settings. Unknown keys are kept as they are.
   const readScope = (userId, scope) => {
