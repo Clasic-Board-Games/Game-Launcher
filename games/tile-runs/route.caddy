@@ -1,0 +1,5 @@
+# Tile Runs: https://<site>/play/tile-runs/ goes to its container, prefix stripped.
+redir /play/tile-runs /play/tile-runs/ 308
+handle_path /play/tile-runs/* {
+	reverse_proxy tile-runs:2567
+}
