@@ -1,0 +1,152 @@
+{
+  "id": "gem-guild",
+  "name": "Gem Guild",
+  "version": "0.1.0",
+  "status": "beta",
+  "tagline": "Gather gems. Buy workshops. Win the patrons. First to 15 points.",
+  "playsLike": "Splendor",
+  "description": "Take gems, buy workshops that make every later card cheaper, reserve a card (and take a gold star), and win over patrons when your workshops match what they want. Reach 15 points, finish the round, and the most points wins. Official rules are ranked on Duel (2) and Table (3 or 4). Casual tables play a quick game to 10 or a long game to 21. Its own 90 workshops and 10 patrons. Bots at four levels. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
+  "category": "Strategy game",
+  "players": {
+    "min": 2,
+    "max": 4
+  },
+  "durationMinutes": 30,
+  "cover": {
+    "image": "assets/cover.jpg",
+    "position": "center",
+    "colors": [
+      "#E11D48",
+      "#FACC15",
+      "#2A0A16"
+    ]
+  },
+  "external": {
+    "url": "/play/gem-guild",
+    "$comment": "The game runs on the same server: Caddy sends this path to the gem-guild container. GAME_URL_GEM_GUILD overrides it (a path or a full address)."
+  },
+  "stats": [
+    {
+      "key": "points",
+      "label": "Best points",
+      "aggregate": "max"
+    },
+    {
+      "key": "cardsBought",
+      "label": "Workshops bought",
+      "aggregate": "sum"
+    },
+    {
+      "key": "patrons",
+      "label": "Patrons won",
+      "aggregate": "sum"
+    },
+    {
+      "key": "reserved",
+      "label": "Cards reserved",
+      "aggregate": "sum"
+    },
+    {
+      "key": "gemsTaken",
+      "label": "Gems taken",
+      "aggregate": "sum"
+    }
+  ],
+  "ranking": {
+    "type": "openskill",
+    "label": "Duel rating",
+    "description": "OpenSkill rating from official games (15 points) on two ladders: Duel (2 players) and Table (3 or 4).",
+    "ladders": [
+      {
+        "key": "duel",
+        "label": "Duel"
+      },
+      {
+        "key": "table",
+        "label": "Table"
+      }
+    ],
+    "primaryLadder": "table",
+    "tiers": [
+      {
+        "min": 0,
+        "name": "Apprentice",
+        "color": "#E0E7FF",
+        "textColor": "#3730A3"
+      },
+      {
+        "min": 1300,
+        "name": "Jeweller",
+        "color": "#CCFBF1",
+        "textColor": "#115E59"
+      },
+      {
+        "min": 1450,
+        "name": "Guild Master",
+        "color": "#FEF3C7",
+        "textColor": "#92400E"
+      },
+      {
+        "min": 1600,
+        "name": "Crown Jeweller",
+        "color": "#1F2340",
+        "textColor": "#FBBF24"
+      }
+    ]
+  },
+  "leaderboard": {
+    "columns": [
+      "rank",
+      "score",
+      "played",
+      "wins",
+      "winRate",
+      "stat:cardsBought",
+      "stat:patrons"
+    ],
+    "sortBy": "score"
+  },
+  "icon": "assets/icon.svg",
+  "profileStats": [
+    "stat:cardsBought",
+    "stat:patrons",
+    "winRate"
+  ],
+  "familyTotals": [
+    {
+      "stat": "cardsBought",
+      "aggregate": "sum",
+      "label": "Workshops bought"
+    },
+    {
+      "stat": "patrons",
+      "aggregate": "sum",
+      "label": "Patrons won"
+    }
+  ],
+  "banner": "assets/banner-wide.jpg",
+  "howToPlay": {
+    "goal": "Be the first guild to 15 points.",
+    "steps": [
+      {
+        "title": "Take gems",
+        "text": "Take 3 different gems, or 2 of one kind from a pile of 4 or more."
+      },
+      {
+        "title": "Buy a workshop",
+        "text": "Pay its gems. Each workshop makes that gem one cheaper for good."
+      },
+      {
+        "title": "Reserve",
+        "text": "Hold a card for later and take a gold star, which pays for any gem."
+      },
+      {
+        "title": "Patrons",
+        "text": "When your workshops match a patron's wish, they visit for 3 points."
+      }
+    ],
+    "tip": "Everything is out on the table, so the TV shows it all."
+  },
+  "tv": true,
+  "watch": true
+}

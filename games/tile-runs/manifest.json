@@ -1,0 +1,152 @@
+{
+  "id": "tile-runs",
+  "name": "Tile Runs",
+  "version": "0.1.0",
+  "status": "beta",
+  "tagline": "Make runs and sets. Rework the table. Empty your rack first.",
+  "playsLike": "Rummikub",
+  "description": "Play numbered tiles in runs (same colour, in order) and sets (same number, different colours). Rework the whole table to fit your tiles in, and be first to empty your rack. Official rules (first meld of 30, one round) are ranked on two ladders: Duel (2) and Table (3 or 4). Casual tables can skip the 30-point first meld or play 3 rounds. Two jokers. Bots at four levels. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
+  "category": "Tile game",
+  "players": {
+    "min": 2,
+    "max": 4
+  },
+  "durationMinutes": 20,
+  "cover": {
+    "image": "assets/cover.jpg",
+    "position": "center",
+    "colors": [
+      "#22C55E",
+      "#F59E0B",
+      "#0F2418"
+    ]
+  },
+  "external": {
+    "url": "/play/tile-runs",
+    "$comment": "The game runs on the same server: Caddy sends this path to the tile-runs container. GAME_URL_TILE_RUNS overrides it (a path or a full address)."
+  },
+  "stats": [
+    {
+      "key": "roundsWon",
+      "label": "Rounds won",
+      "aggregate": "sum"
+    },
+    {
+      "key": "tilesPlayed",
+      "label": "Tiles played",
+      "aggregate": "sum"
+    },
+    {
+      "key": "jokersPlayed",
+      "label": "Jokers played",
+      "aggregate": "sum"
+    },
+    {
+      "key": "rebuilt",
+      "label": "Table reworks",
+      "aggregate": "sum"
+    },
+    {
+      "key": "draws",
+      "label": "Tiles drawn",
+      "aggregate": "sum"
+    }
+  ],
+  "ranking": {
+    "type": "openskill",
+    "label": "Duel rating",
+    "description": "OpenSkill rating from official games (first meld of 30, one round) on two ladders: Duel (2 players) and Table (3 or 4).",
+    "ladders": [
+      {
+        "key": "duel",
+        "label": "Duel"
+      },
+      {
+        "key": "table",
+        "label": "Table"
+      }
+    ],
+    "primaryLadder": "table",
+    "tiers": [
+      {
+        "min": 0,
+        "name": "Tile Turner",
+        "color": "#E0E7FF",
+        "textColor": "#3730A3"
+      },
+      {
+        "min": 1300,
+        "name": "Run Builder",
+        "color": "#CCFBF1",
+        "textColor": "#115E59"
+      },
+      {
+        "min": 1450,
+        "name": "Table Shaper",
+        "color": "#FEF3C7",
+        "textColor": "#92400E"
+      },
+      {
+        "min": 1600,
+        "name": "Tile Runs Champ",
+        "color": "#1F2340",
+        "textColor": "#FBBF24"
+      }
+    ]
+  },
+  "leaderboard": {
+    "columns": [
+      "rank",
+      "score",
+      "played",
+      "wins",
+      "winRate",
+      "stat:tilesPlayed",
+      "stat:rebuilt"
+    ],
+    "sortBy": "score"
+  },
+  "icon": "assets/icon.svg",
+  "profileStats": [
+    "stat:tilesPlayed",
+    "stat:rebuilt",
+    "winRate"
+  ],
+  "familyTotals": [
+    {
+      "stat": "tilesPlayed",
+      "aggregate": "sum",
+      "label": "Tiles played"
+    },
+    {
+      "stat": "jokersPlayed",
+      "aggregate": "sum",
+      "label": "Jokers played"
+    }
+  ],
+  "banner": "assets/banner-wide.jpg",
+  "howToPlay": {
+    "goal": "Be first to play every tile on your rack.",
+    "steps": [
+      {
+        "title": "Runs and sets",
+        "text": "Runs: 3 or more of one colour in order. Sets: 3 or 4 of one number in different colours."
+      },
+      {
+        "title": "First meld",
+        "text": "Your first play must add up to 30 or more (official)."
+      },
+      {
+        "title": "Rework the table",
+        "text": "Move tiles between groups as long as every group is right when you finish."
+      },
+      {
+        "title": "Can't play? Draw",
+        "text": "Take a tile and your turn ends."
+      }
+    ],
+    "tip": "Your rack stays on your phone. The TV shows the table."
+  },
+  "tv": true,
+  "watch": true
+}

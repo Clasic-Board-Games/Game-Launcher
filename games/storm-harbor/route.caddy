@@ -1,0 +1,5 @@
+# Storm Harbor: https://<site>/play/storm-harbor/ goes to its container, prefix stripped.
+redir /play/storm-harbor /play/storm-harbor/ 308
+handle_path /play/storm-harbor/* {
+	reverse_proxy storm-harbor:2567
+}
