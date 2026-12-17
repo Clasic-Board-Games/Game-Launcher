@@ -111,6 +111,23 @@ capture options, switches devices with `switchActiveDevice` and restarts the mic
 changes, and handles the push-to-talk key. Keep `adaptiveStream: false` there (camera cards are painted
 onto the 3D canvas, so LiveKit would pause them). Launcher side: `public/av.js`.
 
+## Party voice (launcher-level calls)
+
+Players can be in a launcher **party** (docs/PARTY.md): a voice call on the launcher page that keeps
+going across pages and games. While a party is on, the party has the player's mic and the game's own
+voice only listens. Messages between the launcher and the game frame (all `{ fgl: 1, ... }`):
+
+| Direction | Message | Meaning |
+| --- | --- | --- |
+| launcher → game | `{ type: 'party', party: { active, name, tableVoice } }` | Sent on `hello` and on every change. `active` only while the call is really connected. |
+| game → launcher | `{ type: 'party-voice', inTable }` | The game joined (`true`) or left (`false`) its own voice room. Leaving hands the mic back to the party. |
+| game → launcher | `{ type: 'party-table-voice', on }` | The player tapped the game's mic: talk at this table instead (the launcher pauses the party mic and answers with `tableVoice: true`). |
+| game → launcher | `{ type: 'party-ptt', down }` | The talk key or a hold-to-talk button while the party has the mic (key presses inside the frame never reach the launcher). |
+
+Game side: `launcher-av.ts` (`av.party()`, `av.partyHasMic`, `av.onParty()`, `av.useTableVoice()`) and
+`voice.ts` (keeps the mic off while `av.partyHasMic`; its `setMic(true)` from a MIC button asks for table
+voice). The shared `av-dock.ts` shows **MIC: PARTY**. Same files in every game repo.
+
 ## Adding an external game
 
 `games/<id>/manifest.json` with an `external` block and (usually) `openskill` ranking. No

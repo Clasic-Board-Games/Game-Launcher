@@ -21,6 +21,7 @@
   "homepage": "https://github.com/clasic-board-games/game-launcher#readme",
   "dependencies": {
     "express": "^4.22.3",
+    "livekit-client": "^2.26.3",
     "openskill": "^4.1.1",
     "socket.io": "^4.8.4"
   },

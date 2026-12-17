@@ -1,6 +1,7 @@
 // Family game launcher: single-page front end. No build step.
 import { initFriends, attachSocket, reportPresence, topbarButton, bindTopbar, pageFriends, handleClick as friendsClick, handleSubmit as friendsSubmit, reloadFriends, clearFriends, refreshFriends, friendState, addFriendSlot } from './friends.js';
 import { initAv, avRoute, clearAv, pageAudioVideo, openAvPanel, gearSvg } from './av.js';
+import { initParty, attachPartySocket, partyTopbar, bindPartyTop, clearParty } from './party.js';
 import { initPeople, pagePlayers, pageRelativeInvite, loadRelatives, relativesMain, relativesForm, relativesHandlers, presetLink, mountLobbies } from './people.js';
 const S = {
   me: null, family: null, colors: [], hasFamilies: true,
@@ -182,10 +183,12 @@ function renderTop() {
     ${S.playingGame ? `<span class="playing-chip">Playing ${esc(S.playingGame.name)}</span>
       <button type="button" class="fs-btn av-top-btn" id="gameAvBtn" aria-label="Audio and video settings" title="Audio and video settings">${gearSvg(18)}<span class="label">Audio &amp; video</span></button>
       <button type="button" class="fs-btn" id="gameFsBtn">Full screen</button>` : ''}
+    ${partyTopbar()}
     ${topbarButton()}
     <a class="me-chip" href="/me">${av(S.me, 32)}<span>${esc(S.me.name)}</span></a>
   </div>`;
   bindTopbar();
+  bindPartyTop();
   const avBtn = document.getElementById('gameAvBtn');
   if (avBtn) avBtn.onclick = () => openAvPanel();
   const fs = document.getElementById('gameFsBtn');
@@ -803,6 +806,7 @@ async function pageMe() {
       S.socket?.disconnect(); S.socket = null; S.me = null; S.family = null;
       clearFriends();
       clearAv();
+      clearParty();
       go('/', { replace: true });
     },
   });
@@ -842,6 +846,7 @@ function socket() {
     if (S.playOpen) { renderPlayBar(); renderResultsLayer(); }
   });
   attachSocket(s);
+  attachPartySocket(s);
   return s;
 }
 
@@ -1166,6 +1171,7 @@ if (window.self !== window.top) {
 } else {
   initFriends({ S, emit, esc, av, go, toast, gameById, show, games: () => S.games });
   initAv({ S, api, esc, toast, show });
+  initParty({ S, emit, esc, av, go, toast, gameById, games: () => S.games, hostRoom });
   initPeople({ S, api, emit, esc, av, go, toast, show, copy, swatches, pickColor, relDate, boot, addFriendSlot, refreshFriends });
   boot().catch((e) => show(`<div class="card"><h2>Can't reach the server</h2><p class="muted">${esc(e.message)}</p></div>`));
 }
