@@ -284,6 +284,7 @@ Every game has voice, and most have a camera at each seat. All of it runs throug
 | File | What it does |
 | --- | --- |
 | `launcher-av.ts` | Reads the launcher's settings: `av.get()`, `av.onChange(fn)`, `av.open()` (opens the launcher's Audio & video pop-up), `av.useAccount(shared)` at boot, `av.showSummary(el)` for the profile screen, `av.keyLabel()` for the push-to-talk key |
+| `launcher-turn.ts` | Your-turn sounds: call `turnAlerts.report({ key, isMe, name })` from your render whenever a turn is in play (`key` changes every turn), `report(null)` otherwise. The launcher plays the chime from the player's Turn alerts settings (LAUNCHER_SYNC.md, "Turn alerts") |
 | `voice.ts` | One LiveKit room at a time: `voice.join(key, { mic, cam })`, `voice.leave()`, `setMic`, `setCamera`, `setMuted`, `setBlocked`, `isTalking`. Applies device ids, volumes, noise suppression, echo cancellation, auto gain and push-to-talk live, even mid-call |
 | `av-dock.ts` | Optional floating, draggable MIC and CAM dock (with a camera strip when `strip: true`) for games that don't draw their own seat cameras. Used by the older games (Warcrown, Tessera, Last Card and others); copy it from one of those repos |
 
@@ -532,6 +533,7 @@ Most of these have broken a real game before; the rest are launcher rules that f
 - [ ] Signed results through a disk outbox to `/v1/matches`, schema 1, `ranked` + `ladder` correct
 - [ ] Stats keys match the launcher manifest
 - [ ] `launcher-bridge.ts`, `launcher-av.ts`, `voice.ts` copied unchanged; `adaptiveStream: false`
+- [ ] Turn-based? `launcher-turn.ts` copied unchanged and `turnAlerts.report()` called on every turn
 - [ ] `bridge.setTable` on every table render, `takeJoin()` after the lobby connects, avatars and invites in the waiting room, Invite friends button
 - [ ] Mic, Camera and Audio & video gear buttons; seat camera cards or the A/V dock
 - [ ] Desktop 1440 × 900 and sideways phone 844 × 390 layouts, zoom and pan, rotate prompt on upright phones
