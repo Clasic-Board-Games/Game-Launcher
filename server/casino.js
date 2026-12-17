@@ -290,6 +290,11 @@ function createCasino({ db, timeZone = process.env.CASINO_TIME_ZONE || process.e
     return amount;
   }
 
+  /** Moon Points spent at the Prize Counter (server/progress.js). Runs inside its transaction. */
+  function creditPrize(userId, chips, note) {
+    return move(userId, Math.max(0, Math.floor(chips)), 'prize', note || 'Prize Counter').chips;
+  }
+
   /**
    * board 'chips' (bank now) or 'win' (biggest single table result this week).
    * familyId limits it to one family. Only players allowed in the casino are listed.
@@ -316,7 +321,7 @@ function createCasino({ db, timeZone = process.env.CASINO_TIME_ZONE || process.e
       .all(userId, limit).map((r) => ({ ...r, at: new Date(r.at).toISOString() }));
   }
 
-  return { summary, checkin, claim, settle, creditWin, leaderboard, history, today, allowed: casinoAllowed,
+  return { summary, checkin, claim, settle, creditWin, creditPrize, leaderboard, history, today, allowed: casinoAllowed,
     borrow, repay, loanBoard, loanHistory, owedBy, grant, grants };
 }
 

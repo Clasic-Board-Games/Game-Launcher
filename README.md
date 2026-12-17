@@ -144,6 +144,7 @@ scripts/sync-games.js   fetches those into .games/
 docs/GAME_PLUGINS.md    how to write a game plug-in
 docs/FRIENDS.md         friends: who's online, invites, watching
 docs/PARTY.md           party voice: a call that stays on across pages and games
+docs/PROGRESS.md        player levels, XP, quests, badges, Locker and Prize Counter
 docs/AUTO_UPDATE.md     the updater: follows main, waits for empty tables, rolls back
 updater/       the updater container (core.js has the update steps)
 test/          node:test suites
