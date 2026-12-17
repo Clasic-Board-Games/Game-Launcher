@@ -128,6 +128,30 @@ Game side: `launcher-av.ts` (`av.party()`, `av.partyHasMic`, `av.onParty()`, `av
 `voice.ts` (keeps the mic off while `av.partyHasMic`; its `setMic(true)` from a MIC button asks for table
 voice). The shared `av-dock.ts` shows **MIC: PARTY**. Same files in every game repo.
 
+## Turn alerts (your-turn sounds)
+
+Every turn-based game tells the launcher whose turn it is, and the **launcher** plays the sound, so
+one set of settings works in every game. The settings sit with the others on the Audio & video page
+(section "Turn alerts") and are saved in the account (`user_settings` scope `shared`):
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `turnSounds` | `true` | Off mutes every turn alert. |
+| `turnVolume` (0–100) | `70` | Multiplied by `gameVolume`. |
+| `turnPack` | `'chime'` | Your-turn sound: `chime` (Bell chime), `marimba`, `arcade`, `knock`. |
+| `turnOthers` | `'off'` | Someone else's turn: `off` (silent), `tick` (soft note), `name` (reads "Grandpa's turn"). |
+| `turnNames` | `false` | Also say "Your turn" out loud. |
+| `turnVibrate` | `true` | Short double buzz on your turn (phones that allow it; not iPhone). |
+| `turnBlink` | `true` | While the tab is hidden, blink its title, plus a notification if the player allowed them. |
+| `turnNudge` | `15` | Seconds before the chime plays again, softer, if it is still your turn (`0`, `15`, `30`, `60`). |
+
+The game sends `{ fgl: 1, type: 'turn', turn: { key, isMe, name, names } }` when a new turn starts, and
+`turn: null` when nobody is taking a turn (lobby, game over). `key` must change for every new turn
+(seat plus a turn counter), so a player going twice in a row hears the chime again. `names: true` makes a
+kids' game read names out loud even when the player hasn't switched that on (Sugar Trail does).
+Game side: `packages/client/src/launcher-turn.ts` (same file in every game repo), `turnAlerts.report()`
+called from the table's render; repeats are ignored. Launcher side: `public/turn-alerts.js`.
+
 ## Levels and cosmetics
 
 Every finished game earns site-wide XP (details in [PROGRESS.md](PROGRESS.md)). Games don't have to do anything

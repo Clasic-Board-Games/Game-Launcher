@@ -18,6 +18,9 @@ const SHARED_DEFAULTS = {
   micVolume: 80, speakerVolume: 70, gameVolume: 80,
   noiseSuppression: true, echoCancellation: true, autoGainControl: true,
   pushToTalk: false, pttKey: 'Space', joinMuted: false, joinCamera: false,
+  // Turn alerts (public/turn-alerts.js): the launcher plays them, games only report whose turn it is.
+  turnSounds: true, turnVolume: 70, turnPack: 'chime', turnOthers: 'off',
+  turnNames: false, turnVibrate: true, turnBlink: true, turnNudge: 15,
 };
 const MAX_SETTINGS_BYTES = 16 * 1024;
 

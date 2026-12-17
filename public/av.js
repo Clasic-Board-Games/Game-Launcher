@@ -12,12 +12,15 @@
 //     game about every change. The launcher also posts { fgl: 1, type: 'av', settings } to the
 //     game frame. A game asks for this panel with { fgl: 1, type: 'av-open' }.
 // The game side is launcher-av.ts in each game repo; see docs/LAUNCHER_SYNC.md, "Audio & video".
+import { TURN_DEFAULTS, TURN_PACKS, TURN_OTHERS, TURN_NUDGES, initTurnAlerts, turnSettings, playMine, playOther, say, askNotifications, clearTurn } from './turn-alerts.js';
+
 let C; // helpers from app.js: S, api, esc, toast, show
 
 export const AV_ACCOUNT_DEFAULTS = {
   speakerVolume: 70, gameVolume: 80, micVolume: 80,
   noiseSuppression: true, echoCancellation: true, autoGainControl: true,
   pushToTalk: false, pttKey: 'Space', joinMuted: false, joinCamera: false,
+  ...TURN_DEFAULTS, // Turn alerts (turn-alerts.js)
 };
 const DEVICE_DEFAULTS = { micId: '', speakerId: '', camId: '', micLabel: '', speakerLabel: '', camLabel: '' };
 const KINDS = { micId: 'audioinput', speakerId: 'audiooutput', camId: 'videoinput' };
@@ -144,6 +147,7 @@ window.addEventListener('message', (e) => {
 // ---------- setup ----------
 export function initAv(ctx) {
   C = ctx;
+  initTurnAlerts(() => A.account);
   A.layer = document.createElement('div');
   A.layer.className = 'av-layer';
   A.layer.innerHTML = `<button type="button" class="av-bubble" id="avBubble" aria-label="Audio and video settings" title="Audio and video settings">${gearSvg(22)}</button>`;
@@ -166,7 +170,7 @@ export function avRoute() {
 }
 
 /** Forget the signed-in user's settings (sign out). */
-export function clearAv() { A.loadedFor = null; A.account = { ...AV_ACCOUNT_DEFAULTS }; closeAvPanel(); }
+export function clearAv() { clearTurn(); A.loadedFor = null; A.account = { ...AV_ACCOUNT_DEFAULTS }; closeAvPanel(); }
 
 export const gearSvg = (size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"></path></svg>`;
 
@@ -282,6 +286,22 @@ function panelHtml() {
         ${check('joinMuted', a.joinMuted, 'Join tables with my mic muted', 'Unmute yourself when you are ready to talk.')}
         ${check('joinCamera', a.joinCamera, 'Turn my camera on when I join a table', 'Only in games that show cameras.')}
       </section>
+      <section class="card stack av-turn">
+        <h2>🔔 Turn alerts</h2>
+        <p class="tiny muted" style="margin:0">Every turn-based game plays these when it is your turn.</p>
+        ${check('turnSounds', a.turnSounds, 'Play turn sounds', 'Off mutes every turn alert.')}
+        <label class="field av-slider">Turn sound volume<span class="av-range"><input type="range" min="0" max="100" step="5" data-acc="turnVolume" value="${Number(a.turnVolume)}"><output>${Number(a.turnVolume)}%</output></span></label>
+        <div class="av-packs" role="radiogroup" aria-label="Sound for your turn">
+          ${TURN_PACKS.map(([id, name, hint]) => `<label class="av-pack"><input type="radio" name="turnPack" data-acc="turnPack" value="${id}" ${a.turnPack === id ? 'checked' : ''}><span><b>${name}</b><span class="tiny muted">${hint}</span></span></label>`).join('')}
+        </div>
+        <label class="field">When it is someone else's turn<select data-acc="turnOthers">${TURN_OTHERS.map(([id, name]) => `<option value="${id}" ${a.turnOthers === id ? 'selected' : ''}>${name}</option>`).join('')}</select></label>
+        ${check('turnNames', a.turnNames, 'Say "Your turn" out loud', 'Uses your browser\'s voice after the chime.')}
+        ${check('turnVibrate', a.turnVibrate, 'Buzz my phone', 'A short double buzz on your turn (Android phones).')}
+        ${check('turnBlink', a.turnBlink, 'Blink the tab when I am in another tab', 'The tab title blinks until you come back.')}
+        <label class="field">Remind me if I forget<select data-acc="turnNudge">${TURN_NUDGES.map(([n, name]) => `<option value="${n}" ${a.turnNudge === n ? 'selected' : ''}>${name}</option>`).join('')}</select></label>
+        <div class="row"><button type="button" class="btn sm soft" data-av="turn-test">Play my turn sound</button>
+          ${'Notification' in window && Notification.permission !== 'granted' ? '<button type="button" class="btn sm soft" data-av="turn-notify">Also show a pop-up in other tabs</button>' : ''}</div>
+      </section>
     </div>
     <p class="small av-saved" aria-live="polite" style="margin:4px 0 0">Changes save as you make them.</p>
   </div>`;
@@ -297,6 +317,15 @@ function bindPanel(el) {
       const label = t.value ? (A.devices.find((d) => d.deviceId === t.value)?.label || '') : '';
       setDevice({ [t.dataset.dev]: t.value, [t.dataset.dev.replace('Id', 'Label')]: label });
       restartTests(t.dataset.dev);
+      return;
+    }
+    if (t.dataset.acc && (t.type === 'radio' || t.tagName === 'SELECT')) {
+      const key = t.dataset.acc, val = key === 'turnNudge' ? Number(t.value) : t.value;
+      setAccount({ [key]: val });
+      const ts = turnSettings(A.account);
+      if (key === 'turnPack') playMine(ts);
+      if (key === 'turnOthers' && val === 'tick') playOther(ts);
+      if (key === 'turnOthers' && val === 'name') say(ts, "Grandpa's turn");
       return;
     }
     if (t.dataset.acc && t.type === 'checkbox') {
@@ -321,6 +350,8 @@ function bindPanel(el) {
     if (act === 'mic') toggleMic();
     if (act === 'cam') toggleCam();
     if (act === 'sound') testSound();
+    if (act === 'turn-test') { const ts = turnSettings(A.account); playMine({ ...ts, turnVolume: ts.turnSounds ? ts.turnVolume : 0 }); if (!ts.turnSounds) C.toast('Turn sounds are off. Switch on "Play turn sounds" first.'); else if (ts.turnNames) say(ts, 'Your turn', 650); }
+    if (act === 'turn-notify') askNotifications().then((p) => { if (p === 'granted') { b.remove(); C.toast('Done. You will get a pop-up on your turn while you are in another tab.'); } else C.toast('The browser said no. You can allow notifications for this site in the address bar.', { error: true }); });
     if (act === 'key') { A.capturing = true; el.querySelector('.av-key').textContent = 'press a key…'; b.textContent = 'Press Esc to cancel'; }
   });
   fillDevices();

@@ -103,7 +103,7 @@ test('external game sync: tokens, settings, results, ratings', async (t) => {
 
   // Settings: defaults, merge, unknown keys kept, shared settings visible to the launcher's own page.
   let s = await dadApi('GET', `/me/settings?game=${GAME}`);
-  assert.deepEqual(s.body, { shared: { micVolume: 80, speakerVolume: 70, gameVolume: 80, noiseSuppression: true, echoCancellation: true, autoGainControl: true, pushToTalk: false, pttKey: 'Space', joinMuted: false, joinCamera: false }, game: {} });
+  assert.deepEqual(s.body, { shared: { micVolume: 80, speakerVolume: 70, gameVolume: 80, noiseSuppression: true, echoCancellation: true, autoGainControl: true, pushToTalk: false, pttKey: 'Space', joinMuted: false, joinCamera: false, turnSounds: true, turnVolume: 70, turnPack: 'chime', turnOthers: 'off', turnNames: false, turnVibrate: true, turnBlink: true, turnNudge: 15 }, game: {} });
   s = await dadApi('PUT', `/me/settings?game=${GAME}`, { shared: { micVolume: 40 }, game: { avatar: 'tower', futureKey: [1, 2] } });
   assert.equal(s.body.shared.micVolume, 40);
   assert.equal(s.body.shared.speakerVolume, 70);
@@ -123,6 +123,11 @@ test('external game sync: tokens, settings, results, ratings', async (t) => {
   av = await dad('PUT', '/me/settings', { shared: { pttKey: '<script>' } });
   assert.equal(av.shared.pttKey, 'KeyV');
   assert.equal((await dadApi('GET', `/me/settings?game=${GAME}`)).body.shared.pttKey, 'KeyV');
+  // Turn alerts: only the listed choices are kept.
+  av = await dad('PUT', '/me/settings', { shared: { turnPack: 'marimba', turnOthers: 'name', turnNudge: 30, turnVolume: 55, turnSounds: false } });
+  assert.deepEqual([av.shared.turnPack, av.shared.turnOthers, av.shared.turnNudge, av.shared.turnVolume, av.shared.turnSounds], ['marimba', 'name', 30, 55, false]);
+  av = await dad('PUT', '/me/settings', { shared: { turnPack: 'siren', turnOthers: 1, turnNudge: 7 } });
+  assert.deepEqual([av.shared.turnPack, av.shared.turnOthers, av.shared.turnNudge], ['marimba', 'name', 30]);
 
   // Results: bad signature, then a ranked match with a bot.
   const result = {
