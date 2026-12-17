@@ -36,7 +36,7 @@ function signatureOk(header, rawBody, secret) {
   return crypto.timingSafeEqual(want, Buffer.from(m[2], 'hex'));
 }
 
-function createSyncApi({ db, games, tokens, casino = createCasino({ db }), log = console }) {
+function createSyncApi({ db, games, tokens, casino = createCasino({ db }), progress = null, log = console }) {
   const api = express.Router();
   const external = () => [...games.values()].filter((g) => g.manifest.kind === 'external');
 
@@ -84,7 +84,12 @@ function createSyncApi({ db, games, tokens, casino = createCasino({ db }), log =
   });
 
   api.get('/me', player, (req, res) => {
-    res.json({ id: String(req.player.id), displayName: req.player.name, color: req.player.color, role: req.player.role, avatar: avatarUrl(req.player) });
+    const me = { id: String(req.player.id), displayName: req.player.name, color: req.player.color, role: req.player.role, avatar: avatarUrl(req.player) };
+    // Site-wide level and the looks the player picked in the Locker (docs/PROGRESS.md). Games may draw them.
+    if (progress) {
+      try { Object.assign(me, progress.gameLook(req.player.id, req.tokenGame)); } catch (e) { log.warn('[sync] progress look', e.message); }
+    }
+    res.json(me);
   });
 
   // Settings: `shared` is used by every game (mic, camera, volume); `game` belongs to one game.
@@ -257,6 +262,23 @@ function createSyncApi({ db, games, tokens, casino = createCasino({ db }), log =
         .run(key, id, localId, JSON.stringify(out), Date.now());
       return out;
     });
+    // Site-wide XP, quests and badges (docs/PROGRESS.md). Its own transaction; never fails the result.
+    let xp;
+    if (progress && humans.length) {
+      try {
+        const got = progress.recordMatch({
+          gameId: id, ref: key, startedAt, endedAt,
+          players: humans.map((h) => ({ userId: h.user.id, place: h.place, leftEarly: !!h.seat.leftEarly, bots: r.seats.filter((s) => s.bot).length })),
+        });
+        xp = Object.entries(got).map(([uid, v]) => ({ playerId: String(uid), gained: v.gained, level: v.level, levelsReached: v.levelsReached, breakdown: v.breakdown }));
+      } catch (e) { log.error('[sync] could not record XP', e); }
+    }
+    if (xp && xp.length) {
+      // Keep it with the stored reply so a retry of the same result gets the same answer.
+      const full = { ...reply, xp };
+      db.prepare('UPDATE external_results SET reply = ? WHERE match_key = ?').run(JSON.stringify(full), key);
+      return res.status(201).json(full);
+    }
     res.status(201).json(reply);
   });
 
@@ -321,6 +343,10 @@ function createSyncApi({ db, games, tokens, casino = createCasino({ db }), log =
     }
     try {
       const r = casino.settle(b.ref, entries, req.game.manifest.id);
+      // 5 XP a round, at most 300 a day, never by bet size (docs/PROGRESS.md).
+      if (progress && !r.duplicate && entries.length) {
+        try { progress.recordCasinoRound(`${req.game.manifest.id}:${b.ref}`, entries.map((e) => e.userId)); } catch (e) { log.error('[casino] could not record XP', e); }
+      }
       const balances = {};
       for (const [k, v] of Object.entries(r.balances)) balances[String(k)] = v;
       const loans = {};

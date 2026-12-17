@@ -30,7 +30,7 @@ This page says how the launcher implements it and how to connect the two.
 | --- | --- | --- |
 | `GET /jwks.json` | game server | Public keys for player tokens |
 | `POST /games/:game/token` | game page, Bearer | New token before the old one expires |
-| `GET /me` | game page, Bearer | `{ id, displayName, color, role }` |
+| `GET /me` | game page, Bearer | `{ id, displayName, color, role, avatar, level, title, pinnedBadges, look, cosmetics, emotes }` (see [Levels and cosmetics](#levels-and-cosmetics)) |
 | `GET` / `PUT /me/settings?game=` | game page, Bearer | `{ shared, game }`; PUT merges, unknown keys are kept. A token only reaches its own game's settings |
 | `GET /me/stats?game=` | game page, Bearer | Ladders, overall, casual record, last 25 matches |
 | `GET /leaderboards/:game/:ladder` | game page, Bearer | Leaderboard for one ladder: everyone on the site, rows carry `familyName`. `?scope=family` for the caller's family only |
@@ -127,6 +127,40 @@ voice only listens. Messages between the launcher and the game frame (all `{ fgl
 Game side: `launcher-av.ts` (`av.party()`, `av.partyHasMic`, `av.onParty()`, `av.useTableVoice()`) and
 `voice.ts` (keeps the mic off while `av.partyHasMic`; its `setMic(true)` from a MIC button asks for table
 voice). The shared `av-dock.ts` shows **MIC: PARTY**. Same files in every game repo.
+
+## Levels and cosmetics
+
+Every finished game earns site-wide XP (details in [PROGRESS.md](PROGRESS.md)). Games don't have to do anything
+for that: the launcher reads the result you already send to `POST /matches`. Send `leftEarly: true` on a seat for
+someone who left (they get no XP) and keep `startedAt`/`endedAt` honest (XP counts minutes played, up to 30).
+The `POST /matches` reply now has an `xp` list (`playerId`, `gained`, `level`, `levelsReached`, `breakdown`) if you
+want to show it; the launcher shows its own XP toast and level-up either way. Casino rounds sent to
+`POST /casino/settle` earn 5 XP each (300 a day at most, never by bet size).
+
+`GET /me` also tells a game what the player picked in the Locker:
+
+```json
+{
+  "level": 12, "title": "Rookie", "pinnedBadges": ["first-win"],
+  "look": { "avatar": "fox", "frame": "bronze", "frameColor": null },
+  "avatar": "data:image/svg+xml;...",
+  "cosmetics": {
+    "table-theme": { "id": "table-theme:space", "name": "Space Station", "art": { "t": "theme", "c": ["#0B1024", "#1E293B", "#64748B", "#22D3EE"] } },
+    "card-back": { "id": "card-back:moon", "name": "Moonlit", "art": { "t": "cardback", "p": "moon" } },
+    "dice": { ... }, "pawn": { ... },
+    "casino-felt": { ... }, "casino-chips": { ... }, "casino-dice": { ... }, "casino-back": { ... },
+    "game": { "id": "game-kingfall:marble", "name": "Marble", "art": { "t": "chess", "a": ["#F8FAFC", "#334155", "#E5E7EB", "#64748B"] } }
+  },
+  "emotes": [{ "icon": "smile", "text": "Nice!" }]
+}
+```
+
+- `avatar` is now the animated avatar (with frame) when the player picked one. It's still a data URL for `<img>`.
+- `cosmetics.game` is this game's own item (see `GAME_ITEMS` in `server/rewards-catalog.js`), present only for
+  games that have one. The table theme and casino felt are the host's / first seat's pick; the rest are each
+  player's own. Colours are in `art`, so a game can tint its pieces without new art files.
+- Draw what you support and ignore the rest. Unknown or missing items mean "use your normal look".
+- Emotes are preset lines only (no free typing), so they are safe for kid accounts.
 
 ## Adding an external game
 

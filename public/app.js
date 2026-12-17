@@ -2,9 +2,10 @@
 import { initFriends, attachSocket, reportPresence, topbarButton, bindTopbar, pageFriends, handleClick as friendsClick, handleSubmit as friendsSubmit, reloadFriends, clearFriends, refreshFriends, friendState, addFriendSlot } from './friends.js';
 import { initAv, avRoute, clearAv, pageAudioVideo, openAvPanel, gearSvg } from './av.js';
 import { initParty, attachPartySocket, partyTopbar, bindPartyTop, clearParty } from './party.js';
+import { initRewards, loadProgress, clearProgress, levelChip, attachRewardsSocket, pageRewards, pageLocker, pagePrizes, profileLevelHtml, familyPrizeState } from './rewards.js';
 import { initPeople, pagePlayers, pageRelativeInvite, loadRelatives, relativesMain, relativesForm, relativesHandlers, presetLink, mountLobbies } from './people.js';
 const S = {
-  me: null, family: null, colors: [], hasFamilies: true,
+  me: null, family: null, colors: [], hasFamilies: true, progress: null, looks: {},
   games: [], socket: null, room: null, roomCode: null, game: null, playOpen: false, endArmed: false,
 };
 
@@ -16,7 +17,12 @@ const $toasts = document.getElementById('toasts');
 // ---------- helpers ----------
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const initial = (name) => esc((name || '?').trim().charAt(0).toUpperCase());
-const av = (u, size = 36) => `<span class="av" aria-hidden="true" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.45)}px;background:${esc(u.color)}">${initial(u.name)}</span>`;
+// A player's picture: their animated avatar and frame when they picked one in the Locker, else their initial.
+const av = (u, size = 36) => {
+  const look = S.looks?.[u.id ?? u.userId];
+  if (look && window.LvAvatars && (look.avatar !== 'letter' || look.frame)) return `<span class="av av-lv" aria-hidden="true" style="width:${size}px;height:${size}px">${window.LvAvatars.svg(u, look)}</span>`;
+  return `<span class="av" aria-hidden="true" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.45)}px;background:${esc(u.color)}">${initial(u.name)}</span>`;
+};
 const rankBadge = (r) => (r ? `<span class="badge" style="background:${esc(r.color)};color:${esc(r.textColor)}">${esc(r.label)}</span>` : '');
 const roleLabel = { parent: 'Parent', player: 'Player', kid: 'Kid account (PIN sign-in)', guest: 'Guest' };
 const gameById = (id) => S.games.find((g) => g.id === id);
@@ -139,6 +145,9 @@ const routes = [
   [/^\/rankings$/, () => pageRankings()],
   [/^\/family$/, () => pageFamily()],
   [/^\/me$/, () => pageMe()],
+  [/^\/rewards$/, () => pageRewards()],
+  [/^\/locker$/, () => pageLocker()],
+  [/^\/prizes$/, () => pagePrizes()],
   [/^\/settings\/audio-video$/, () => pageAudioVideo()],
   [/^\/friends$/, () => pageFriends()],
   [/^\/room\/([A-Za-z0-9]+)$/, (m) => pageRoom(m[1].toUpperCase())],
@@ -185,6 +194,7 @@ function renderTop() {
       <button type="button" class="fs-btn" id="gameFsBtn">Full screen</button>` : ''}
     ${partyTopbar()}
     ${topbarButton()}
+    ${levelChip()}
     <a class="me-chip" href="/me">${av(S.me, 32)}<span>${esc(S.me.name)}</span></a>
   </div>`;
   bindTopbar();
@@ -629,6 +639,7 @@ async function pagePlayer(id) {
         ${d.casino ? `<div title="Paper Moon Casino chip bank (play money)"><div class="tiny muted" style="font-weight:800">Casino chips</div><div style="font-size:24px;font-weight:800">${fmt('number', d.casino.chips)}</div>${d.casino.streak ? `<div class="tiny muted" style="font-weight:800">${d.casino.streak}-day streak</div>` : ''}</div>` : ''}
         <div title="One OpenSkill rating across every ranked game with two or more people, compared with everyone on the site"><div class="tiny muted" style="font-weight:800">Overall rank</div><div style="font-size:24px;font-weight:800">${d.overall ? fmt('number', d.overall.rating) : '—'}</div>${d.overallPosition ? `<div class="tiny muted" style="font-weight:800">#${d.overallPosition} of ${d.overallOf}</div>` : ''}</div>
       </div></div>
+    <div id="lvProfile"></div>
     <div class="card tight">
       <h2 style="padding:12px 14px 0">Ranks by game</h2>
       <p class="small muted" style="margin:2px 14px 12px">Each game ranks players its own way. The launcher shows whatever each game reports.</p>
@@ -644,6 +655,8 @@ async function pagePlayer(id) {
       <div style="flex:1"><div style="font-weight:800">${esc(m.game)}: ${matchPlayers(m)}</div>
       <div class="tiny muted">${relDate(m.endedAt)}${m.ranked ? '' : ' · unranked'}${m.summary?.text ? ' · ' + esc(m.summary.text) : ''}</div></div></div>`).join('')}</div>` : ''}`, {
   });
+  // Site-wide level, title and badges (docs/PROGRESS.md).
+  profileLevelHtml(p.id).then((html) => { const el = document.getElementById('lvProfile'); if (el) el.innerHTML = html; }).catch(() => {});
 }
 // The friend button on someone's profile: nothing for your own family or yourself.
 function F_state(p) {
@@ -676,7 +689,7 @@ async function pageFamily(lastInvite) {
   const parent = S.me.role === 'parent';
   const linkTo = new URLSearchParams(location.search).get('link');
   if (linkTo && parent) presetLink(linkTo);
-  const [fam, rel] = await Promise.all([api('GET', '/family'), loadRelatives()]);
+  const [fam, rel, prizeOff] = await Promise.all([api('GET', '/family'), loadRelatives(), parent ? familyPrizeState() : {}]);
   // Only offer the kids' casino switch when this launcher has a casino.
   if (parent && S.casinoTile === undefined) S.casinoTile = (await api('GET', '/games').catch(() => ({ games: [] }))).games.some((g) => g.casino);
   const hub = parent ? await api('GET', '/hub/link').catch(() => null) : null;
@@ -684,6 +697,7 @@ async function pageFamily(lastInvite) {
     <div style="flex:1 1 160px"><div style="font-weight:800;font-size:17px">${esc(m.name)}${m.id === S.me.id ? ' (you)' : ''}</div><div class="small muted">${esc(roleLabel[m.role])}</div></div>
     <a class="btn sm soft" href="/players/${m.id}">Stats</a>
     ${parent && m.role === 'kid' && S.casinoTile ? `<button class="btn sm ${m.casinoEnabled ? 'amber' : 'soft'}" data-act="casinoSwitch" data-id="${m.id}" data-on="${m.casinoEnabled ? 1 : 0}" aria-pressed="${m.casinoEnabled}" title="Paper Moon Casino uses play chips only. Off: ${esc(m.name)} doesn't see the casino at all.">Casino: ${m.casinoEnabled ? 'On' : 'Off'}</button>` : ''}
+    ${parent && m.role === 'kid' ? `<button class="btn sm ${prizeOff[m.id] ? 'soft' : 'amber'}" data-act="prizeSwitch" data-id="${m.id}" data-on="${prizeOff[m.id] ? 0 : 1}" aria-pressed="${!prizeOff[m.id]}" title="Where Moon Points from leveling up are spent. Off: ${esc(m.name)} still earns points but can't spend them.">Prize Counter: ${prizeOff[m.id] ? 'Off' : 'On'}</button>` : ''}
     ${parent && m.hasPin ? `<details><summary class="btn sm soft" style="list-style:none">Change PIN</summary>
       <form class="row" data-submit="setPin" style="margin-top:8px"><input type="hidden" name="id" value="${m.id}">
       <label class="sr-only" for="pin-${m.id}">New PIN for ${esc(m.name)}</label>
@@ -742,6 +756,12 @@ async function pageFamily(lastInvite) {
       toast(on ? 'Casino switched on. Play chips only, never real money.' : 'Casino switched off. It is hidden for them now.', { ms: 3500 });
       await pageFamily();
     },
+    prizeSwitch: async (el) => {
+      const on = el.dataset.on !== '1';
+      await api('PATCH', `/progress/kids/${el.dataset.id}`, { prizeCounter: on });
+      toast(on ? 'Prize Counter switched on.' : 'Prize Counter switched off. They still earn Moon Points.', { ms: 3500 });
+      await pageFamily();
+    },
     deny: async (el) => { await api('DELETE', `/members/${el.dataset.id}`); await pageFamily(); },
     cancelInvite: async (el) => { await api('DELETE', `/invites/${el.dataset.token}`); await pageFamily(); },
     copyInvite: (el) => copy(`${location.origin}/join/${el.dataset.token}`),
@@ -790,6 +810,11 @@ async function pageMe() {
       <p class="small muted" style="margin:0">Your microphone, speakers, camera, volumes and push-to-talk, set once for every game.</p>
       <a class="btn outline" href="/settings/audio-video" style="align-self:flex-start">${gearSvg(18)} Audio &amp; video settings</a>
     </div>
+    <div class="card stack" style="margin-top:16px">
+      <h2>Level and rewards</h2>
+      <p class="small muted" style="margin:0">Your level, quests, badges, animated avatars and the Prize Counter.</p>
+      <div class="row" style="gap:8px"><a class="btn outline" href="/rewards">Rewards</a><a class="btn outline" href="/locker">Locker</a><a class="btn outline" href="/prizes">Prize Counter</a></div>
+    </div>
     <div class="row" style="margin-top:16px;justify-content:space-between">
       <a class="btn outline" href="/players/${S.me.id}">See my stats</a>
       <button class="btn soft" data-act="logout">Sign out</button>
@@ -807,6 +832,7 @@ async function pageMe() {
       clearFriends();
       clearAv();
       clearParty();
+      clearProgress();
       go('/', { replace: true });
     },
   });
@@ -847,6 +873,7 @@ function socket() {
   });
   attachSocket(s);
   attachPartySocket(s);
+  attachRewardsSocket(s);
   return s;
 }
 
@@ -1152,7 +1179,7 @@ async function boot(path) {
   S.me = me.user; S.family = me.family || null; S.colors = me.colors; S.hasFamilies = me.hasFamilies;
   if (S.me) {
     socket();
-    await refreshFamilyCache();
+    await Promise.all([refreshFamilyCache(), loadProgress()]);
     if (!S.games.length) S.games = (await api('GET', '/games').catch(() => ({ games: [] }))).games;
     document.title = brand();
   }
@@ -1160,7 +1187,7 @@ async function boot(path) {
 }
 
 // Keep the room's lobby fresh when people join the family mid-session.
-window.addEventListener('focus', () => { if (S.me) { refreshFamilyCache(); reloadFriends(); } });
+window.addEventListener('focus', () => { if (S.me) { refreshFamilyCache(); reloadFriends(); loadProgress().then(() => renderTop()); } });
 
 // The launcher never runs inside a frame. If it lands in one (a game's address that
 // fell back to the launcher, or any page framed by mistake), show a short note
@@ -1172,6 +1199,7 @@ if (window.self !== window.top) {
   initFriends({ S, emit, esc, av, go, toast, gameById, show, games: () => S.games });
   initAv({ S, api, esc, toast, show });
   initParty({ S, emit, esc, av, go, toast, gameById, games: () => S.games, hostRoom });
+  initRewards({ S, api, esc, go, toast, show, renderTop: () => renderTop(), games: () => S.games });
   initPeople({ S, api, emit, esc, av, go, toast, show, copy, swatches, pickColor, relDate, boot, addFriendSlot, refreshFriends });
   boot().catch((e) => show(`<div class="card"><h2>Can't reach the server</h2><p class="muted">${esc(e.message)}</p></div>`));
 }
