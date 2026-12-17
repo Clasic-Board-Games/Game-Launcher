@@ -1,0 +1,38 @@
+# Paper Moon Casino's container: one server for every casino table. Included from the launcher's
+# docker-compose.yml, with paths relative to the launcher folder. scripts/setup.sh checks the code out
+# into game-src/paper-moon.
+# source: https://github.com/Clasic-Board-Games/Casino.git main
+# Only starts when COMPOSE_PROFILES in .env includes "paper-moon".
+services:
+  paper-moon:
+    profiles: [paper-moon]
+    build:
+      context: ${PAPER_MOON_SRC:-./game-src/paper-moon}
+      dockerfile: deploy/Dockerfile
+      args:
+        VITE_BASE: /play/paper-moon/   # the page is served under this path
+    image: paper-moon:local
+    restart: unless-stopped
+    # Exactly one copy: tables and unsettled bets live in memory.
+    depends_on:
+      - launcher
+    environment:
+      PORT: 2567
+      DATA_DIR: /data
+      CLIENT_ORIGINS: https://${SITE_ADDRESS:-games.hardynetworks.net}
+      LAUNCHER_API_URL: http://launcher:3000/api
+      LAUNCHER_JWKS_URL: http://launcher:3000/api/v1/jwks.json
+      LAUNCHER_ISSUER: ${LAUNCHER_ISSUER:-family-game-launcher}
+      LAUNCHER_AUDIENCE: paper-moon
+      LAUNCHER_RESULT_SECRET: ${GAME_RESULT_SECRET_PAPER_MOON:-}   # empty = the launcher refuses its chip moves
+      # Shared voice server (voice/compose.yml).
+      LIVEKIT_URL: wss://${VOICE_ADDRESS:-voice.hardynetworks.net}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-family}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
+    volumes:
+      - paper-moon-data:/data   # chip settlements waiting to be sent, reports
+    expose:
+      - "2567"
+
+volumes:
+  paper-moon-data:

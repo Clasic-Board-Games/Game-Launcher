@@ -5,7 +5,7 @@ const $dialog = document.getElementById('dialog');
 const $toasts = document.getElementById('toasts');
 const $live = document.getElementById('liveDot');
 
-const S = { colors: [], families: [], users: [], filters: { q: '', family: '', status: '' }, timer: null };
+const S = { colors: [], families: [], users: [], filters: { q: '', family: '', status: '' }, timer: null, updSel: null, updAttention: 0 };
 
 // ---------- helpers ----------
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -75,6 +75,8 @@ const ICONS = {
   users: '<circle cx="9" cy="8" r="4" fill="currentColor"/><path d="M1 21a8 8 0 0 1 16 0z" fill="currentColor"/><circle cx="18" cy="7" r="3" fill="currentColor" opacity=".6"/><path d="M17 13a6 6 0 0 1 6 8h-4a10 10 0 0 0-2-8z" fill="currentColor" opacity=".6"/>',
   families: '<path d="M12 3 2 11h3v9h5v-6h4v6h5v-9h3z" fill="currentColor"/>',
   games: '<rect x="2" y="7" width="20" height="11" rx="5" fill="currentColor"/><path d="M7 10v5M4.5 12.5h5" stroke="#1F2340" stroke-width="2"/><circle cx="16" cy="11" r="1.4" fill="#1F2340"/><circle cx="18.5" cy="13.5" r="1.4" fill="#1F2340"/>',
+  updates: '<path d="M20 12a8 8 0 1 1-2.3-5.6" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M20 3v5h-5" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+ casino: '<circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" fill="none"/><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3" stroke="currentColor" stroke-width="2"/>',
   server: '<rect x="3" y="3" width="18" height="7" rx="2" fill="currentColor"/><rect x="3" y="14" width="18" height="7" rx="2" fill="currentColor"/><circle cx="7" cy="6.5" r="1.3" fill="#1F2340"/><circle cx="7" cy="17.5" r="1.3" fill="#1F2340"/>',
 };
 const PAGES = [
@@ -83,15 +85,17 @@ const PAGES = [
   ['users', 'Players', '/admin/users'],
   ['families', 'Families', '/admin/families'],
   ['games', 'Games', '/admin/games'],
+  ['casino', 'Casino chips', '/admin/casino'],
   ['server', 'Server load', '/admin/server'],
+  ['updates', 'Updates', '/admin/updates'],
 ];
-const pageFns = { overview: pageOverview, live: pageLive, users: pageUsers, families: pageFamilies, games: pageGames, server: pageServer };
+const pageFns = { overview: pageOverview, live: pageLive, users: pageUsers, families: pageFamilies, games: pageGames, casino: pageCasino, server: pageServer, updates: pageUpdates };
 let current = 'overview';
 let onlineCount = null;
 
 function renderNav() {
   $nav.innerHTML = PAGES.map(([id, label, href]) => `<a href="${href}" data-page="${id}"${id === current ? ' class="on" aria-current="page"' : ''}>
-    <svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[id]}</svg>${label}${id === 'live' && onlineCount ? `<span class="count">${onlineCount}</span>` : ''}</a>`).join('');
+    <svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[id]}</svg>${label}${id === 'live' && onlineCount ? `<span class="count">${onlineCount}</span>` : ''}${id === 'updates' && S.updAttention ? `<span class="count">${S.updAttention}</span>` : ''}</a>`).join('');
 }
 function pageFromPath() {
   const seg = location.pathname.replace(/^\/admin\/?/, '').split('/')[0];
@@ -120,7 +124,7 @@ async function route({ quiet = false } = {}) {
     if (!quiet) $view.innerHTML = `<div class="card"><h2>Couldn’t load this page</h2><p class="muted">${esc(e.message)}</p></div>`;
   }
   // Live pages refresh themselves (paused while a dialog is open).
-  const every = { overview: 15000, live: 5000, server: 5000, games: 30000 }[current];
+  const every = { overview: 15000, live: 5000, server: 5000, games: 30000, updates: 5000 }[current];
   if (every) S.timer = setInterval(() => { if ($dialog.hidden && !document.hidden) route({ quiet: true }); }, every);
 }
 
@@ -254,7 +258,7 @@ async function pageLive() {
 // ---------- Users ----------
 async function loadUsers() {
   const [u, f] = await Promise.all([api('GET', '/users'), api('GET', '/families')]);
-  S.users = u.users; S.colors = u.colors; S.families = f.families;
+  S.users = u.users; S.colors = u.colors; S.families = f.families; S.library = f.library;
 }
 async function pageUsers({ quiet } = {}) {
   if (!quiet) await loadUsers();
@@ -290,6 +294,83 @@ function renderUsers() {
   fq.oninput = () => { f.q = fq.value; const pos = fq.selectionStart; renderUsers(); const el = document.getElementById('fq'); el.focus(); el.setSelectionRange(pos, pos); };
   document.getElementById('ff').onchange = (e) => { f.family = e.target.value; history.replaceState(null, '', f.family ? `/admin/users?family=${f.family}` : '/admin/users'); renderUsers(); };
   document.getElementById('fs').onchange = (e) => { f.status = e.target.value; renderUsers(); };
+}
+
+// ---------- casino chips ----------
+// Paper Moon play chips: every wallet, what it owes the bank, and admin grants (reason required, logged).
+async function pageCasino() {
+  const d = await api('GET', '/casino');
+  S.casino = d;
+  renderCasino();
+}
+function renderCasino() {
+  const d = S.casino; const t = d.totals;
+  const q = (S.casinoQ || '').toLowerCase();
+  const list = d.wallets.filter((w) => !q || `${w.name} ${w.family}`.toLowerCase().includes(q));
+  $view.innerHTML = `${head('Casino chips', 'Paper Moon play chips. Add chips to anyone’s wallet. Every grant needs a reason and is logged below.', '<button class="btn primary" data-act="grant">+ Add chips</button>')}
+  <div class="grid g4">
+    <div class="card stat accent"><div class="label">Chips in wallets</div><div class="value num">${n(t.chips)}</div><div class="sub">across ${n(t.wallets)} wallet${t.wallets === 1 ? '' : 's'}</div></div>
+    <div class="card stat"><div class="label">Owed to the bank</div><div class="value num">${n(t.owed)}</div><div class="sub">${n(t.loaners)} player${t.loaners === 1 ? '' : 's'} with a loan out</div></div>
+    <div class="card stat"><div class="label">Admin grants, 7 days</div><div class="value num">${n(t.grants7d)}</div><div class="sub">${n(t.grantCount7d)} grant${t.grantCount7d === 1 ? '' : 's'}</div></div>
+    <div class="card stat"><div class="label">Free chips, 24 h</div><div class="value num">${n(t.free24h)}</div><div class="sub">welcome, top-ups, rescues and streaks</div></div>
+  </div>
+  <div class="grid g21" style="margin-top:16px">
+    <div class="card"><div class="row" style="margin-bottom:10px"><h2 style="margin:0">Wallets</h2><span class="spacer"></span><input type="search" id="cq" placeholder="Search name or family" value="${esc(S.casinoQ || '')}" style="max-width:240px"></div>
+      <div class="table-wrap">${list.length ? `<table><thead><tr><th>Player</th><th style="text-align:right">Wallet</th><th style="text-align:right">Loan owed</th><th>Last grant</th><th></th></tr></thead><tbody>
+      ${list.map((w) => `<tr><td><div class="who">${av(w)}<div><b>${esc(w.name)}</b>${w.allowed ? '' : ' <span class="badge">Casino off</span>'}${w.disabled ? ' <span class="badge rose">Switched off</span>' : ''}<div class="tiny muted">${esc(w.family)}</div></div></div></td>
+        <td class="num" style="text-align:right;font-weight:800">${w.chips == null ? '<span class="muted tiny">not opened yet</span>' : n(w.chips)}</td>
+        <td class="num" style="text-align:right">${w.owed ? `<b style="color:var(--rose)">${n(w.owed)}</b>` : '<span class="muted">none</span>'}</td>
+        <td class="tiny muted">${w.lastGrant ? ago(w.lastGrant) : 'never'}</td>
+        <td style="text-align:right">${w.allowed && !w.disabled ? `<button class="btn small" style="background:var(--teal-soft);color:var(--teal);white-space:nowrap" data-act="grant" data-id="${w.id}">Add chips</button>` : ''}</td></tr>`).join('')}
+      </tbody></table>` : '<div class="empty">No one matches.</div>'}</div></div>
+    <div class="card"><h2 style="margin-bottom:4px">Audit log</h2><p class="tiny muted" style="margin:0 0 6px">Every admin grant, newest first. Entries can’t be edited or deleted.</p>
+      ${d.grants.length ? d.grants.map((g) => `<div style="padding:10px 0;border-bottom:1px solid var(--line-2)"><div><b>${esc(g.userName || 'Deleted account')}</b> <span class="muted">got</span> <b style="color:var(--green)">+${n(g.amount)}</b></div>
+        <div>“${esc(g.reason)}”</div><div class="tiny muted">by ${esc(g.adminName || 'a removed admin')} · ${new Date(g.at).toLocaleString()} · wallet ${n(g.before)} → ${n(g.after)}</div></div>`).join('') : '<div class="empty">No grants yet.</div>'}
+    </div>
+  </div>`;
+  const cq = document.getElementById('cq');
+  cq.oninput = () => { S.casinoQ = cq.value; const pos = cq.selectionStart; renderCasino(); const el = document.getElementById('cq'); el.focus(); el.setSelectionRange(pos, pos); };
+  $view.querySelectorAll('[data-act="grant"]').forEach((b) => { b.onclick = () => grantDialog(b.dataset.id ? Number(b.dataset.id) : null); });
+}
+function grantDialog(userId) {
+  const people = S.casino.wallets.filter((w) => w.allowed && !w.disabled);
+  if (!people.length) return toast('Nobody can use the casino yet.', true);
+  const pick = userId ?? people[0].id;
+  const amounts = [1000, 5000, 10000, 25000, 50000];
+  const reasons = ['Make up for a bug', 'Birthday bonus', 'Contest prize', 'Family night winner'];
+  openDialog(`<h2>Add chips</h2>
+    <label class="field">Player<select name="userId" id="gWho">${people.map((w) => `<option value="${w.id}"${w.id === pick ? ' selected' : ''}>${esc(w.name)} · ${esc(w.family)}</option>`).join('')}</select></label>
+    <div class="field"><b class="tiny">Amount</b><div class="row" style="gap:6px">${amounts.map((a) => `<button type="button" class="btn small" data-amt="${a}">${n(a)}</button>`).join('')}</div>
+      <input name="amount" id="gAmt" type="number" min="1" max="${S.casino.grantMax}" step="1" value="5000" required aria-label="Chips to add"></div>
+    <label class="field">Reason (required; shows in the audit log and the player’s chip history)<input name="reason" id="gWhy" maxlength="200" required placeholder="e.g. Lost chips when the table crashed"></label>
+    <div class="row" style="gap:6px;margin-top:-6px">${reasons.map((r) => `<button type="button" class="btn small" data-why="${esc(r)}">${esc(r)}</button>`).join('')}</div>
+    <div class="card" style="padding:12px 14px;background:var(--cream)"><div class="row"><span id="gNowL"></span><span class="spacer"></span><b class="num" id="gNow"></b></div>
+      <div class="row"><span>After this grant</span><span class="spacer"></span><b class="num" style="color:var(--green)" id="gAfter"></b></div>
+      <div class="tiny muted" style="margin-top:6px">Chips go to the wallet, not toward a loan. The player sees “Gift from the admin: <span id="gWhyShow">…</span>”.</div></div>
+    <div class="row"><span class="spacer"></span><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit" id="gGo">Add chips</button></div>`,
+  async (v) => {
+    if (!String(v.reason || '').trim()) throw new Error('Add a reason. It goes in the audit log.');
+    const who = people.find((w) => w.id === Number(v.userId));
+    const r = await api('POST', '/casino/grant', { userId: Number(v.userId), amount: Number(v.amount), reason: v.reason });
+    closeDialog();
+    toast(`Added ${n(r.amount)} chips to ${who ? who.name : 'their'}’s wallet.`);
+    await pageCasino();
+  },
+  (form) => {
+    const who = form.querySelector('#gWho'); const amt = form.querySelector('#gAmt'); const why = form.querySelector('#gWhy');
+    const upd = () => {
+      const w = people.find((x) => x.id === Number(who.value)); const a = Math.max(0, Math.trunc(Number(amt.value) || 0));
+      form.querySelector('#gNowL').textContent = `${w.name}’s wallet now`;
+      form.querySelector('#gNow').textContent = w.chips == null ? 'not opened yet' : n(w.chips);
+      form.querySelector('#gAfter').textContent = n((w.chips ?? 10000) + a);
+      form.querySelector('#gWhyShow').textContent = why.value.trim() || '…';
+      form.querySelector('#gGo').textContent = `Add ${n(a)} chips to ${w.name}`;
+    };
+    form.querySelectorAll('[data-amt]').forEach((b) => { b.onclick = () => { amt.value = b.dataset.amt; upd(); }; });
+    form.querySelectorAll('[data-why]').forEach((b) => { b.onclick = () => { why.value = b.dataset.why; upd(); }; });
+    who.onchange = upd; amt.oninput = upd; why.oninput = upd;
+    upd();
+  });
 }
 
 function swatches(selected) {
@@ -350,7 +431,7 @@ function addUserDialog(familyId) {
 function editUserDialog(id) {
   const u = S.users.find((x) => x.id === id);
   if (!u) return;
-  openDialog(`<div class="row">${av(u, 44)}<div><h2>${esc(u.name)}</h2><div class="tiny muted">Joined ${new Date(u.createdAt).toLocaleDateString()} · ${n(u.plays)} games · last signed in ${ago(u.lastSignIn)}</div></div></div>
+  openDialog(`<div class="row">${av(u, 44)}<div><h2>${esc(u.name)}</h2><div class="tiny muted">Joined ${new Date(u.createdAt).toLocaleDateString()} · ${n(u.plays)} games played · last signed in ${ago(u.lastSignIn)}</div></div></div>
     <div class="grid g2">
       <label class="field">Name<input name="name" maxlength="30" value="${esc(u.name)}"></label>
       <label class="field">Family<select name="familyId">${S.families.map((f) => `<option value="${f.id}"${f.id === u.family.id ? ' selected' : ''}>${esc(f.name)}</option>`).join('')}</select></label>
@@ -411,13 +492,14 @@ function confirmInline(form, text, act) {
 // ---------- Families ----------
 async function pageFamilies() {
   await loadUsers();
-  $view.innerHTML = `${head('Families', 'Each family has its own family code and family leaderboard. All families share the same games and tables, rank against each other on the Rankings page, and can add friends across families. "Games" counts games the family's members have played.', '<button class="btn primary" data-act="add-family">+ New family</button>')}
+  $view.innerHTML = `${head('Families', 'Every family, including ones you add later, gets every game on the server, now and in the future. Families share the same tables, rank against each other on the Rankings page, and can add friends across families. Each family keeps its own family code and family leaderboard.', '<button class="btn primary" data-act="add-family">+ New family</button>')}
   <div class="grid g2">${S.families.map((f) => {
     const members = S.users.filter((u) => u.family.id === f.id);
     return `<div class="card fam">
       <div class="fam-top"><div class="fam-crest">${initial(f.name.replace(/^the\s+/i, ''))}</div>
         <div><h2>${esc(f.name)}</h2><div class="tiny muted">Family code <span class="code">${esc(f.code)}</span> · since ${new Date(f.createdAt).toLocaleDateString()}</div></div></div>
-      <div class="fam-stats"><div><b class="num">${n(f.members)}</b><span>members</span></div><div><b class="num">${n(f.online)}</b><span>online</span></div><div><b class="num">${n(f.plays)}</b><span>games</span></div><div><b>${f.lastPlayed ? ago(f.lastPlayed) : '—'}</b><span>last game</span></div></div>
+      <div class="fam-stats"><div><b class="num">${n(f.members)}</b><span>members</span></div><div><b class="num">${n(f.online)}</b><span>online</span></div><div><b class="num">${n(f.plays)}</b><span>games played</span></div><div><b>${f.lastPlayed ? ago(f.lastPlayed) : '—'}</b><span>last game</span></div></div>
+      <div class="fam-library">✓ All ${n(S.library?.gamesAvailable ?? 0)} games available${S.library?.gamesComingSoon ? ` · ${n(S.library.gamesComingSoon)} coming soon` : ''}<span class="tiny muted"> · new games show up for every family automatically</span></div>
       ${members.length ? `<div class="row" style="gap:6px">${members.slice(0, 12).map((m) => `<span title="${esc(m.name)}">${av(m, 30)}</span>`).join('')}${members.length > 12 ? `<span class="tiny muted">+${members.length - 12}</span>` : ''}</div>` : '<div class="tiny muted">No one in this family yet.</div>'}
       ${f.pending ? `<div><span class="badge amber">${f.pending} waiting for approval</span></div>` : ''}
       <div class="row">
@@ -525,10 +607,99 @@ async function pageServer() {
   </div>`;
 }
 
+// ---------- Updates (auto-update from main, docs/AUTO_UPDATE.md) ----------
+const UPD_STATUS = {
+  ok: ['Up to date', 'green'], building: ['Building', 'teal'], installing: ['Installing', 'teal'], swapping: ['Swapping', 'teal'],
+  waiting: ['Waiting for players', 'amber'], 'waiting-launcher': ['Waits for launcher', 'amber'], failed: ['Rolled back', 'rose'],
+  error: ['Failed', 'rose'], held: ['Held back', 'amber'], paused: ['Paused · update waiting', ''], off: ['Off', ''], new: ['New game', 'teal'],
+};
+const UPD_STEPS = [['fetch', 'Change found on main'], ['build', 'Build the new version (the current one keeps running)'], ['wait', 'Wait for empty tables'], ['swap', 'Restart with it'], ['health', 'Check it answers']];
+const sha7 = (s) => (s ? esc(String(s).slice(0, 7)) : '—');
+function updBadge(t) {
+  const [label, cls] = UPD_STATUS[t.status] || [t.status, ''];
+  const text = t.status === 'waiting' && t.playing ? `Waiting · ${t.playing} playing` : t.paused && t.status === 'ok' ? 'Up to date · paused' : label;
+  return `<span class="badge ${cls}">${esc(text)}</span>`;
+}
+function repoLink(t) {
+  const m = /github\.com[/:]([^/]+\/[^/.]+)/i.exec(t.repo || '');
+  return m ? `<a href="https://github.com/${esc(m[1])}/commits/${esc(t.ref || 'main')}" target="_blank" rel="noopener">${esc(m[1])}</a>` : esc(t.repo || 'no source');
+}
+async function pageUpdates() {
+  const d = await api('GET', '/updates');
+  if (!d.available) {
+    S.updAttention = 0;
+    $view.innerHTML = `${head('Updates', 'Auto-update follows main of the launcher and every game and puts new versions live by itself.')}
+    <div class="card" style="max-width:720px"><h2>Auto-update isn’t running</h2><p class="muted">${esc(d.error)}</p>
+    <p>On the server, in the launcher folder:</p><pre class="logbox">git pull
+./scripts/setup.sh</pre><p class="tiny muted">setup.sh fills in UPDATER_SECRET and the other settings, adds <code>updater</code> to COMPOSE_PROFILES and starts it. Details: docs/AUTO_UPDATE.md.</p></div>`;
+    return;
+  }
+  const ts = d.targets;
+  const on = ts.filter((t) => t.enabled);
+  const count = (fn) => on.filter(fn).length;
+  const attention = count((t) => ['failed', 'error', 'held'].includes(t.status));
+  if (S.updAttention !== attention) { S.updAttention = attention; renderNav(); }
+  if (!S.updSel || !ts.some((t) => t.id === S.updSel)) S.updSel = (on.find((t) => t.status !== 'ok') || ts[0])?.id;
+  const sel = ts.find((t) => t.id === S.updSel);
+  const actions = `<button class="btn" data-act="upd" data-action="${d.paused ? 'resume' : 'pause'}"><span class="switch${d.paused ? '' : ' on'}" aria-hidden="true"><i></i></span>${d.paused ? 'Auto-update paused' : 'Auto-update on'}</button>
+    <button class="btn" data-act="upd" data-action="check">Check now</button>`;
+  $view.innerHTML = `${head('Updates', `Watching main on ${on.length} repo${on.length === 1 ? '' : 's'}. Checked ${ago(d.lastCheck)}, every ${Math.round(d.pollSeconds / 60) || 1} min. Updates wait for players to finish (up to ${d.maxWaitMinutes} min, then ${d.quietHour}:00 ${esc(d.timeZone)}).`, actions)}
+  ${d.paused ? '<div class="card notice">Auto-update is paused for the whole site. New commits on main are listed below, but nothing changes until you turn it back on or press Update now.</div>' : ''}
+  ${d.lastError ? `<div class="card notice rose">Last check failed: ${esc(d.lastError)}</div>` : ''}
+  <div class="grid g4">
+    <div class="card stat accent"><div class="label">Up to date</div><div class="value num">${count((t) => t.status === 'ok')} of ${on.length}</div></div>
+    <div class="card stat"><div class="label">Updating</div><div class="value num">${count((t) => ['building', 'installing', 'swapping'].includes(t.status))}</div></div>
+    <div class="card stat"><div class="label">Waiting for players</div><div class="value num">${count((t) => t.status === 'waiting')}</div></div>
+    <div class="card stat"><div class="label">Needs a look</div><div class="value num"${attention ? ' style="color:var(--rose)"' : ''}>${attention}</div></div>
+  </div>
+  <div class="grid g21" style="margin-top:16px;align-items:start">
+    <div class="card table-wrap"><table><thead><tr><th>Game</th><th>Running</th><th>On main</th><th>Status</th><th>Changed</th></tr></thead><tbody>
+    ${ts.map((t) => `<tr class="click${t.id === S.updSel ? ' sel' : ''}" data-upd="${esc(t.id)}" tabindex="0"><td><b>${esc(t.name)}</b><div class="tiny muted">${t.kind === 'launcher' ? 'the site itself' : esc((t.repo || '').replace(/^https:\/\/github\.com\//, '').replace(/\.git$/, ''))}</div></td>
+      <td class="mono">${sha7(t.running)}</td><td class="mono"${t.behind ? ' style="color:var(--teal);font-weight:800"' : ''}>${sha7(t.main)}</td>
+      <td>${updBadge(t)}</td><td class="tiny muted">${ago(t.changedAt)}</td></tr>`).join('')}
+    </tbody></table></div>
+    ${sel ? updDetail(sel) : ''}
+  </div>`;
+}
+function updDetail(t) {
+  const at = UPD_STEPS.findIndex(([k]) => k === t.step);
+  const done = (i) => t.status === 'ok' || (at >= 0 && i < at);
+  const failedStep = ['failed'].includes(t.status) ? 4 : -1;
+  const steps = t.status === 'off' ? '' : `<ol class="steps">${UPD_STEPS.map(([, label], i) => {
+    const cls = i === failedStep ? 'fail' : done(i) ? 'done' : i === at ? 'now' : '';
+    return `<li class="${cls}"><span>${i === failedStep ? '!' : done(i) ? '✓' : i + 1}</span>${esc(label)}</li>`;
+  }).join('')}</ol>`;
+  const canRollback = t.history.some((h) => h.result === 'updated' && h.from);
+  const buttons = t.status === 'off' ? '' : `<div class="row">
+    ${t.waiting ? `<button class="btn primary" data-act="upd" data-action="swap-now" data-target="${esc(t.id)}" data-confirm="Swap now? Anyone playing ${esc(t.name)} loses the game in progress.">Swap now${t.playing ? ` (ends ${t.playing} player${t.playing === 1 ? '' : 's'}’ game)` : ''}</button>`
+      : `<button class="btn primary" data-act="upd" data-action="update" data-target="${esc(t.id)}"${t.busy ? ' disabled' : ''}>${t.behind ? 'Update now' : 'Rebuild'}</button>`}
+    ${canRollback ? `<button class="btn" data-act="upd" data-action="rollback" data-target="${esc(t.id)}" data-confirm="Go back to the version before the last update? It stays there until main changes again."${t.busy ? ' disabled' : ''}>Roll back</button>` : ''}
+    <button class="btn" data-act="upd" data-action="${t.paused ? 'resume' : 'pause'}" data-target="${esc(t.id)}">${t.paused ? 'Resume' : 'Pause'} this ${t.kind === 'launcher' ? 'one' : 'game'}</button></div>`;
+  const hist = t.history.length ? `<table class="hist"><tbody>${t.history.slice(0, 6).map((h) => `<tr><td class="tiny muted">${ago(h.at)}</td><td class="mono">${sha7(h.from)} → ${sha7(h.to)}</td><td>${esc(h.result)}${h.subjects?.length ? `<div class="tiny muted">${esc(h.subjects.slice(0, 2).join(' · '))}</div>` : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="tiny muted">No updates yet.</p>';
+  return `<div class="card upd-detail">
+    <div class="tiny muted">${repoLink(t)} · ${esc(t.ref || 'main')}</div>
+    <h2>${esc(t.name)}</h2>
+    <p style="margin:0">${updBadge(t)} ${esc(t.message || '')}</p>
+    ${t.error ? `<p class="lock-err" style="margin:0">${esc(t.error)}</p>` : ''}
+    ${t.checkError ? `<p class="tiny" style="color:var(--rose);margin:0">Can’t reach the repo: ${esc(t.checkError)}</p>` : ''}
+    ${steps}
+    ${t.log.length ? `<pre class="logbox">${esc(t.log.slice(-14).join('\n'))}</pre>` : ''}
+    ${buttons}
+    <h3>History</h3>${hist}
+  </div>`;
+}
+
+document.addEventListener('keydown', (e) => {
+  const upd = e.key === 'Enter' && e.target.closest?.('tr[data-upd]');
+  if (upd) { S.updSel = upd.dataset.upd; pageUpdates().catch(() => {}); }
+});
+
 // ---------- clicks ----------
 document.addEventListener('click', (e) => {
   const link = e.target.closest('a[data-go]');
   if (link) { e.preventDefault(); go(link.getAttribute('href')); return; }
+  const upd = e.target.closest('tr[data-upd]');
+  if (upd) { S.updSel = upd.dataset.upd; pageUpdates().catch(() => {}); return; }
   const row = e.target.closest('tr[data-user]');
   if (row) { editUserDialog(Number(row.dataset.user)); return; }
   const b = e.target.closest('button[data-act]');
@@ -540,6 +711,15 @@ document.addEventListener('click', (e) => {
     'family-edit': () => familyDialog(fam()),
     'family-add': () => addUserDialog(fam()?.id),
     'family-invite': () => inviteDialog(fam()),
+    upd: async () => {
+      if (b.dataset.confirm && !confirm(b.dataset.confirm)) return;
+      b.disabled = true;
+      try {
+        const r = await api('POST', '/updates/action', { action: b.dataset.action, target: b.dataset.target || null });
+        toast(r.note || { check: 'Checking main now.', update: 'Update started.', 'swap-now': 'Swapping now.', rollback: 'Rolling back.', pause: 'Paused.', resume: 'Auto-update back on.' }[b.dataset.action] || 'Done.');
+      } catch (err) { toast(err.message, true); }
+      setTimeout(() => pageUpdates().catch(() => {}), 600);
+    },
   })[b.dataset.act]?.();
 });
 

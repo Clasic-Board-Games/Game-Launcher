@@ -1,7 +1,7 @@
 'use strict';
 // Adds a game that runs in its own container on this server.
 //
-//   npm run new-game -- <id> [--name "Game Name"] [--port 3000] [--repo <git url>] [--ref main] [--dockerfile Dockerfile]
+//   npm run new-game -- <id> [--name "Game Name"] [--port 3000] [--repo <git url>] [--ref main] [--dockerfile Dockerfile] [--plays-like "the classic Uno"]
 //
 // Creates games/<id>/ with manifest.json (library entry), compose.yml (the container)
 // and route.caddy (https://<site>/play/<id>/ goes to it), adds the compose file to
@@ -18,7 +18,7 @@ const flag = (name, fallback) => {
 const id = args.find((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--')));
 
 if (!id || !/^[a-z0-9][a-z0-9-]{1,40}$/.test(id)) {
-  console.error('Usage: npm run new-game -- <id> [--name "Game Name"] [--port 3000] [--repo <git url>] [--ref main] [--dockerfile Dockerfile]');
+  console.error('Usage: npm run new-game -- <id> [--name "Game Name"] [--port 3000] [--repo <git url>] [--ref main] [--dockerfile Dockerfile] [--plays-like "the classic Uno"]');
   console.error('The id is lower-case letters, digits and dashes, e.g. "card-castle".');
   process.exit(1);
 }
@@ -27,6 +27,8 @@ const port = Number(flag('port', 3000));
 // Git address of the game's repo (and optional branch); scripts/setup.sh clones it into game-src/<id>.
 const repo = flag('repo', `https://github.com/Clasic-Board-Games/${name.replace(/\s+/g, '-')}.git`);
 const ref = flag('ref', 'main');
+// Finishes "Plays like ..." on the sign-in page and the game page (for example "the classic Uno").
+const playsLike = flag('plays-like', '');
 const dockerfile = flag('dockerfile', 'Dockerfile');
 const ENV = id.toUpperCase().replace(/-/g, '_');
 const dir = path.join(ROOT, 'games', id);
@@ -40,6 +42,7 @@ fs.mkdirSync(dir, { recursive: true });
 fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify({
   id, name, version: '0.1.0', status: 'beta',
   tagline: 'One line for the library.',
+  playsLike,
   description: 'A paragraph for the game page.',
   category: 'Board game',
   players: { min: 2, max: 6 },
@@ -106,7 +109,8 @@ if (!compose.includes(`games/${id}/compose.yml`) && compose.includes(marker)) {
 console.log(`Made games/${id}/ (manifest.json, compose.yml, route.caddy) and added it to docker-compose.yml.
 
 Next:
-  1. Edit games/${id}/manifest.json (name, players, stats, ladders) and commit the folder.
+  1. Edit games/${id}/manifest.json (name, playsLike, players, stats, ladders) and commit the folder.${playsLike ? '' : `
+     Set "playsLike" to the classic it plays like (e.g. "the classic Uno") so the sign-in page can say so.`}
   2. On the server: git pull && ./scripts/setup.sh
      (clones ${repo} into game-src/${id}, makes its secret, turns it on in .env, starts it)
   The game will be at https://<site>/play/${id}/ and in the launcher's library.`);

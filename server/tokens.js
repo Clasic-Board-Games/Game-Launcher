@@ -25,7 +25,7 @@ function createTokens(db, { issuer = process.env.LAUNCHER_ISSUER || 'family-game
   function issue(user, gameId) {
     const now = Math.floor(Date.now() / 1000);
     const header = { alg: 'ES256', typ: 'JWT', kid: current.kid };
-    const claims = { iss: issuer, aud: gameId, sub: String(user.id), name: user.name, fam: user.family_id, iat: now, exp: now + ttlSeconds };
+    const claims = { iss: issuer, aud: gameId, sub: String(user.id), name: user.name, fam: user.family_id, role: user.role, iat: now, exp: now + ttlSeconds };
     const input = `${b64json(header)}.${b64json(claims)}`;
     const sig = crypto.sign('sha256', Buffer.from(input), { key: signingKey, dsaEncoding: 'ieee-p1363' });
     return `${input}.${b64url(sig)}`;

@@ -33,6 +33,20 @@ include:
     project_directory: .
   - path: games/rebound-rush/compose.yml
     project_directory: .
+  - path: games/orbitfall/compose.yml
+    project_directory: .
+  - path: games/paper-moon/compose.yml
+    project_directory: .
+  - path: games/homestead-harvest/compose.yml
+    project_directory: .
+  - path: games/bushel-bell/compose.yml
+    project_directory: .
+  - path: games/living-room-live/compose.yml
+    project_directory: .
+  - path: games/new-frontier/compose.yml
+    project_directory: .
+  - path: games/spellwake/compose.yml
+    project_directory: .
 
 services:
   launcher:
@@ -57,6 +71,38 @@ services:
       timeout: 5s
       retries: 3
 
+  # Auto-update (docs/AUTO_UPDATE.md): follows main of the launcher and every game,
+  # builds what changed beside the running version, waits for empty tables, swaps,
+  # checks it answers and rolls back if not. Status and buttons: /admin/updates.
+  # Only starts when COMPOSE_PROFILES includes "updater" (scripts/setup.sh adds it and
+  # fills in LAUNCHER_DIR, UPDATER_UID/GID, DOCKER_GID and UPDATER_SECRET).
+  updater:
+    profiles: [updater]
+    build: ./updater
+    image: family-game-updater
+    restart: unless-stopped
+    # The host user who owns this folder, plus the docker group, so it can run
+    # docker compose and leave files that user can still edit.
+    user: "${UPDATER_UID:-0}:${UPDATER_GID:-0}"
+    group_add:
+      - "${DOCKER_GID:-0}"
+    # This folder at the SAME path as on the host: docker compose run from inside then
+    # resolves every relative path (game-src/, Caddyfile, volumes) exactly as on the host.
+    working_dir: ${LAUNCHER_DIR:-/launcher}
+    environment:
+      LAUNCHER_DIR: ${LAUNCHER_DIR:-/launcher}
+      UPDATER_SECRET: ${UPDATER_SECRET:-}
+      UPDATER_TIMEZONE: ${UPDATER_TIMEZONE:-America/Denver}
+      UPDATER_QUIET_HOUR: ${UPDATER_QUIET_HOUR:-4}
+      UPDATER_MAX_WAIT_MINUTES: ${UPDATER_MAX_WAIT_MINUTES:-120}
+      UPDATER_POLL_SECONDS: ${UPDATER_POLL_SECONDS:-120}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${LAUNCHER_DIR:-./}:${LAUNCHER_DIR:-/launcher}
+      - updater-data:/data   # status, logs and history
+    expose:
+      - "8080"   # internal only: the launcher's admin panel talks to it
+
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
@@ -79,3 +125,4 @@ volumes:
   launcher-data:   # the SQLite database (accounts, results, stats, settings, signing key)
   caddy-data:      # HTTPS certificates
   caddy-config:
+  updater-data:    # the updater's status, logs and history

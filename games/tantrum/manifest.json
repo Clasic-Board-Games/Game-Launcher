@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "status": "beta",
   "tagline": "Bid your tricks, take exactly that many, and wreck everyone else's plans.",
+  "playsLike": "the card game Rage",
   "description": "A loud bid-your-tricks card game. Each round you say how many tricks you'll take, then try to hit it exactly while Flares, Swaps, Snuffs, Gifts and Grudges fly. Ten rounds, from ten cards down to one. Voice at the table and bots to fill empty seats. It runs on its own game server with its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
   "category": "Card game",
   "players": {

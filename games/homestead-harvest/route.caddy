@@ -1,0 +1,5 @@
+# Homestead Harvest: https://<site>/play/homestead-harvest/ goes to its container, prefix stripped.
+redir /play/homestead-harvest /play/homestead-harvest/ 308
+handle_path /play/homestead-harvest/* {
+	reverse_proxy homestead-harvest:2567
+}

@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "status": "beta",
   "tagline": "3D chess with real clocks, a ranked ladder for every speed and four bot levels.",
+  "playsLike": "classic chess",
   "description": "Classic chess on a tilted 3D board, with every official rule: castling, en passant, promotion, check and mate, stalemate, repetition and 50-move draws, draw offers and flag fall. Play the family on Blitz, Rapid or Classical clocks (each its own ladder, Pawn to King), set up a casual table with any clock, or practise against bots from Easy to Expert with hints and takebacks. Plays on phones and computers. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
   "category": "Board game",
   "players": {

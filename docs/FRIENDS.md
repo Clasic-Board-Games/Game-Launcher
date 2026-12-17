@@ -4,16 +4,33 @@ Everyone in your family is your friend automatically. People join a family with 
 link or the family code (a parent approves kids). A site admin can make more families from
 the admin panel (docs/ADMIN.md). All families share the same games, tables and leaderboards.
 
-**Friends from other families.** On the Friends page (or a player's profile) a parent or
-player account can search for players in other families by name or family name and send a
-friend request. Once the other person accepts, each shows up in the other's friends list
-with live presence (online, playing what) and they can invite each other to games. Either
-can remove the friendship. Kid and guest accounts can't send or receive requests from other
-families and aren't listed in search; they're friends with their own family only. Anyone can
+**Friends from other families.** Any parent, player or kid account can send a friend
+request to a player in another family (kids too, no parent approval: Cade's call,
+2026-12-06). Once the other person accepts, each shows up in the other's friends list with
+live presence (online, playing what) and they can invite each other to games. Either can
+remove the friendship. Guest accounts are friends with their own family only. Anyone can
 still sit at any table if they have its room code.
 
-Socket events: `friends:search { q }`, `friends:request { userId }` (accepts if they already
-asked you), `friends:accept { userId }`, `friends:remove { userId }`; the server sends
+Quick ways to add someone (every one sends a request; the other person accepts with one tap):
+
+- **At your table**: the Friends drawer (and the in-game bubble) lists everyone from another
+  family sitting at your table right now, in any game, including the casino and games with
+  their own server, with **+ Add friend**. Launcher rooms also show it on the seat cards.
+- **Played with recently**: the drawer (top 3) and the Friends page list other-family players
+  you finished a game with in the last 30 days, with the game and when.
+- **+ Add friend** next to other-family players on results, leaderboards, ladders, casino chip
+  boards, recent games, the Players page and profiles.
+- **Search as you type** on the Friends page (player or family name, 2+ letters).
+- **Friend link**: "Copy my friend link" on the Friends page gives `/players/<you>?add=1`;
+  whoever opens it sees your profile with an Add friend button.
+- **Accepting**: the request pop-up has **Accept** right on it, and waiting requests sit at the
+  top of the Friends drawer with Accept / ✕.
+
+Front end: `addFriendSlot(player)` in `public/friends.js` drops a button anywhere; every slot
+re-renders when requests change.
+
+Socket events: `friends:search { q }`, `friends:suggest` (-> `{ table, recent }`, the two
+lists above), `friends:request { userId }` (accepts if they already asked you), `friends:accept { userId }`, `friends:remove { userId }`; the server sends
 `friends:request` to the person asked and `friends:changed` to both when the list changes.
 Stored in the `friendships` table (one row per pair, `pending` or `accepted`).
 
@@ -66,3 +83,39 @@ Presence is worked out from each player's open tabs: the page they're on, whethe
 they've gone idle, and the room they're in. Invites live in memory (they only last
 minutes). Last-seen times are stored in the `last_seen` table. Events are listed
 at the top of `server/friends.js`; the front end is `public/friends.js`.
+
+## Relatives (linked families)
+
+Parents can invite cousins, grandparents, aunts and uncles from **Family >
+Relatives**. The invite has a tag ("Cousins", "Grandparents", ...) and a choice
+to include kids. The link lasts 14 days and can be used two ways:
+
+- **Start our family**: the relative creates a brand-new family and parent
+  account straight from the link (no admin needed; ordinary public sign-up still
+  can't make a family).
+- **We already play here**: a parent of an existing family signs in and links.
+
+Linked families stay linked. Everyone in both families is friends automatically,
+including people added to either family later (kids too, unless the invite left
+them out; guests never). Each side has its own tag, and the reverse is filled in
+for you (Grandparents ↔ Grandkids, Aunts & uncles ↔ Nieces & nephews). Unlinking
+removes the automatic friendships but keeps any friendships people made by hand.
+
+Tables: `family_links` (one row per pair, `family_a < family_b`) and
+`relative_invites`. Code: `server/relatives.js`, `public/people.js`.
+
+## Players page and lobbies
+
+`/players` has tabs Online, In a lobby, Played with, Relatives, Friends and
+Everyone, with friend requests on top, search, and Join / Invite / Add friend on
+every card. `GET /api/players` returns `relation` (me, family, relative, friend,
+none), `relationTag`, `presence` and `playedWith`.
+
+`GET /api/lobbies?game=<id>` lists open tables (launcher rooms and tables in
+games with their own server) with host, seats and who's invited. The library
+shows "Tables open now" plus an "In the lobby" row on each game card, and each
+game page has a Lobby panel. Both refresh every 10 seconds.
+
+The host picks who can join each table: **Open** (default, anyone can join) or
+**Friends only** (the host's friends and invited players). Friends-only tables
+are hidden from everyone else.

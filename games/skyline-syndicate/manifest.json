@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "status": "beta",
   "tagline": "Lay tiles, found hotel chains, buy shares and cash in when chains merge.",
+  "playsLike": "the classic Acquire",
   "description": "A 3D hotel-merger game played on a scale-model city, with voice and video at the table and bots to fill empty seats. Richest player at the end wins. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
   "category": "Board game",
   "players": {

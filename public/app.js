@@ -1,5 +1,8 @@
 // Family game launcher: single-page front end. No build step.
-import { initFriends, attachSocket, reportPresence, topbarButton, bindTopbar, pageFriends, handleClick as friendsClick, handleSubmit as friendsSubmit, reloadFriends, clearFriends, refreshFriends, friendState } from './friends.js';
+import { initFriends, attachSocket, reportPresence, topbarButton, bindTopbar, pageFriends, handleClick as friendsClick, handleSubmit as friendsSubmit, reloadFriends, clearFriends, refreshFriends, friendState, addFriendSlot } from './friends.js';
+import { initAv, avRoute, clearAv, pageAudioVideo, openAvPanel, gearSvg } from './av.js';
+import { initParty, attachPartySocket, partyTopbar, bindPartyTop, clearParty } from './party.js';
+import { initPeople, pagePlayers, pageRelativeInvite, loadRelatives, relativesMain, relativesForm, relativesHandlers, presetLink, mountLobbies } from './people.js';
 const S = {
   me: null, family: null, colors: [], hasFamilies: true,
   games: [], socket: null, room: null, roomCode: null, game: null, playOpen: false, endArmed: false,
@@ -127,6 +130,7 @@ function go(path, { replace = false } = {}) {
 const routes = [
   [/^\/join\/([^/]+)$/, (m) => pageInvite(m[1]), { public: true }],
   [/^\/join$/, () => pageJoinCode(), { public: true }],
+  [/^\/relatives\/([^/]+)$/, (m) => pageRelativeInvite(m[1]), { public: true }],
   [/^\/$/, () => pageLibrary()],
   [/^\/game\/([a-z0-9-]+)$/, (m) => pageGame(m[1])],
   [/^\/game\/([a-z0-9-]+)\/play$/, (m) => pagePlayExternal(m[1])],
@@ -135,6 +139,7 @@ const routes = [
   [/^\/rankings$/, () => pageRankings()],
   [/^\/family$/, () => pageFamily()],
   [/^\/me$/, () => pageMe()],
+  [/^\/settings\/audio-video$/, () => pageAudioVideo()],
   [/^\/friends$/, () => pageFriends()],
   [/^\/room\/([A-Za-z0-9]+)$/, (m) => pageRoom(m[1].toUpperCase())],
 ];
@@ -150,6 +155,7 @@ async function route() {
     const m = path.match(re);
     if (!m) continue;
     if (!S.me && !opts?.public) return pageAuth();
+    if (S.me) avRoute();
     renderTop();
     try { await fn(m); } catch (e) { show(`<div class="card"><h2>Something went wrong</h2><p class="muted">${esc(e.message)}</p><a class="btn primary" href="/">Back to the library</a></div>`); }
     reportPresence();
@@ -175,11 +181,16 @@ function renderTop() {
       ${S.me.admin ? '<a href="/admin">Admin</a>' : ''}
     </nav>
     ${S.playingGame ? `<span class="playing-chip">Playing ${esc(S.playingGame.name)}</span>
+      <button type="button" class="fs-btn av-top-btn" id="gameAvBtn" aria-label="Audio and video settings" title="Audio and video settings">${gearSvg(18)}<span class="label">Audio &amp; video</span></button>
       <button type="button" class="fs-btn" id="gameFsBtn">Full screen</button>` : ''}
+    ${partyTopbar()}
     ${topbarButton()}
     <a class="me-chip" href="/me">${av(S.me, 32)}<span>${esc(S.me.name)}</span></a>
   </div>`;
   bindTopbar();
+  bindPartyTop();
+  const avBtn = document.getElementById('gameAvBtn');
+  if (avBtn) avBtn.onclick = () => openAvPanel();
   const fs = document.getElementById('gameFsBtn');
   if (fs) fs.onclick = () => {
     // The stage (game frame plus the friends bubble) goes full screen, not the bare frame.
@@ -247,7 +258,8 @@ function pageAuth(tab) {
     <div class="card">
       ${S.hasFamilies ? `<div class="tabs" role="tablist">${tabBtn('signin', 'Sign in')}${tabBtn('kid', 'Kid sign-in')}</div>` : ''}
       ${body}
-    </div></div>`, {
+    </div></div>
+    <section class="showcase" id="showcase" aria-labelledby="showcaseHead" hidden></section>`, {
     tab: (el) => pageAuth(el.dataset.tab),
     pickColor,
     signin: async (f) => { await api('POST', '/login', f); await boot(); },
@@ -277,6 +289,30 @@ function pageAuth(tab) {
       await api('POST', '/login/pin', f); await boot();
     },
   });
+  loadShowcase();
+}
+
+// The games in this room, on the sign-in page. The list comes from the loaded
+// game manifests (/api/showcase), so a new game appears here by itself.
+let showcaseList = null;
+async function loadShowcase() {
+  const box = document.getElementById('showcase');
+  if (!box) return;
+  try { showcaseList ||= (await api('GET', '/showcase')).games; } catch { return; }
+  const list = showcaseList;
+  if (!list.length || !box.isConnected) return;
+  const art = (g) => g.banner || g.cover.image;
+  box.innerHTML = `<h2 id="showcaseHead">${list.length} game${list.length === 1 ? '' : 's'} in the game room</h2>
+    <ul class="showcase-grid">${list.map((g) => `<li class="showcase-card">
+      <div class="showcase-art" style="background:${art(g) ? `url('${art(g)}') ${g.banner ? 'center' : (g.cover.position || 'center')}/cover no-repeat,` : ''}${cover({ cover: { colors: g.cover.colors } })}" aria-hidden="true">
+        ${g.status === 'coming-soon' ? '<span class="badge">Coming soon</span>' : ''}</div>
+      <div class="showcase-body">
+        <h3 class="game-title">${gameIcon(g, 32)}${esc(g.name)}</h3>
+        ${g.playsLike ? `<p class="plays-like">Plays like ${esc(g.playsLike)}</p>` : ''}
+        ${g.tagline ? `<p class="small muted">${esc(g.tagline)}</p>` : ''}
+      </div></li>`).join('')}</ul>
+    <p class="small muted showcase-note">Every game here is our own original version. Names of the classic games belong to their owners, and those owners don't make or endorse these games.</p>`;
+  box.hidden = false;
 }
 
 function signupFields(isKid) {
@@ -383,17 +419,34 @@ async function pageLibrary() {
         <a class="btn sm outline" href="/family" style="align-self:flex-start">Invite family</a>
       </div>
     </div>
+    <div id="lobbyStrip"></div>
     <div class="section-head"><div><h2>Game library</h2><p class="muted" style="margin:4px 0 0">${games.length ? `${live} game${live === 1 ? '' : 's'} ready to play. ` : ''}Every game gets stats, ranks and invites automatically.</p></div></div>
     ${games.length ? '' : '<div class="card"><h3 style="font-size:20px">No games yet</h3><p class="muted" style="margin:6px 0 0">Games show up here once they are added to the launcher. New ones are on the way.</p></div>'}
     <div class="grid-games">${games.map((g) => `<article class="game-card">
-      <div class="game-cover" style="background:${g.playable ? cover(g) : `${cover(g)}`};${g.playable ? '' : 'filter:saturate(.55)'}"><span class="badge" style="background:${g.playable ? '#FDE7C7' : '#FFFFFF'};color:${g.playable ? '#8A4B05' : '#565B7A'}">${g.status === 'coming-soon' ? 'Coming soon' : g.status === 'beta' ? 'Family beta' : 'Live'}</span></div>
-      <div class="game-body"><h3 class="game-title">${gameIcon(g, 32)}${esc(g.name)}</h3><p class="small muted" style="margin:0">${esc(gameMeta(g))}</p>
+      <div class="game-cover" style="background:${g.playable ? cover(g) : `${cover(g)}`};${g.playable ? '' : 'filter:saturate(.55)'}"><span class="badge" style="background:${g.playable ? '#FDE7C7' : '#FFFFFF'};color:${g.playable ? '#8A4B05' : '#565B7A'}">${g.status === 'coming-soon' ? 'Coming soon' : g.status === 'beta' ? 'Family beta' : 'Live'}</span>${updateBadge(g)}</div>
+      <div class="game-body"><h3 class="game-title">${gameIcon(g, 32)}${esc(g.name)}</h3><p class="small muted" style="margin:0">${esc(gameMeta(g))}</p>${whatsNew(g)}
+        ${g.playable && !g.casino ? `<div data-lobby-for="${esc(g.id)}"></div>` : ''}
         <div class="row" style="margin-top:auto;gap:8px">${g.playable ? `<button class="btn sm primary" data-act="host" data-game="${g.id}">Play</button>` : ''}<a class="btn sm soft" href="/game/${g.id}">${g.playable ? 'Stats' : 'Details'}</a></div>
       </div></article>`).join('')}</div>`, {
     host: (el) => hostRoom(el.dataset.game),
     joinRoom: async (f) => go(`/room/${f.code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '')}`),
   });
   refreshFriends();
+  mountLobbies();
+}
+
+// "New" for a week after a game first goes live, "Updated" for three days after an
+// update (both set by the auto-updater, docs/AUTO_UPDATE.md).
+function updateBadge(g) {
+  const u = g.recentUpdate;
+  if (!u) return '';
+  return u.kind === 'new'
+    ? '<span class="badge" style="background:#F59E0B;color:#1F2340;margin-left:6px">New</span>'
+    : '<span class="badge" style="background:#DDF3EF;color:#0A4F49;margin-left:6px">Updated</span>';
+}
+function whatsNew(g) {
+  const w = g.recentUpdate?.kind === 'updated' ? g.recentUpdate.whatsNew : null;
+  return w?.length ? `<p class="small" style="margin:4px 0 0;color:#0A4F49"><b>What's new:</b> ${esc(w.join(' · '))}</p>` : '';
 }
 
 // ---------- game detail ----------
@@ -414,6 +467,7 @@ function describeManifest(g) {
 async function pageGame(id) {
   const d = await api('GET', `/games/${id}`);
   const g = d.game;
+  if (g.casino) return pageCasino(g);
   const me = d.me;
   const tiles = me ? [
     { k: 'Your rank', v: rankBadge(me.rank) },
@@ -424,11 +478,12 @@ async function pageGame(id) {
   const notSetUp = g.kind === 'external' && !g.playable && g.status !== 'coming-soon';
   show(`<a class="back" href="/">&larr; Library</a>
     ${g.banner ? `<div class="game-banner" style="background:url('${g.banner}') center/cover no-repeat,${cover(g)}" aria-hidden="true"></div>` : ''}
-    <div class="section-head"><div><h1 class="game-title" style="font-size:40px">${gameIcon(g, 56)}${esc(g.name)}</h1><p class="muted" style="margin:4px 0 0">${esc(gameMeta(g))}</p></div>
+    <div class="section-head"><div><h1 class="game-title" style="font-size:40px">${gameIcon(g, 56)}${esc(g.name)}</h1><p class="muted" style="margin:4px 0 0">${esc(gameMeta(g))}</p>${g.playsLike ? `<p class="plays-like" style="margin:4px 0 0">Plays like ${esc(g.playsLike)}</p>` : ''}</div>
       <div class="row">${g.playable ? `<button class="btn primary" data-act="host">${g.kind === 'external' ? 'Play' : 'Host a room'}</button>` : `<span class="badge" style="background:#F3EADB;color:#565B7A;font-size:15px;padding:8px 14px">${notSetUp ? 'Not set up yet' : 'Coming soon'}</span>`}
       <a class="btn outline" href="/family">Invite someone to play</a></div></div>
     ${g.description ? `<p style="max-width:760px;margin:-6px 0 22px;line-height:1.5">${esc(g.description)}</p>` : ''}
     <div class="stat-tiles">${tiles.map((t) => `<div class="stat-tile"><div class="k">${esc(t.k)}</div><div class="v">${t.v}</div></div>`).join('')}</div>
+    ${g.playable ? `<section class="card stack game-lobby" id="gameLobby" data-game="${esc(g.id)}" style="margin-bottom:20px"></section>` : ''}
     <div class="split">
       <div class="main stack">
         <div class="card tight">
@@ -446,7 +501,7 @@ async function pageGame(id) {
           <p class="small muted" style="margin:2px 14px 8px">Ranked games with two or more people move these ratings. Each ladder is rated separately. Everyone on the site, top 20.</p>
           <div class="table-wrap"><table><thead><tr><th>Ladder</th><th>#</th><th>Player</th><th>Family</th><th>Rating</th><th>Played</th><th>Wins</th></tr></thead><tbody>
           ${d.ladders.map((l) => (l.rows.length ? l.rows : [null]).map((r, i) => `<tr>${i === 0 ? `<td rowspan="${Math.max(1, l.rows.length)}" style="font-weight:800">${esc(l.label)}</td>` : ''}
-            ${r ? `<td>${i + 1}</td><td><a class="player-btn" href="/players/${esc(r.playerId)}">${av({ name: r.displayName, color: r.color })}${esc(r.displayName)}</a></td><td class="fam-tag">${esc(r.familyName)}</td><td style="font-weight:800">${r.rating}</td><td>${r.games}</td><td>${r.wins}</td>` : '<td colspan="6" class="muted">No ranked games yet</td>'}</tr>`).join('')).join('')}
+            ${r ? `<td>${i + 1}</td><td><a class="player-btn" href="/players/${esc(r.playerId)}">${av({ name: r.displayName, color: r.color })}${esc(r.displayName)}</a>${addFriendSlot({ id: Number(r.playerId), name: r.displayName })}</td><td class="fam-tag">${esc(r.familyName)}</td><td style="font-weight:800">${r.rating}</td><td>${r.games}</td><td>${r.wins}</td>` : '<td colspan="6" class="muted">No ranked games yet</td>'}</tr>`).join('')).join('')}
           </tbody></table></div></div>` : ''}
         ${d.recent.length ? `<div class="card"><h2 style="margin-bottom:6px">Recent games</h2>${d.recent.map((m) => `<div class="list-row">
           <div style="flex:1"><div style="font-weight:800">${matchPlayers(m)}</div>
@@ -465,13 +520,73 @@ async function pageGame(id) {
       for (const t of $view.querySelectorAll('[data-act="lbTab"]')) t.setAttribute('aria-selected', String(t === el));
       for (const pane of $view.querySelectorAll('[data-lb]')) pane.hidden = pane.dataset.lb !== el.dataset.tab;
     },
+  });  if (g.playable) mountLobbies(g.id);
+}
+
+// Paper Moon Casino: one tile for every casino table. Chips, not ranks: your bank, how to earn
+// chips, and the chip boards for your family and the whole site. Play money only.
+async function pageCasino(g) {
+  const d = await api('GET', '/casino');
+  const n = (v) => Number(v || 0).toLocaleString('en-US');
+  const board = (rows, what) => (rows.length ? `<div class="table-wrap"><table><thead><tr><th>#</th><th>Player</th><th>Family</th><th>${what === 'win' ? 'Biggest win this week' : 'Chips'}</th></tr></thead><tbody>
+    ${rows.map((r, i) => `<tr${String(r.playerId) === String(S.me.id) ? ' style="background:#FFF7E0"' : ''}><td>${i + 1}</td><td><a class="player-btn" href="/players/${esc(r.playerId)}">${av({ name: r.displayName, color: r.color })}${esc(r.displayName)}</a>${addFriendSlot({ id: Number(r.playerId), name: r.displayName })}</td><td class="fam-tag">${esc(r.familyName)}</td><td style="font-weight:800">${n(r.value)}${r.owes ? ` <span class="badge" style="background:#FDE4EA;color:#BE123C" title="Has a Paper Moon Bank loan out">owes ${n(r.owes)}</span>` : ''}</td></tr>`).join('')}
+    </tbody></table></div>` : `<p class="muted" style="padding:0 14px 14px">${what === 'win' ? 'No table wins this week yet.' : 'Nobody has opened the casino yet.'}</p>`);
+  const loanBoard = (rows) => (rows.length ? `<div class="table-wrap"><table><thead><tr><th>Player</th><th>Family</th><th>Owes the bank</th><th>Borrowed</th><th>Paid back</th></tr></thead><tbody>
+    ${rows.map((r) => `<tr${String(r.playerId) === String(S.me.id) ? ' style="background:#FFF7E0"' : ''}><td><a class="player-btn" href="/players/${esc(r.playerId)}">${av({ name: r.displayName, color: r.color })}${esc(r.displayName)}</a></td><td class="fam-tag">${esc(r.familyName)}</td><td style="font-weight:800;color:#BE123C">${n(r.owed)}</td><td>${n(r.borrowed)}</td><td>${n(r.paid)}</td></tr>`).join('')}
+    </tbody></table></div>` : '<p class="muted" style="padding:0 14px 14px">Nobody owes the bank right now.</p>');
+  const me = d.me;
+  const earn = [['First time in the casino', '10,000'], [`Daily top-up when you are under ${n(me.topUpTo)}`, `up to ${n(me.topUpTo)}`], ['Daily streak, days 1 to 7', me.streakTable.map(n).join(' · ')],
+    ['Win any ranked launcher game', '+250'], ['Win a game against bots', '+50'], ['Rescue grant at zero, once a day', `+${n(me.rescue)}`]];
+  show(`<a class="back" href="/">&larr; Library</a>
+    ${g.banner ? `<div class="game-banner" style="background:url('${g.banner}') center/cover no-repeat,${cover(g)}" aria-hidden="true"></div>` : ''}
+    <div class="section-head"><div><h1 class="game-title" style="font-size:40px">${gameIcon(g, 56)}${esc(g.name)}</h1><p class="muted" style="margin:4px 0 0">${esc(g.tagline || '')}</p></div>
+      <div class="row">${g.playable ? '<button class="btn primary" data-act="host">Enter the casino</button>' : '<span class="badge" style="background:#F3EADB;color:#565B7A;font-size:15px;padding:8px 14px">Not set up yet</span>'}</div></div>
+    ${g.description ? `<p style="max-width:760px;margin:-6px 0 22px;line-height:1.5">${esc(g.description)}</p>` : ''}
+    <div class="stat-tiles">
+      <div class="stat-tile"><div class="k">Chip bank</div><div class="v">${n(me.chips)}</div></div>
+      <div class="stat-tile"><div class="k">Daily streak</div><div class="v">${me.streak} day${me.streak === 1 ? '' : 's'}</div></div>
+      <div class="stat-tile"><div class="k">${me.checkedInToday ? 'Streak bonus tomorrow' : 'Streak bonus today'}</div><div class="v">+${n(me.nextStreakBonus)}</div></div>
+      ${me.loan?.owed ? `<div class="stat-tile"><div class="k">Owed to the bank</div><div class="v" style="color:#BE123C">${n(me.loan.owed)}</div></div>` : ''}
+      <div class="stat-tile"><div class="k">Daily top-up</div><div class="v" style="font-size:18px">${me.canTopUp ? `Ready (+${n(me.topUpTo - me.chips)})` : me.toppedUpToday ? 'Taken today' : `Over ${n(me.topUpTo)}`}</div></div>
+    </div>
+    <div class="split">
+      <div class="main stack">
+        <div class="card tight">
+          <h2 style="padding:12px 14px 0">Chip boards</h2>
+          <div class="tabs" role="tablist" aria-label="Chip board">
+            <button class="tab" role="tab" data-act="lbTab" data-tab="fchips" aria-selected="true">${esc(d.family.name)} · chips</button>
+            <button class="tab" role="tab" data-act="lbTab" data-tab="schips" aria-selected="false">Everyone · chips</button>
+            <button class="tab" role="tab" data-act="lbTab" data-tab="fwin" aria-selected="false">${esc(d.family.name)} · biggest win</button>
+            <button class="tab" role="tab" data-act="lbTab" data-tab="swin" aria-selected="false">Everyone · biggest win</button>
+            <button class="tab" role="tab" data-act="lbTab" data-tab="loans" aria-selected="false">Loans</button>
+          </div>
+          <div data-lb="fchips">${board(d.family.chips, 'chips')}</div>
+          <div data-lb="schips" hidden>${board(d.site.chips, 'chips')}</div>
+          <div data-lb="fwin" hidden>${board(d.family.win, 'win')}</div>
+          <div data-lb="swin" hidden>${board(d.site.win, 'win')}</div>
+          <div data-lb="loans" hidden><p class="tiny muted" style="padding:0 14px">Paper Moon Bank: everyone can see who has a loan out. A loan leaves this list once it's paid.</p>${loanBoard(d.loans || [])}</div>
+        </div>
+        ${d.history.length ? `<div class="card"><h2 style="margin-bottom:6px">Your chip bank</h2>${d.history.map((h) => `<div class="list-row"><div style="flex:1"><div style="font-weight:800">${esc(h.note || h.reason)}</div><div class="tiny muted">${relDate(Date.parse(h.at))} · bank ${n(h.balance)}</div></div>
+          <strong style="color:${h.delta >= 0 ? '#166534' : '#9A2A12'}">${h.delta >= 0 ? '+' : '−'}${n(Math.abs(h.delta))}</strong></div>`).join('')}</div>` : ''}
+      </div>
+      <aside class="side card stack">
+        <h2>How to earn chips</h2>
+        ${earn.map(([k, v]) => `<div class="kv"><span>${esc(k)}</span><strong>${esc(v)}</strong></div>`).join('')}
+        <p class="small muted" style="margin:6px 0 0">Chips are play money for fun. They can never be bought, sold or cashed out. One bank works at every table: Domeroll, Rollhouse, Velvet Nine, Velvet Ace and Showdown Hold'em.</p>
+      </aside>
+    </div>`, {
+    host: () => launchExternal(g),
+    lbTab: (el) => {
+      for (const t of $view.querySelectorAll('[data-act="lbTab"]')) t.setAttribute('aria-selected', String(t === el));
+      for (const pane of $view.querySelectorAll('[data-lb]')) pane.hidden = pane.dataset.lb !== el.dataset.tab;
+    },
   });
 }
 
 // Names in a match, with each player's family when the table mixed families.
 function matchPlayers(m) {
   const mixed = new Set(m.players.map((p) => p.familyId)).size > 1;
-  return m.players.map((p) => `${esc(p.name)}${mixed ? ` <span class="fam-tag">(${esc(p.familyName)})</span>` : ''}${p.winner ? ' (won)' : ''}`).join(', ');
+  return m.players.map((p) => `${esc(p.name)}${mixed ? ` <span class="fam-tag">(${esc(p.familyName)})</span>` : ''}${p.winner ? ' (won)' : ''}${mixed ? addFriendSlot(p) : ''}`).join(', ');
 }
 
 function playerBoard(lb, g, withFamily) {
@@ -480,7 +595,7 @@ function playerBoard(lb, g, withFamily) {
     <div class="table-wrap"><table>
     <thead><tr><th>#</th><th>Player</th>${withFamily ? '<th>Family</th>' : ''}${lb.columns.map((c) => `<th>${esc(c.label)}</th>`).join('')}</tr></thead>
     <tbody>${lb.rows.map((r) => `<tr${r.user.id === S.me.id ? ' class="mine"' : ''}><td style="font-weight:800">${r.position}</td>
-      <td><a class="player-btn" href="/players/${r.user.id}">${av(r.user)}${esc(r.user.name)}</a></td>
+      <td><a class="player-btn" href="/players/${r.user.id}">${av(r.user)}${esc(r.user.name)}</a>${addFriendSlot(r.user)}</td>
       ${withFamily ? `<td class="fam-tag">${esc(r.user.familyName)}</td>` : ''}
       ${r.cells.map((c) => `<td>${cell(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
@@ -498,50 +613,20 @@ function familyBoardTable(rows, scoreLabel, myFamilyId, where = 'in this game') 
 }
 
 // ---------- players ----------
-async function pagePlayers() {
-  const { players } = await api('GET', '/players');
-  const families = new Map();
-  for (const p of players) {
-    if (!families.has(p.familyId)) families.set(p.familyId, { name: p.familyName, players: [] });
-    families.get(p.familyId).players.push(p);
-  }
-  // Your own family first, then the others by name.
-  const order = [...families.entries()].sort(([a, x], [b, y]) => (a === S.me.familyId ? -1 : b === S.me.familyId ? 1 : x.name.localeCompare(y.name)));
-  const row = (p) => `<a class="list-row" data-player="${esc((p.name + ' ' + p.familyName).toLowerCase())}" href="/players/${p.id}" style="text-decoration:none;color:inherit">${av(p)}
-    <div style="flex:1"><div style="font-weight:800">${esc(p.name)}${p.id === S.me.id ? ' (you)' : ''}</div><div class="tiny muted">${p.played} game${p.played === 1 ? '' : 's'} · ${p.wins} win${p.wins === 1 ? '' : 's'}</div></div>
-    <div style="text-align:right"><div class="tiny muted" style="font-weight:800">Overall</div><div style="font-weight:800">${p.overall ? fmt('number', p.overall.rating) : '—'}</div></div></a>`;
-  show(`<div class="section-head"><div><h1 style="font-size:36px">Players</h1>
-      <p class="muted" style="margin:4px 0 0">Everyone on the site, from every family. Tap anyone to see their stats and ranks in each game.</p></div>
-      <div class="row"><a class="btn outline" href="/players/${S.me.id}">My stats</a><a class="btn outline" href="/rankings">Family rankings</a></div></div>
-    <input class="player-search" type="search" placeholder="Find a player or family" aria-label="Find a player or family" data-change="filterPlayers" id="playerFilter" style="margin-bottom:16px">
-    <div class="grid-games" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr))">${order.map(([id, f]) => `<div class="card stack" data-family-card>
-      <div class="row" style="justify-content:space-between"><h2>${esc(f.name)}</h2>${id === S.me.familyId ? '<span class="badge" style="background:#DDF3EF;color:#0A4F49">Your family</span>' : ''}</div>
-      ${f.players.map(row).join('')}</div>`).join('')}</div>`, {
-    filterPlayers: (el) => filterPlayers(el.value),
-  });
-  document.getElementById('playerFilter').addEventListener('input', (e) => filterPlayers(e.target.value));
-}
-function filterPlayers(q) {
-  const term = q.trim().toLowerCase();
-  for (const card of $view.querySelectorAll('[data-family-card]')) {
-    let any = false;
-    for (const r of card.querySelectorAll('[data-player]')) { const hit = !term || r.dataset.player.includes(term); r.hidden = !hit; any ||= hit; }
-    card.hidden = !any;
-  }
-}
-
 async function pagePlayer(id) {
   const d = await api('GET', `/players/${id}`);
   const p = d.player;
+  const shared = new URLSearchParams(location.search).has('add') && p.id !== S.me.id && friendState(p.id) === 'none' && p.familyId !== S.me.familyId;
   const friend = F_state(p);
   show(`<a class="back" href="/players">&larr; All players</a>
     <div class="profile-head">${av(p, 84)}
       <div style="flex:1 1 240px"><h1 style="font-size:36px">${esc(p.name)}</h1><p class="muted" style="margin:4px 0 0">${esc(p.familyName)} · ${esc(roleLabel[p.role])} · joined ${new Date(p.createdAt).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}</p>
-        ${friend ? `<div class="row" style="margin-top:8px">${friend}</div>` : ''}</div>
+        ${friend ? `<div class="row" style="margin-top:8px">${shared ? `<span class="small" style="font-weight:800">${esc(p.name)} shared their friend link.</span>` : ''}${friend}</div>` : ''}</div>
       <div class="mini-tiles">
         <div><div class="tiny muted" style="font-weight:800">Games played</div><div style="font-size:24px;font-weight:800">${d.played}</div></div>
         <div><div class="tiny muted" style="font-weight:800">Wins</div><div style="font-size:24px;font-weight:800">${d.wins}</div></div>
         <div><div class="tiny muted" style="font-weight:800">Win rate</div><div style="font-size:24px;font-weight:800">${d.winRate == null ? '—' : d.winRate + '%'}</div></div>
+        ${d.casino ? `<div title="Paper Moon Casino chip bank (play money)"><div class="tiny muted" style="font-weight:800">Casino chips</div><div style="font-size:24px;font-weight:800">${fmt('number', d.casino.chips)}</div>${d.casino.streak ? `<div class="tiny muted" style="font-weight:800">${d.casino.streak}-day streak</div>` : ''}</div>` : ''}
         <div title="One OpenSkill rating across every ranked game with two or more people, compared with everyone on the site"><div class="tiny muted" style="font-weight:800">Overall rank</div><div style="font-size:24px;font-weight:800">${d.overall ? fmt('number', d.overall.rating) : '—'}</div>${d.overallPosition ? `<div class="tiny muted" style="font-weight:800">#${d.overallPosition} of ${d.overallOf}</div>` : ''}</div>
       </div></div>
     <div class="card tight">
@@ -558,15 +643,6 @@ async function pagePlayer(id) {
     ${d.recent.length ? `<div class="card" style="margin-top:18px"><h2 style="margin-bottom:6px">Recent games</h2>${d.recent.map((m) => `<div class="list-row">
       <div style="flex:1"><div style="font-weight:800">${esc(m.game)}: ${matchPlayers(m)}</div>
       <div class="tiny muted">${relDate(m.endedAt)}${m.ranked ? '' : ' · unranked'}${m.summary?.text ? ' · ' + esc(m.summary.text) : ''}</div></div></div>`).join('')}</div>` : ''}`, {
-    addFriend: async (el) => {
-      el.disabled = true;
-      try {
-        const r = await emit('friends:request', { userId: p.id });
-        toast(r.request?.status === 'accepted' ? `You and ${esc(p.name)} are now friends.` : 'Friend request sent.', { ms: 3000 });
-        reloadFriends();
-        el.outerHTML = `<span class="tiny muted" style="font-weight:800">${r.request?.status === 'accepted' ? 'Friends' : 'Request sent'}</span>`;
-      } catch (ex) { toast(esc(ex.message), { error: true }); el.disabled = false; }
-    },
   });
 }
 // The friend button on someone's profile: nothing for your own family or yourself.
@@ -574,10 +650,7 @@ function F_state(p) {
   if (p.id === S.me.id || p.familyId === S.me.familyId) return '';
   const st = friendState(p.id);
   if (st === 'friends') return '<span class="badge" style="background:#DDF3EF;color:#0A4F49">Friends</span>';
-  if (st === 'sent') return '<span class="tiny muted" style="font-weight:800">Friend request sent</span>';
-  if (st === 'incoming') return '<a class="btn sm primary" href="/friends">Answer their friend request</a>';
-  if (!['parent', 'player'].includes(S.me.role) || !['parent', 'player'].includes(p.role)) return '';
-  return '<button class="btn sm primary" data-act="addFriend">Add friend</button>';
+  return `<span class="af-big">${addFriendSlot(p)}</span>`;
 }
 
 // ---------- family rankings ----------
@@ -600,12 +673,17 @@ async function pageRankings() {
 
 // ---------- family ----------
 async function pageFamily(lastInvite) {
-  const fam = await api('GET', '/family');
   const parent = S.me.role === 'parent';
+  const linkTo = new URLSearchParams(location.search).get('link');
+  if (linkTo && parent) presetLink(linkTo);
+  const [fam, rel] = await Promise.all([api('GET', '/family'), loadRelatives()]);
+  // Only offer the kids' casino switch when this launcher has a casino.
+  if (parent && S.casinoTile === undefined) S.casinoTile = (await api('GET', '/games').catch(() => ({ games: [] }))).games.some((g) => g.casino);
   const hub = parent ? await api('GET', '/hub/link').catch(() => null) : null;
   const memberRow = (m) => `<div class="member">${av(m)}
     <div style="flex:1 1 160px"><div style="font-weight:800;font-size:17px">${esc(m.name)}${m.id === S.me.id ? ' (you)' : ''}</div><div class="small muted">${esc(roleLabel[m.role])}</div></div>
     <a class="btn sm soft" href="/players/${m.id}">Stats</a>
+    ${parent && m.role === 'kid' && S.casinoTile ? `<button class="btn sm ${m.casinoEnabled ? 'amber' : 'soft'}" data-act="casinoSwitch" data-id="${m.id}" data-on="${m.casinoEnabled ? 1 : 0}" aria-pressed="${m.casinoEnabled}" title="Paper Moon Casino uses play chips only. Off: ${esc(m.name)} doesn't see the casino at all.">Casino: ${m.casinoEnabled ? 'On' : 'Off'}</button>` : ''}
     ${parent && m.hasPin ? `<details><summary class="btn sm soft" style="list-style:none">Change PIN</summary>
       <form class="row" data-submit="setPin" style="margin-top:8px"><input type="hidden" name="id" value="${m.id}">
       <label class="sr-only" for="pin-${m.id}">New PIN for ${esc(m.name)}</label>
@@ -625,8 +703,10 @@ async function pageFamily(lastInvite) {
             <div style="flex:1 1 200px"><div style="font-weight:800">${esc(i.name)}</div><div class="small muted">${esc(roleLabel[i.role])}${i.contact ? ' · ' + esc(i.contact) : ''} · invited ${relDate(i.createdAt)}${i.inviter ? ' by ' + esc(i.inviter) : ''}</div></div>
             <button class="btn sm soft" data-act="copyInvite" data-token="${esc(i.token)}">Copy link</button>
             <button class="btn link" data-act="cancelInvite" data-token="${esc(i.token)}">Cancel</button></div>`).join('') : '<p class="muted" style="margin:0">No invites waiting.</p>'}` : ''}
+        ${relativesMain(rel, parent)}
       </div>
       <aside class="side stack">
+        ${parent ? relativesForm(rel) : ''}
         ${parent ? `<form class="card stack" data-submit="invite">
           <h2>Invite a family member</h2>
           <label class="field">Name<input name="name" placeholder="e.g. Aunt Jo" required maxlength="30"></label>
@@ -651,10 +731,17 @@ async function pageFamily(lastInvite) {
       </aside>
     </div>`, {
     pickColor,
+    ...relativesHandlers(() => pageFamily(lastInvite)),
     invite: async (f) => { const r = await api('POST', '/invites', f); await pageFamily(location.origin + r.path); },
     addKid: async (f) => { await api('POST', '/members', f); toast(`${esc(f.name)} was added.`); await pageFamily(); },
     setPin: async (f) => { await api('PATCH', `/members/${f.id}`, { pin: f.pin }); toast('PIN updated.'); await pageFamily(); },
     approve: async (el) => { await api('POST', `/members/${el.dataset.id}/approve`); await pageFamily(); },
+    casinoSwitch: async (el) => {
+      const on = el.dataset.on !== '1';
+      await api('PATCH', `/members/${el.dataset.id}`, { casinoEnabled: on });
+      toast(on ? 'Casino switched on. Play chips only, never real money.' : 'Casino switched off. It is hidden for them now.', { ms: 3500 });
+      await pageFamily();
+    },
     deny: async (el) => { await api('DELETE', `/members/${el.dataset.id}`); await pageFamily(); },
     cancelInvite: async (el) => { await api('DELETE', `/invites/${el.dataset.token}`); await pageFamily(); },
     copyInvite: (el) => copy(`${location.origin}/join/${el.dataset.token}`),
@@ -689,7 +776,6 @@ async function copy(text) {
 
 // ---------- my profile ----------
 async function pageMe() {
-  const { shared } = await api('GET', '/me/settings').catch(() => ({ shared: { micVolume: 80, speakerVolume: 70, noiseSuppression: true } }));
   show(`<div class="auth" style="margin-top:0">
     <form class="card" data-submit="save">
       <h1 style="font-size:30px">Your profile</h1>
@@ -699,14 +785,11 @@ async function pageMe() {
       <p class="form-error" role="alert"></p>
       <button class="btn primary" type="submit">Save</button>
     </form>
-    <form class="card stack" data-submit="saveAv" style="margin-top:16px">
-      <h2>Voice and video</h2>
-      <p class="small muted" style="margin:0">Used by every game with voice chat. Which microphone, speaker and camera to use is picked in the game, on each device.</p>
-      <label class="field">Microphone volume <input type="range" name="micVolume" min="0" max="100" value="${Number(shared.micVolume)}"></label>
-      <label class="field">Speaker volume <input type="range" name="speakerVolume" min="0" max="100" value="${Number(shared.speakerVolume)}"></label>
-      <label class="check"><input type="checkbox" name="noiseSuppression" ${shared.noiseSuppression ? 'checked' : ''}> Reduce background noise</label>
-      <button class="btn primary" type="submit" style="align-self:flex-start">Save voice settings</button>
-    </form>
+    <div class="card stack" style="margin-top:16px">
+      <h2>Audio and video</h2>
+      <p class="small muted" style="margin:0">Your microphone, speakers, camera, volumes and push-to-talk, set once for every game.</p>
+      <a class="btn outline" href="/settings/audio-video" style="align-self:flex-start">${gearSvg(18)} Audio &amp; video settings</a>
+    </div>
     <div class="row" style="margin-top:16px;justify-content:space-between">
       <a class="btn outline" href="/players/${S.me.id}">See my stats</a>
       <button class="btn soft" data-act="logout">Sign out</button>
@@ -718,14 +801,12 @@ async function pageMe() {
       const r = await api('PATCH', `/members/${S.me.id}`, body);
       S.me = { ...S.me, ...r.member }; renderTop(); toast('Saved.');
     },
-    saveAv: async (f) => {
-      await api('PUT', '/me/settings', { shared: { micVolume: Number(f.micVolume), speakerVolume: Number(f.speakerVolume), noiseSuppression: !!f.noiseSuppression } });
-      toast('Voice settings saved.');
-    },
     logout: async () => {
       await api('POST', '/logout');
       S.socket?.disconnect(); S.socket = null; S.me = null; S.family = null;
       clearFriends();
+      clearAv();
+      clearParty();
       go('/', { replace: true });
     },
   });
@@ -745,6 +826,14 @@ function socket() {
     if (S.playOpen) { renderPlayBar(); renderResultsLayer(); }
   });
   s.on('game:started', ({ code }) => { if (code === S.roomCode) openPlay(); });
+  // The auto-updater has a new version of the game this player is in: it goes live
+  // once their table finishes, never mid-game. Shown once per game per half hour.
+  s.on('launcher:update-waiting', ({ gameId, name }) => {
+    S.updateNoticeAt = S.updateNoticeAt || {};
+    if (Date.now() - (S.updateNoticeAt[gameId] || 0) < 30 * 60e3) return;
+    S.updateNoticeAt[gameId] = Date.now();
+    toast(`<b>A new version of ${esc(name)} is ready.</b><br>It installs after this game ends. Keep playing, nothing changes mid-game.`, { ms: 9000 });
+  });
   s.on('game:ended', ({ code }) => {
     if (code !== S.roomCode) return;
     closePlay();
@@ -757,6 +846,7 @@ function socket() {
     if (S.playOpen) { renderPlayBar(); renderResultsLayer(); }
   });
   attachSocket(s);
+  attachPartySocket(s);
   return s;
 }
 
@@ -879,6 +969,7 @@ function renderLobby() {
       emit('room:settings', { options: { [o.key]: value } }).catch((e) => toast(esc(e.message), { error: true }));
     },
     ranked: (el) => emit('room:settings', { ranked: el.checked }).catch((e) => toast(esc(e.message), { error: true })),
+    access: (el) => emit('room:settings', { access: el.value }).catch((e) => toast(esc(e.message), { error: true })),
     start: async (el) => {
       el.disabled = true;
       try { await emit('room:start'); } catch (e) { toast(esc(e.message), { error: true }); el.disabled = false; }
@@ -898,7 +989,7 @@ function renderLobby() {
         <div class="room-banner">
           <div><div style="font-size:14px;font-weight:700;color:#C3C6DD">${esc(g.name)} · Room code</div>
             <div class="room-code">${esc(r.code)}</div>
-            <div style="font-size:15px;color:#D9DBEA">Family joins from the library with this code, or with the invite link.</div></div>
+            <div style="font-size:15px;color:#D9DBEA">${r.access === 'friends' ? 'Friends only: your family, relatives and friends see this table in the library.' : 'Open table: everyone sees it in the library and can sit down. Or share the code or invite link.'}</div></div>
           <button class="btn sm amber" data-act="copyLink">Copy invite link</button>
         </div>
         ${r.status === 'playing' ? `<div class="card row" style="justify-content:space-between"><strong>The game is running.</strong><button class="btn primary" data-act="resume">Back to the game</button></div>` : ''}
@@ -907,7 +998,8 @@ function renderLobby() {
           <h2 style="font-size:24px;margin-bottom:12px">At the table (${r.seats.length} of ${r.maxPlayers})</h2>
           <div class="seats">${r.seats.map((s) => `<div class="seat">${av({ name: s.name, color: s.color })}
             <div style="display:flex;flex-direction:column;flex:1"><span style="font-weight:800">${esc(s.name)}</span>
-              <span class="tiny muted"><span class="${s.online ? 'dot-online' : 'dot-offline'}"></span> ${s.userId === r.hostId ? 'Host' : s.online ? 'Ready' : 'Away'}</span></div>
+              <span class="tiny muted"><span class="${s.online ? 'dot-online' : 'dot-offline'}"></span> ${s.userId === r.hostId ? 'Host' : s.online ? 'Ready' : 'Away'}</span>
+              <span class="seat-af">${addFriendSlot({ id: s.userId, name: s.name })}</span></div>
             ${host && s.userId !== r.hostId && r.status === 'lobby' ? `<button class="btn link small" data-act="kick" data-id="${s.userId}" aria-label="Remove ${esc(s.name)} from the table">Remove</button>` : ''}
           </div>`).join('')}${r.status === 'lobby' ? Array.from({ length: Math.min(empty, 6) }, () => '<div class="seat empty">Open seat</div>').join('') : ''}</div>
         </div>
@@ -920,6 +1012,9 @@ function renderLobby() {
         <h2>Room settings</h2>
         ${g.options.map(optionField).join('')}
         <label class="check"><input type="checkbox" data-change="ranked" ${r.ranked ? 'checked' : ''} ${host && r.status === 'lobby' ? '' : 'disabled'}> Ranked (counts toward ${esc(g.ranking.label || 'ranks')})</label>
+        <label class="field">Who can join<select data-change="access" ${host && r.status !== 'playing' ? '' : 'disabled'}>
+          <option value="open" ${r.access !== 'friends' ? 'selected' : ''}>Open to everyone</option>
+          <option value="friends" ${r.access === 'friends' ? 'selected' : ''}>Friends only (family, relatives, friends and anyone you invite)</option></select></label>
         ${host ? '' : '<p class="small muted" style="margin:0">Only the host can change settings.</p>'}
         <div class="stack" style="margin-top:auto">
           ${r.status === 'lobby' ? (host
@@ -945,7 +1040,7 @@ function resultsTable(result, g, withTitle) {
     ${withTitle ? `<h2 style="padding:12px 14px 0">${esc(winners.join(' and '))} ${winners.length > 1 ? 'win' : 'wins'}!</h2>` : ''}
     ${result.summary?.text ? `<p class="small muted" style="margin:2px 14px 4px">${esc(result.summary.text)}</p>` : ''}
     <div class="table-wrap"><table><thead><tr><th>Place</th><th>Player</th>${statCols.map((s) => `<th>${esc(s.label)}</th>`).join('')}<th>${esc(g.ranking?.label || 'Score')}</th><th>Rank</th></tr></thead>
-    <tbody>${result.players.map((p) => `<tr><td style="font-weight:800">${p.place}</td><td><span class="player-btn">${av({ name: p.name, color: p.color }, 30)}${esc(p.name)}</span></td>
+    <tbody>${result.players.map((p) => `<tr><td style="font-weight:800">${p.place}</td><td><span class="player-btn">${av({ name: p.name, color: p.color }, 30)}${esc(p.name)}</span>${addFriendSlot({ id: p.userId, name: p.name })}</td>
       ${statCols.map((s) => `<td>${fmt(s.format, p.stats[s.key])}</td>`).join('')}
       <td><strong>${fmt('number', p.rank?.score)}</strong> ${p.delta ? `<span class="${p.delta > 0 ? 'delta-up' : 'delta-down'}">${p.delta > 0 ? '+' : ''}${p.delta}</span>` : ''}</td>
       <td>${rankBadge(p.rank)}</td></tr>`).join('')}</tbody></table></div></div>`;
@@ -1075,5 +1170,8 @@ if (window.self !== window.top) {
   document.getElementById('view').innerHTML = '<div class="card" style="max-width:520px;margin:40px auto"><h2>This game isn\'t available right now</h2><p class="muted" style="margin:0">It may still be starting. Go back to the library and try again in a minute.</p></div>';
 } else {
   initFriends({ S, emit, esc, av, go, toast, gameById, show, games: () => S.games });
+  initAv({ S, api, esc, toast, show });
+  initParty({ S, emit, esc, av, go, toast, gameById, games: () => S.games, hostRoom });
+  initPeople({ S, api, emit, esc, av, go, toast, show, copy, swatches, pickColor, relDate, boot, addFriendSlot, refreshFriends });
   boot().catch((e) => show(`<div class="card"><h2>Can't reach the server</h2><p class="muted">${esc(e.message)}</p></div>`));
 }

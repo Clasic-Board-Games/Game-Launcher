@@ -82,6 +82,52 @@ table id. Accepting opens `/game/<id>/play?join=<table>`, which opens the game a
 `<game url>/#lt=<token>&join=<table>`; the game joins that table as soon as its lobby connects.
 Once the invited friend sits down, their invite turns `seated` and drops off the list.
 
+## Audio & video (one settings page for every game)
+
+Players set their microphone, speakers, camera, volumes and voice options once, on the launcher's
+**Audio & video** page (`/settings/audio-video`, linked from Your profile). During play the same
+settings open as a pop-up from the gear button in the top bar, or the gear bubble in full screen.
+Games don't keep their own copies; they read these and apply changes live, even mid-call.
+
+| Setting | Where it's kept | Notes |
+| --- | --- | --- |
+| `micId`, `speakerId`, `camId` | this browser only (`localStorage` `fgl-av-device`) | Device ids differ per computer. `''` = system default. Old per-game picks (`ss-device`, `ih-device`, …) are taken over once. |
+| `speakerVolume`, `gameVolume`, `micVolume` (0–100) | account (`user_settings` scope `shared`) | `speakerVolume` = voice chat, `gameVolume` = the game's own sounds. |
+| `noiseSuppression`, `echoCancellation`, `autoGainControl` | account | Passed to the browser's mic capture. |
+| `pushToTalk`, `pttKey` | account | `pttKey` is a `KeyboardEvent.code` (`Space`, `KeyV`, …). |
+| `joinMuted`, `joinCamera` | account | Join a table's voice muted; turn the camera on when joining (games with cameras). |
+
+How a game gets them (all games run on this site under `/play/<id>/`, so they share storage):
+
+- At start: `localStorage` `fgl-av` holds the combined settings (the launcher writes it).
+- Live: the browser's `storage` event, plus `{ fgl: 1, type: 'av', settings }` posted to the game frame
+  when the game says `hello` and after every change.
+- The game opens the pop-up with `{ fgl: 1, type: 'av-open' }` (outside the launcher it opens the page in a new tab).
+- Fallback: `GET /api/v1/me/settings` → `shared` has the account settings (no device ids).
+
+Game side: `packages/client/src/launcher-av.ts` (same file in every game repo) with `av.get()`,
+`av.onChange()`, `av.open()` and `av.showSummary()`. The shared `voice.ts` reads it for LiveKit's
+capture options, switches devices with `switchActiveDevice` and restarts the mic track when an option
+changes, and handles the push-to-talk key. Keep `adaptiveStream: false` there (camera cards are painted
+onto the 3D canvas, so LiveKit would pause them). Launcher side: `public/av.js`.
+
+## Party voice (launcher-level calls)
+
+Players can be in a launcher **party** (docs/PARTY.md): a voice call on the launcher page that keeps
+going across pages and games. While a party is on, the party has the player's mic and the game's own
+voice only listens. Messages between the launcher and the game frame (all `{ fgl: 1, ... }`):
+
+| Direction | Message | Meaning |
+| --- | --- | --- |
+| launcher → game | `{ type: 'party', party: { active, name, tableVoice } }` | Sent on `hello` and on every change. `active` only while the call is really connected. |
+| game → launcher | `{ type: 'party-voice', inTable }` | The game joined (`true`) or left (`false`) its own voice room. Leaving hands the mic back to the party. |
+| game → launcher | `{ type: 'party-table-voice', on }` | The player tapped the game's mic: talk at this table instead (the launcher pauses the party mic and answers with `tableVoice: true`). |
+| game → launcher | `{ type: 'party-ptt', down }` | The talk key or a hold-to-talk button while the party has the mic (key presses inside the frame never reach the launcher). |
+
+Game side: `launcher-av.ts` (`av.party()`, `av.partyHasMic`, `av.onParty()`, `av.useTableVoice()`) and
+`voice.ts` (keeps the mic off while `av.partyHasMic`; its `setMic(true)` from a MIC button asks for table
+voice). The shared `av-dock.ts` shows **MIC: PARTY**. Same files in every game repo.
+
 ## Adding an external game
 
 `games/<id>/manifest.json` with an `external` block and (usually) `openskill` ranking. No
@@ -127,3 +173,57 @@ another server needs that block removed from the `Caddyfile`.
 
 The signing key is created on first start and kept in the database (`signing_keys`), so back up
 the database file as usual. If it is lost, players just reopen the game from the launcher.
+
+## Casino chip bank
+
+Paper Moon Casino (`games/paper-moon`, code in Clasic-Board-Games/Casino) is one external game with five tables.
+Its manifest has a `casino` block, which tells the launcher:
+
+* **Kid accounts need a parent's switch.** A kid sees nothing of the casino (no tile, no game page, no launch,
+  no player token) until a parent turns on **Casino** next to them on the Family page (`PATCH /api/members/:id
+  { casinoEnabled }`, stored in `users.casino_enabled`).
+* **Chips instead of ranks.** The casino's game page shows your chip bank, how to earn chips, the chip boards for
+  your family and everyone (chips now, biggest table win this week) and your recent bank entries (`GET /api/casino`).
+  Profiles show a player's chips. The casino posts no match results.
+* **The launcher owns every wallet** (`server/casino.js`, tables `casino_wallets`, `casino_ledger`,
+  `casino_settlements`). Play money only: chips are never sold, bought or cashed out.
+
+| Rule | Chips |
+| --- | --- |
+| First time in the casino | 10,000 |
+| Daily streak bonus (first casino visit each day) | days 1 to 7: 100, 150, 200, 300, 400, 500, 1,000; day 7 repeats while the streak lasts; a missed day restarts at day 1 |
+| Daily top-up, once a day, when under 5,000 | back up to 5,000 |
+| Rescue grant, once a day, at zero | +1,000 |
+| Winning any other game | +250 ranked win, +50 win against bots (added to the `/v1/matches` reply as `chipBonuses`) |
+
+Days roll over at midnight in `CASINO_TIME_ZONE` (default `America/Denver`). A bank never goes below zero.
+
+The casino's game server calls these, all `POST` and signed exactly like match results (`X-Game-Id: paper-moon`,
+`X-Game-Signature`, secret `GAME_RESULT_SECRET_PAPER_MOON`). Only a game whose manifest has `casino` may call them.
+
+```
+POST /v1/casino/wallets      { playerIds: ["12", ...], checkin?: true }
+  → { wallets: { "12": { allowed: true, chips, streak, checkedInToday, nextStreakBonus, streakTable,
+                         canTopUp, topUpTo, toppedUpToday, canRescue, rescue, rescuedToday,
+                         checkin: { bonus, day } | null } } }        (a kid without the switch: { allowed: false })
+POST /v1/casino/claim        { playerId, kind: "topup" | "rescue" }      → 200 { ok, added, wallet } | 409 { ok: false, error, wallet }
+POST /v1/casino/settle       { ref, entries: [ { playerId, delta, note? } ] }
+  → 201 { ref, balances: { "12": 11000 } }    (same ref again → 200 with the first reply; nothing moves twice)
+POST /v1/casino/leaderboard  { playerId, board: "chips" | "win", scope: "family" | "site" } → { rows: [ { playerId, displayName, familyName, value } ] }
+POST /v1/casino/history      { playerId }   → { entries: [ { delta, balance, reason, note, at } ], loans: [ { kind, amount, owedAfter, note, at } ] }   (last 25 each)
+POST /v1/casino/loan         { playerId, action: "borrow" | "repay", amount }  → 200 { ok, ..., wallet } | 409 { ok: false, error, wallet }
+POST /v1/casino/loans        {}   → { rows: [ { playerId, displayName, familyName, owed, borrowed, paid, since } ] }   (the public loan board)
+```
+
+**Paper Moon Bank (loans).** A player may borrow up to 100,000 chips at a time (borrowed and still unpaid,
+`ceil(owed / 1.05)`); 5% is added once (borrow 20,000, owe 21,000). Pay back by hand with `loan` `repay`, and
+`settle` takes 10% of every winning entry (`delta > 0`) toward the loan until it is cleared: the wallet gets the
+whole win as a `table` entry, then a `repay` entry for the 10%. The `settle` reply adds `loans` (what each player
+still owes) and `repaid` (what this round paid). Every wallet summary has `loan: { owed, borrowed, paid, since,
+room, limit, rate, autoRepay, min }`, and chip board rows have `owes`. Top-up and rescue work as usual while
+someone owes. The loan board is public to every casino player. Admins can add chips to any wallet from the admin
+panel's Casino chips page (reason required, kept in `casino_grants`).
+
+The casino server keeps one in-memory view of each seated player's bank for all its tables, takes bets against
+it, and settles each finished round with one `settle` call (ref = table id + round number), retrying from its
+outbox until the launcher confirms.

@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "status": "beta",
   "tagline": "Match the colour, stack the pain, and call LAST CARD before they catch you.",
+  "playsLike": "the classic Uno",
   "description": "A colour-matching shed-your-hand card game on a 3D table. Official rules for ranked play (one round, first out wins) on three ladders: Duel, Table and Party. Casual tables add race to 250 or 500 and house rules: stacking, Seven-O, jump-in, draw until you can play and the modern 112-card deck. 2 to 10 players with bots at four levels. Plays on phones held sideways and on computers. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
   "category": "Card game",
   "players": { "min": 2, "max": 10 },

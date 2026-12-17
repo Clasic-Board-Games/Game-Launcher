@@ -8,7 +8,16 @@ const stats = require('./stats');
 
 const ROOM_IDLE_MS = 6 * 60 * 60 * 1000;
 
-function createRoomManager({ io, db, games, log = console, onUsers = () => {} }) {
+function createRoomManager({ io, db, games, log = console, onUsers = () => {}, getFriends = () => null }) {
+  // Host's choice per table (Cade, 2026-12-13): 'open' (anyone signed in can sit down, the default)
+  // or 'friends' (the host's friends, including family and linked relatives, plus anyone invited).
+  function mayJoin(room, user) {
+    if (room.access !== 'friends' || room.hostId === user.id) return true;
+    const f = getFriends();
+    if (!f) return true;
+    const host = db.prepare('SELECT * FROM users WHERE id = ?').get(room.hostId);
+    return f.isFriend(user, host) || f.invitedTo(user.id, room.code);
+  }
   const rooms = new Map();
 
   function defaultOptions(manifest) {
@@ -32,7 +41,7 @@ function createRoomManager({ io, db, games, log = console, onUsers = () => {} })
     const g = games.get(room.gameId);
     return {
       code: room.code, gameId: room.gameId, gameName: g?.manifest.name, hostId: room.hostId,
-      status: room.status, options: room.options, ranked: room.ranked,
+      status: room.status, options: room.options, ranked: room.ranked, access: room.access === 'friends' ? 'friends' : 'open',
       seats: room.seats.map((s) => ({ ...s, online: isOnline(room, s.userId) })),
       maxPlayers: g?.manifest.players.max, minPlayers: g?.manifest.players.min,
       result: room.result || null,
@@ -153,7 +162,7 @@ function createRoomManager({ io, db, games, log = console, onUsers = () => {} })
       const room = {
         code, gameId, familyId: me.family_id /* the host's family; anyone can join */, hostId: me.id, status: 'lobby',
         seats: [{ userId: me.id, name: me.name, color: me.color }],
-        options: defaultOptions(game.manifest), ranked: true, state: null, lastActivity: Date.now(),
+        options: defaultOptions(game.manifest), ranked: true, access: 'open', state: null, lastActivity: Date.now(),
       };
       rooms.set(code, room);
       enter(room);
@@ -166,6 +175,10 @@ function createRoomManager({ io, db, games, log = console, onUsers = () => {} })
       if (!room) return err(ack, 'No room with that code. Check the code and try again.');
       const game = games.get(room.gameId);
       const seated = room.seats.some((s) => s.userId === me.id);
+      if (!seated && !mayJoin(room, me)) {
+        const host = room.seats.find((x) => x.userId === room.hostId);
+        return err(ack, `This table is friends only. Ask ${host?.name || 'the host'} for an invite.`);
+      }
       if (!seated && room.status === 'lobby') {
         if (room.seats.length >= game.manifest.players.max) return err(ack, 'This table is full.');
         room.seats.push({ userId: me.id, name: me.name, color: me.color });
@@ -200,12 +213,13 @@ function createRoomManager({ io, db, games, log = console, onUsers = () => {} })
       ok(ack);
     });
 
-    socket.on('room:settings', ({ options, ranked } = {}, ack) => {
+    socket.on('room:settings', ({ options, ranked, access } = {}, ack) => {
       const room = currentRoom();
       if (!hostOnly(room, ack)) return;
       if (room.status === 'playing') return err(ack, 'The game has already started.');
       room.options = cleanOptions(games.get(room.gameId).manifest, { ...room.options, ...options });
       if (typeof ranked === 'boolean') room.ranked = ranked;
+      if (access === 'open' || access === 'friends') room.access = access;
       broadcastRoom(room);
       ok(ack);
     });

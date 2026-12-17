@@ -76,7 +76,7 @@ function userFromCookieHeader(db, header) {
 /** Public shape of a user, safe to send to any family member. */
 function publicUser(u) {
   if (!u) return null;
-  return { id: u.id, name: u.name, color: u.color, role: u.role, status: u.status, createdAt: u.created_at, familyId: u.family_id };
+  return { id: u.id, name: u.name, color: u.color, role: u.role, status: u.status, createdAt: u.created_at, familyId: u.family_id, casinoEnabled: u.role !== 'kid' || !!u.casino_enabled };
 }
 
 function middleware(db) {

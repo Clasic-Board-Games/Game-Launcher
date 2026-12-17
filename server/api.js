@@ -2,14 +2,16 @@
 const express = require('express');
 const auth = require('./auth');
 const stats = require('./stats');
-const { publicManifest } = require('./games');
+const { publicManifest, showcaseEntry } = require('./games');
 const { tx, ensureAdmin } = require('./db');
 const skill = require('./skill');
+const { SHARED_DEFAULTS } = require('./sync');
+const { createCasino, casinoAllowed, isCasinoGame } = require('./casino');
 
 const COLORS = ['#1D4ED8', '#B4235A', '#0F766E', '#7C3AED', '#B45309', '#334155', '#BE123C', '#15803D'];
 const INVITE_DAYS = 7;
 
-function createApi({ db, games, tokens, secureCookies = false }) {
+function createApi({ db, games, tokens, casino = createCasino({ db }), secureCookies = false, live = {}, updates = null }) {
   const api = express.Router();
   api.use(express.json({ limit: '100kb' }));
 
@@ -57,6 +59,16 @@ function createApi({ db, games, tokens, secureCookies = false }) {
   api.get('/me', (req, res) => {
     const hasFamilies = !!db.prepare('SELECT 1 FROM families LIMIT 1').get();
     res.json({ ...(req.user ? mePayload(req.user) : { user: null }), hasFamilies, colors: COLORS });
+  });
+
+  // Every game in the room, for the sign-in page. Open to visitors who aren't
+  // signed in; built from the loaded manifests, so a new game shows up on its own.
+  api.get('/showcase', (_req, res) => {
+    const order = { live: 0, beta: 1, 'coming-soon': 2 };
+    const list = [...games.values()].filter((g) => g.manifest.showcase !== false).map((g) => showcaseEntry(g.manifest))
+      .sort((a, b) => (order[a.status] - order[b.status]) || a.name.localeCompare(b.name));
+    res.set('Cache-Control', 'no-cache');
+    res.json({ games: list });
   });
 
   // Only the first family can be made here (first-run setup). After that,
@@ -256,6 +268,11 @@ function createApi({ db, games, tokens, secureCookies = false }) {
       if (b.role === 'kid' && !m.pin_hash) return bad(res, 'Set a PIN first.');
       db.prepare('UPDATE users SET role = ? WHERE id = ?').run(b.role, m.id);
     }
+    // The parent switch that lets a kid account into Paper Moon Casino (play chips only).
+    if (b.casinoEnabled !== undefined) {
+      if (!parent) return bad(res, 'Ask a parent to switch the casino on or off.', 403);
+      db.prepare('UPDATE users SET casino_enabled = ? WHERE id = ?').run(b.casinoEnabled ? 1 : 0, m.id);
+    }
     if (b.password !== undefined) {
       if (!self) return bad(res, 'You can only change your own password.', 403);
       if (String(b.password).length < 8) return bad(res, 'Password must be at least 8 characters.');
@@ -265,8 +282,10 @@ function createApi({ db, games, tokens, secureCookies = false }) {
   });
 
   // ---- Games, stats, leaderboards ------------------------------------------
+  // Kid accounts without the parent switch don't see the casino at all.
+  const visible = (user, g) => !isCasinoGame(g.manifest) || casinoAllowed(user);
   api.get('/games', auth.requireUser, (req, res) => {
-    const list = [...games.values()].map((g) => publicManifest(g.manifest));
+    const list = [...games.values()].filter((g) => visible(req.user, g)).map((g) => ({ ...publicManifest(g.manifest), recentUpdate: updates?.recentFor(g.manifest.id) || null }));
     const order = { live: 0, beta: 1, 'coming-soon': 2 };
     list.sort((a, b) => order[a.status] - order[b.status] || a.name.localeCompare(b.name));
     res.json({ games: list });
@@ -274,11 +293,11 @@ function createApi({ db, games, tokens, secureCookies = false }) {
 
   api.get('/games/:id', auth.requireUser, (req, res) => {
     const g = games.get(req.params.id);
-    if (!g) return bad(res, 'No such game.', 404);
+    if (!g || !visible(req.user, g)) return bad(res, 'No such game.', 404);
     const mine = stats.playerSummaries(db, g.manifest, null, { userId: req.user.id })[0];
     const fam = family(req.user.family_id);
     res.json({
-      game: publicManifest(g.manifest),
+      game: { ...publicManifest(g.manifest), recentUpdate: updates?.recentFor(g.manifest.id) || null },
       // Every player on the site, and the same board for just your family.
       leaderboard: stats.leaderboard(db, g.manifest, null),
       familyLeaderboard: stats.leaderboard(db, g.manifest, req.user.family_id),
@@ -301,13 +320,34 @@ function createApi({ db, games, tokens, secureCookies = false }) {
       WHERE u.status = 'active' AND u.disabled = 0 ORDER BY f.name COLLATE NOCASE, u.name COLLATE NOCASE`).all();
     const played = new Map(db.prepare(`SELECT user_id, COUNT(*) AS n, SUM(is_winner) AS w FROM match_players GROUP BY user_id`).all()
       .map((r) => [r.user_id, r]));
+    // Who I shared a finished game with in the last 30 days (any family), for the "Played with" tab.
+    const recent = new Map(db.prepare(`SELECT mp2.user_id AS id, MAX(m.ended_at) AS at, m.game_id AS game_id FROM match_players mp1
+      JOIN matches m ON m.id = mp1.match_id JOIN match_players mp2 ON mp2.match_id = m.id AND mp2.user_id != mp1.user_id
+      WHERE mp1.user_id = ? AND m.ended_at > ? GROUP BY mp2.user_id`).all(req.user.id, Date.now() - 30 * 864e5).map((r) => [r.id, r]));
+    const f = live.friends;
     res.json({
-      players: rows.map((u) => ({
-        ...auth.publicUser(u), familyName: u.family_name,
-        played: played.get(u.id)?.n || 0, wins: played.get(u.id)?.w || 0,
-        overall: skill.summary(db, u.id, skill.OVERALL),
-      })),
+      players: rows.map((u) => {
+        const r = recent.get(u.id);
+        return {
+          ...auth.publicUser(u), familyName: u.family_name,
+          played: played.get(u.id)?.n || 0, wins: played.get(u.id)?.w || 0,
+          overall: skill.summary(db, u.id, skill.OVERALL),
+          // How they relate to me (family / relative with its tag / friend / none + request state),
+          // and where they are now (their own privacy settings apply).
+          ...(f ? f.relationOf(req.user, u) : {}),
+          presence: f ? f.publicPresence(u.id) : null,
+          playedWith: r ? { at: r.at, gameId: r.game_id, game: games.get(r.game_id)?.manifest.name || r.game_id } : null,
+        };
+      }),
     });
+  });
+
+  // Every table people sit at right now (?game=<id> for one game): the library's "Tables open now",
+  // each game card's lobby row and the game page's Lobby panel.
+  api.get('/lobbies', auth.requireUser, (req, res) => {
+    const gameId = req.query.game ? String(req.query.game) : null;
+    const list = live.friends ? live.friends.lobbies(req.user, gameId) : [];
+    res.json({ tables: list.filter((t) => { const g = games.get(t.gameId); return g && visible(req.user, g); }) });
   });
 
   api.get('/players/:id', auth.requireUser, (req, res) => {
@@ -316,6 +356,7 @@ function createApi({ db, games, tokens, secureCookies = false }) {
     const cards = [];
     let played = 0; let wins = 0;
     for (const g of games.values()) {
+      if (isCasinoGame(g.manifest)) continue; // the casino has chips, not ranks (casino card below)
       const s = stats.playerSummaries(db, g.manifest, null, { userId: u.id })[0];
       if (!s) continue;
       played += s.played; wins += s.wins;
@@ -329,6 +370,8 @@ function createApi({ db, games, tokens, secureCookies = false }) {
     res.json({ player: { ...auth.publicUser(u), familyName: u.family_name }, played, wins, winRate: played ? Math.round((wins / played) * 100) : null,
       overall, overallPosition: position || null, overallOf: everyone.length || null,
       sameFamily: u.family_id === req.user.family_id, games: cards,
+      // Paper Moon Casino bank, when both of you can see the casino and they have played.
+      casino: casinoAllowed(req.user) && casinoAllowed(u) ? (db.prepare('SELECT chips, streak FROM casino_wallets WHERE user_id = ?').get(u.id) || null) : null,
       recent: stats.recentMatches(db, null, games, 8, { userId: u.id }) });
   });
 
@@ -336,6 +379,7 @@ function createApi({ db, games, tokens, secureCookies = false }) {
   api.get('/rankings/families', auth.requireUser, (req, res) => {
     const perGame = [];
     for (const g of games.values()) {
+      if (isCasinoGame(g.manifest)) continue;
       const rows = stats.familyBoard(db, g.manifest);
       if (rows.length) perGame.push({ gameId: g.manifest.id, game: g.manifest.name, scoreLabel: g.manifest.ranking.label, rows });
     }
@@ -349,18 +393,24 @@ function createApi({ db, games, tokens, secureCookies = false }) {
   // URL fragment, which browsers never send to servers or put in logs. See docs/LAUNCHER_SYNC.md.
   api.post('/games/:id/launch', auth.requireUser, (req, res) => {
     const g = games.get(req.params.id);
-    if (!g || g.manifest.kind !== 'external') return bad(res, 'No such game.', 404);
+    if (!g || g.manifest.kind !== 'external' || !visible(req.user, g)) return bad(res, 'No such game.', 404);
     if (!g.manifest.playable) return bad(res, 'That game is not set up yet.', 409);
     const token = tokens.issue(req.user, g.manifest.id);
     db.prepare('INSERT INTO game_launches (user_id, game_id, at) VALUES (?, ?, ?)').run(req.user.id, g.manifest.id, Date.now());
     res.json({ url: `${g.manifest.external.url}/#lt=${encodeURIComponent(token)}`, expiresIn: tokens.ttlSeconds });
   });
 
-  // Mic, camera and volume settings shared by every game (games read them through the sync API).
-  const SHARED_KEYS = { micVolume: 'volume', speakerVolume: 'volume', noiseSuppression: 'boolean' };
+  // Audio & video settings shared by every game (public/av.js; games read them through the sync API
+  // and from the launcher, see docs/LAUNCHER_SYNC.md "Audio & video"). Which mic, speakers and camera
+  // to use is NOT here: device ids differ per computer, so the browser keeps those.
+  const SHARED_KEYS = {
+    micVolume: 'volume', speakerVolume: 'volume', gameVolume: 'volume',
+    noiseSuppression: 'boolean', echoCancellation: 'boolean', autoGainControl: 'boolean',
+    pushToTalk: 'boolean', joinMuted: 'boolean', joinCamera: 'boolean', pttKey: 'key',
+  };
   const sharedSettings = (userId) => {
     const row = db.prepare(`SELECT data FROM user_settings WHERE user_id = ? AND scope = 'shared'`).get(userId);
-    return { micVolume: 80, speakerVolume: 70, noiseSuppression: true, ...(row ? JSON.parse(row.data) : {}) };
+    return { ...SHARED_DEFAULTS, ...(row ? JSON.parse(row.data) : {}) };
   };
   api.get('/me/settings', auth.requireUser, (req, res) => res.json({ shared: sharedSettings(req.user.id) }));
   api.put('/me/settings', auth.requireUser, (req, res) => {
@@ -369,11 +419,25 @@ function createApi({ db, games, tokens, secureCookies = false }) {
       const v = req.body?.shared?.[k];
       if (v === undefined) continue;
       if (kind === 'volume') next[k] = Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
+      else if (kind === 'key') { if (typeof v === 'string' && /^[A-Za-z0-9]{1,24}$/.test(v)) next[k] = v; }
       else next[k] = !!v;
     }
     db.prepare(`INSERT INTO user_settings (user_id, scope, data, updated_at) VALUES (?, 'shared', ?, ?)
       ON CONFLICT (user_id, scope) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`).run(req.user.id, JSON.stringify(next), Date.now());
     res.json({ shared: next });
+  });
+
+  // Paper Moon Casino chip bank, for the casino's page in the launcher: your bank and the chip boards.
+  api.get('/casino', auth.requireUser, (req, res) => {
+    if (!casinoAllowed(req.user)) return bad(res, 'A parent needs to switch the casino on for you.', 403);
+    const fam = family(req.user.family_id);
+    res.json({
+      me: casino.summary(req.user.id),
+      history: casino.history(req.user.id, 10),
+      family: { name: fam.name, chips: casino.leaderboard({ board: 'chips', familyId: fam.id, limit: 20 }), win: casino.leaderboard({ board: 'win', familyId: fam.id, limit: 20 }) },
+      site: { chips: casino.leaderboard({ board: 'chips', limit: 20 }), win: casino.leaderboard({ board: 'win', limit: 20 }) },
+      loans: casino.loanBoard(50),
+    });
   });
 
   api.get('/recent', auth.requireUser, (req, res) => {

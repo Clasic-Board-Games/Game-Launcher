@@ -1,0 +1,5 @@
+# Bushel & Bell: https://<site>/play/bushel-bell/ goes to its container, prefix stripped.
+redir /play/bushel-bell /play/bushel-bell/ 308
+handle_path /play/bushel-bell/* {
+	reverse_proxy bushel-bell:2567
+}

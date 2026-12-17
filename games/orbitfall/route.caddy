@@ -1,0 +1,5 @@
+# Orbitfall: https://<site>/play/orbitfall/ goes to its container, prefix stripped.
+redir /play/orbitfall /play/orbitfall/ 308
+handle_path /play/orbitfall/* {
+	reverse_proxy orbitfall:2567
+}

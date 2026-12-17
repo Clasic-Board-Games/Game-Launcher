@@ -1,0 +1,5 @@
+# New Frontier: https://<site>/play/new-frontier/ goes to its container, prefix stripped.
+redir /play/new-frontier /play/new-frontier/ 308
+handle_path /play/new-frontier/* {
+	reverse_proxy new-frontier:2567
+}

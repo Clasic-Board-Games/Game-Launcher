@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "status": "beta",
   "tagline": "Hide your fleet, call your shots and sink theirs first, with three ranked modes and four bot levels.",
+  "playsLike": "the classic Battleship",
   "description": "A naval strike game on tilted 3D oceans. Place five ships on a 10 by 10 grid, then trade shots with your opponent: missiles streak in, hits burst into flame, and sunk ships slip under the waves. Play Classic (one shot a turn), Salvo (a shot for every ship still afloat) or Hidden Salvo (you only hear how many hit), each on its own ranked ladder, or set up a casual or kids table with house rules, the aim helper and a turn timer. Practise against bots from Easy to Expert. Plays upright on phones and side by side on computers. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
   "category": "Board game",
   "players": {
