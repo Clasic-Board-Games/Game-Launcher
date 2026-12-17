@@ -11,6 +11,7 @@
 // Prizes: Gold/Silver/Bronze Cup trophies, Moon Points from the family's monthly event budget (admins
 // set it; nobody pays to enter), XP and the Cup Champion title. Only adults and admins create cups.
 const crypto = require('node:crypto');
+const qrcode = require('qrcode-generator');
 const express = require('express');
 const auth = require('./auth');
 const { tx } = require('./db');
@@ -866,6 +867,17 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
     return { id: cup.id, entryId: g.entryId };
   }));
 
+  // The QR code on the TV and the event desk: it opens /e/<code> on a phone.
+  router.get('/cups/:id/qr.svg', (req, res) => {
+    try {
+      const { cup } = loadCup(req);
+      if (!cup.code) return res.status(404).end();
+      const qr = qrcode(0, 'M');
+      qr.addData(`${req.protocol}://${req.get('host')}/e/${cup.code}`);
+      qr.make();
+      res.type('image/svg+xml').set('Cache-Control', 'private, max-age=300').send(qr.createSvgTag({ cellSize: 8, margin: 2, scalable: true }));
+    } catch (e) { res.status(e.status || 500).end(); }
+  });
   router.get('/cups/:id', wrap((req) => { const { cup, guest } = loadCup(req); return view(cup, { u: req.user, guest }); }));
   router.post('/cups/:id/join', auth.requireUser, wrap((req) => { const { cup } = loadCup(req); join(req.user, cup, { checkIn: !!req.body?.checkIn }); return { ok: true }; }));
   router.post('/cups/:id/checkin', auth.requireUser, wrap((req) => { const { cup } = loadCup(req); join(req.user, cup, { checkIn: true }); return { ok: true }; }));
