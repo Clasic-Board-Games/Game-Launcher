@@ -92,7 +92,7 @@ function createApp({
   friends = createFriends({ io, db, games, rooms: roomManager.rooms, log });
   live.friends = friends;
   const load = createLoadMonitor({ dataDir: defaultDataDir(dbFile), games, io, rooms: roomManager.rooms });
-  adminApi = createAdmin({ db, games, io, rooms: roomManager.rooms, friends, load, updates, secureCookies, adminPassword });
+  adminApi = createAdmin({ db, games, io, rooms: roomManager.rooms, friends, load, updates, casino, secureCookies, adminPassword });
   server.on('close', () => load.stop());
   return { app, server, io, db, games, tokens, roomManager, friends, load, hub, updates };
 }

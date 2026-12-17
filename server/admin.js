@@ -22,7 +22,7 @@ function dayKey(ms) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-function createAdmin({ db, games, io, rooms, friends, load, updates = null, secureCookies = false, adminPassword = process.env.ADMIN_PASSWORD || '' }) {
+function createAdmin({ db, games, io, rooms, friends, load, updates = null, casino = null, secureCookies = false, adminPassword = process.env.ADMIN_PASSWORD || '' }) {
   // The panel is password protected on top of the admin account: an admin unlocks it
   // with ADMIN_PASSWORD from .env when that is set, otherwise with their own password.
   // An unlock lasts UNLOCK_HOURS, belongs to that one sign-in session, and ends on sign-out.
@@ -458,6 +458,38 @@ function createAdmin({ db, games, io, rooms, friends, load, updates = null, secu
       ensureAdmin(db);
     });
     res.json({ ok: true });
+  });
+
+  // ---- Casino chips (Paper Moon) --------------------------------------------
+  // Every wallet with what it owes the bank, plus the admin grant audit log. Grants add play chips
+  // to a wallet (never to a loan) and need a reason; the log can't be edited or deleted.
+  api.get('/casino', (_req, res) => {
+    if (!casino) return bad(res, 'The casino chip bank is not set up.', 404);
+    const wallets = db.prepare(`SELECT u.id, u.name, u.color, u.role, u.casino_enabled, u.disabled, f.name AS family_name,
+        w.chips, w.loan_owed, (SELECT MAX(at) FROM casino_grants WHERE user_id = u.id) AS last_grant
+      FROM users u JOIN families f ON f.id = u.family_id LEFT JOIN casino_wallets w ON w.user_id = u.id
+      WHERE u.status = 'active' ORDER BY (w.chips IS NULL), w.chips DESC, u.name`).all()
+      .map((r) => ({ id: r.id, name: r.name, color: r.color, family: r.family_name, chips: r.chips, owed: r.loan_owed || 0,
+        lastGrant: r.last_grant, allowed: r.role !== 'kid' || !!r.casino_enabled, disabled: !!r.disabled }));
+    const week = Date.now() - 7 * DAY;
+    const g7 = db.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(amount), 0) AS chips FROM casino_grants WHERE at > ?').get(week);
+    const free = db.prepare(`SELECT COALESCE(SUM(delta), 0) AS chips FROM casino_ledger WHERE reason IN ('topup', 'rescue', 'streak', 'welcome') AND at > ?`).get(Date.now() - DAY);
+    const tot = db.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(chips), 0) AS chips, COALESCE(SUM(loan_owed), 0) AS owed, SUM(loan_owed > 0) AS loaners FROM casino_wallets').get();
+    res.json({
+      totals: { chips: tot.chips, wallets: tot.n, owed: tot.owed, loaners: tot.loaners || 0, grants7d: g7.chips, grantCount7d: g7.n, free24h: free.chips },
+      wallets, grants: casino.grants(100), grantMax: require('./casino').GRANT_MAX,
+    });
+  });
+
+  api.post('/casino/grant', (req, res) => {
+    if (!casino) return bad(res, 'The casino chip bank is not set up.', 404);
+    const u = userRow(req.body?.userId);
+    if (!u) return bad(res, 'No such account.', 404);
+    if (u.status !== 'active' || u.disabled) return bad(res, 'That account is switched off or not set up yet.');
+    if (u.role === 'kid' && !u.casino_enabled) return bad(res, `A parent needs to switch the casino on for ${u.name} first.`);
+    const r = casino.grant(req.user.id, u.id, req.body.amount, req.body.reason);
+    if (!r.ok) return bad(res, r.error);
+    res.json(r);
   });
 
   api.use((_req, res) => bad(res, 'Not found.', 404));

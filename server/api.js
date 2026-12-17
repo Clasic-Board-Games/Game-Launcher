@@ -436,6 +436,7 @@ function createApi({ db, games, tokens, casino = createCasino({ db }), secureCoo
       history: casino.history(req.user.id, 10),
       family: { name: fam.name, chips: casino.leaderboard({ board: 'chips', familyId: fam.id, limit: 20 }), win: casino.leaderboard({ board: 'win', familyId: fam.id, limit: 20 }) },
       site: { chips: casino.leaderboard({ board: 'chips', limit: 20 }), win: casino.leaderboard({ board: 'win', limit: 20 }) },
+      loans: casino.loanBoard(50),
     });
   });
 
