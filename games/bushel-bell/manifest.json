@@ -164,5 +164,29 @@
       "label": "Biggest corner"
     }
   ],
-  "banner": "assets/banner-wide.jpg"
+  "banner": "assets/banner-wide.jpg",
+  "howToPlay": {
+    "goal": "Corner a crop and ring the bell first.",
+    "steps": [
+      {
+        "title": "Trade face down",
+        "text": "Hold up 1 to 4 matching cards and shout how many. Swap with anyone offering the same number."
+      },
+      {
+        "title": "Never say the crop",
+        "text": "You only call out a number, never which crop you're trading."
+      },
+      {
+        "title": "Collect nine",
+        "text": "Get all nine cards of one crop."
+      },
+      {
+        "title": "Ring the bell",
+        "text": "Ring it first to win the round's points. First to the target score wins."
+      }
+    ],
+    "tip": "Trading is open to everyone at once. Be quick."
+  },
+  "tv": true,
+  "watch": true
 }

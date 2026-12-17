@@ -75,6 +75,30 @@ function normalizeManifest(raw, folderName, folder) {
   if (m.showcase != null && typeof m.showcase !== 'boolean') fail(id, 'showcase must be true or false');
   m.showcase = m.showcase !== false;
 
+  // Couch play (docs/COUCH.md). "tv": true means the game can show a table on a paired TV
+  // (spectator seat with #tv=1). "watch": true lets friends watch a table from another home
+  // (spectator seat with #watch=<table>). "howToPlay" is the rules card on the game page,
+  // the How to play button while playing, and the quick rules on the TV.
+  for (const k of ['tv', 'watch']) {
+    if (m[k] != null && typeof m[k] !== 'boolean') fail(id, `${k} must be true or false`);
+    m[k] = m[k] === true;
+  }
+  if (m.howToPlay != null) {
+    const h = m.howToPlay;
+    const str = (v, max, field) => {
+      if (v == null) return undefined;
+      if (typeof v !== 'string' || !v.trim() || v.length > max) fail(id, `howToPlay.${field} must be text of ${max} characters or fewer`);
+      return v.trim();
+    };
+    if (typeof h !== 'object' || !Array.isArray(h.steps) || !h.steps.length || h.steps.length > 8) fail(id, 'howToPlay.steps must list 1 to 8 steps');
+    m.howToPlay = {
+      goal: str(h.goal, 160, 'goal'),
+      steps: h.steps.map((st, i) => ({ title: str(st?.title, 40, `steps[${i}].title`) || fail(id, `howToPlay.steps[${i}].title is missing`), text: str(st?.text, 220, `steps[${i}].text`) || fail(id, `howToPlay.steps[${i}].text is missing`) })),
+      tip: str(h.tip, 160, 'tip'),
+      video: h.video != null ? assetUrl(id, h.video, 'howToPlay.video', folder) : undefined,
+    };
+  }
+
   m.stats = Array.isArray(m.stats) ? m.stats : [];
   const statKeys = new Set();
   for (const s of m.stats) {

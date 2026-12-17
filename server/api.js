@@ -395,9 +395,15 @@ function createApi({ db, games, tokens, casino = createCasino({ db }), secureCoo
     const g = games.get(req.params.id);
     if (!g || g.manifest.kind !== 'external' || !visible(req.user, g)) return bad(res, 'No such game.', 404);
     if (!g.manifest.playable) return bad(res, 'That game is not set up yet.', 409);
+    // ?watch: open a friend's table from a spectator seat (Watch button, docs/COUCH.md). Everyone at
+    // the table must allow it (their watch setting); the game then joins as a spectator.
+    const watch = typeof req.body?.watch === 'string' ? req.body.watch.slice(0, 80) : '';
+    if (watch && !(g.manifest.watch && live.friends?.canWatchTable(req.user, g.manifest.id, watch))) {
+      return bad(res, "You can't watch that table. It may have ended, or the players only let family watch.", 403);
+    }
     const token = tokens.issue(req.user, g.manifest.id);
     db.prepare('INSERT INTO game_launches (user_id, game_id, at) VALUES (?, ?, ?)').run(req.user.id, g.manifest.id, Date.now());
-    res.json({ url: `${g.manifest.external.url}/#lt=${encodeURIComponent(token)}`, expiresIn: tokens.ttlSeconds });
+    res.json({ url: `${g.manifest.external.url}/#lt=${encodeURIComponent(token)}${watch ? `&watch=${encodeURIComponent(watch)}` : ''}`, expiresIn: tokens.ttlSeconds });
   });
 
   // Audio & video settings shared by every game (public/av.js; games read them through the sync API

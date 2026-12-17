@@ -40,9 +40,12 @@ const { linkBetween, linkedUsers, tagFor, LINKED_SQL, linkedParams } = require('
 
 const INVITE_MS = 5 * 60 * 1000;
 const LATER_MS = 90 * 60 * 1000;
-const DEFAULT_PRIVACY = { visible: true, showGame: true, invites: true };
+// watch: who may watch your games from another home (Cade, 2026-12-17): 'friends' | 'family' | 'nobody'.
+// Kids' games can only be watched by their own family, whatever the setting says.
+const WATCH_LEVELS = ['friends', 'family', 'nobody'];
+const DEFAULT_PRIVACY = { visible: true, showGame: true, invites: true, watch: 'friends' };
 
-function createFriends({ io, db, games, rooms, onPresence = null, log = console }) {
+function createFriends({ io, db, games, rooms, onPresence = null, onTable = null, log = console }) {
   db.exec(`CREATE TABLE IF NOT EXISTS last_seen (
     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     at INTEGER NOT NULL
@@ -60,7 +63,8 @@ function createFriends({ io, db, games, rooms, onPresence = null, log = console 
   }
   function pickPrivacy(p) {
     const out = {};
-    for (const k of Object.keys(DEFAULT_PRIVACY)) if (typeof p?.[k] === 'boolean') out[k] = p[k];
+    for (const k of Object.keys(DEFAULT_PRIVACY)) if (k !== 'watch' && typeof p?.[k] === 'boolean') out[k] = p[k];
+    if (WATCH_LEVELS.includes(p?.watch)) out.watch = p.watch;
     return out;
   }
 
@@ -98,7 +102,7 @@ function createFriends({ io, db, games, rooms, onPresence = null, log = console 
       if (p.where === 'game' && games.get(p.gameId)?.manifest.kind === 'external') {
         const t = p.table;
         if (t && t.status === 'waiting') take({ status: 'lobby', gameId: p.gameId, tableId: t.id, openSeats: t.openSeats ?? 1 });
-        else take({ status: 'playing', gameId: p.gameId, canWatch: false, ...(t ? { tableId: t.id } : {}) });
+        else take({ status: 'playing', gameId: p.gameId, canWatch: !!(t && games.get(p.gameId)?.manifest.watch), ...(t ? { tableId: t.id } : {}) });
       }
       take({ status: p.idle ? 'away' : 'online' });
     }
@@ -271,13 +275,14 @@ function createFriends({ io, db, games, rooms, onPresence = null, log = console 
         tables.set(key, t);
       }
       if (!t.ids.includes(u.id)) t.ids.push(u.id);
-      if (p.table.status === 'playing') t.status = 'playing';
+      if (p.table.status !== 'waiting') t.status = 'playing';
       if (p.table.openSeats != null) t.openSeats = p.table.openSeats;
     }
     for (const { ids, ...t } of tables.values()) {
       const seats = ids.map((id) => userWithFamily.get(id)).filter(Boolean).map(person);
       if (!seats.length) continue;
-      out.push({ ...t, host: seats[0], seats, openSeats: t.status === 'waiting' ? (t.openSeats ?? 1) : 0, seated: ids.includes(me.id), canWatch: false });
+      out.push({ ...t, host: seats[0], seats, openSeats: t.status === 'waiting' ? (t.openSeats ?? 1) : 0, seated: ids.includes(me.id),
+        canWatch: t.status === 'playing' && !ids.includes(me.id) && canWatchTable(me, t.gameId, t.tableId) });
     }
     const rank = (t) => (t.status === 'waiting' ? (t.openSeats ? 0 : 1) : 2);
     return out.sort((a, b) => rank(a) - rank(b) || a.gameName.localeCompare(b.gameName));
@@ -386,9 +391,75 @@ function createFriends({ io, db, games, rooms, onPresence = null, log = console 
     if (!t || typeof t !== 'object' || !gameId || games.get(gameId)?.manifest.kind !== 'external') return null;
     const id = clean(t.id, 80);
     if (!id) return null;
-    const out = { id, name: clean(t.name, 60), status: t.status === 'playing' ? 'playing' : 'waiting' };
+    const out = { id, name: clean(t.name, 60), status: ['playing', 'over'].includes(t.status) ? t.status : 'waiting' };
+    if (t.host === true) out.host = true;
     if (Number.isFinite(Number(t.openSeats))) out.openSeats = Math.max(0, Math.min(20, Math.floor(Number(t.openSeats))));
     return out;
+  }
+
+
+  /** Invite a friend to a launcher room or to an external game table. Returns { invite } or { error }. */
+  function sendInvite(me, userId, { gameId, roomCode, tableId, note } = {}) {
+    const target = db.prepare(`SELECT * FROM users WHERE id = ? AND status = 'active' AND disabled = 0`).get(Number(userId));
+    if (!isFriend(me, target)) return { error: 'That person is not one of your friends.' };
+    let code = null;
+    if (roomCode) {
+      const room = rooms.get(String(roomCode).toUpperCase());
+      if (!room) return { error: 'That room is closed.' };
+      code = room.code;
+      gameId = room.gameId;
+    }
+    const game = games.get(gameId);
+    if (!game || !game.manifest.playable) return { error: 'That game is not ready to play yet.' };
+    // External games: invite to a table in the game's own lobby (the one the inviter sits at).
+    let table = null;
+    if (!code && game.manifest.kind === 'external') table = clean(tableId, 80) || tableOf(me.id, gameId)?.id || null;
+    const presence = publicPresence(target.id);
+    if (presence.status === 'offline') return { error: `${target.name} is offline right now.` };
+    if (!presence.invites) return { error: `${target.name} isn't taking invites right now.` };
+    // One live invite per pair: a new one replaces the old.
+    for (const inv of invites.values()) {
+      if (inv.from.id === me.id && inv.to.id === target.id && ['sent', 'later'].includes(inv.status)) { inv.status = 'replaced'; sendInviteUpdate(inv); }
+    }
+    const now = Date.now();
+    const inv = {
+      id: randomToken(9), status: 'sent', gameId, roomCode: code, tableId: table, familyId: me.family_id, note: clean(note, 80),
+      from: { id: me.id, name: me.name, color: me.color }, to: { id: target.id, name: target.name, color: target.color },
+      createdAt: now, expiresAt: now + INVITE_MS,
+    };
+    invites.set(inv.id, inv);
+    io.to(`user:${target.id}`).emit('friends:invite', publicInvite(inv));
+    sendInviteUpdate(inv);
+    return { invite: publicInvite(inv) };
+  }
+
+  /** Launcher players sitting at an external table right now: [{ user, host, status }]. */
+  function peopleAt(gameId, tableId) {
+    const out = new Map();
+    for (const s of tableSockets(tableKey(gameId, tableId))) {
+      const u = s.data.user;
+      const t = s.data.presence.table;
+      const prev = out.get(u.id);
+      out.set(u.id, { user: u, host: !!(t.host || prev?.host), status: t.status });
+    }
+    return [...out.values()];
+  }
+
+  /** May this player watch that external table? Everyone at it must allow them (their watch setting). */
+  function canWatchTable(viewer, gameId, tableId) {
+    const g = games.get(gameId);
+    if (!viewer || !g?.manifest.watch) return false;
+    const at = peopleAt(gameId, tableId);
+    if (!at.length || at.some((p) => p.user.id === viewer.id)) return false;
+    for (const { user } of at) {
+      if (user.role === 'guest') continue;
+      const level = user.role === 'kid' ? 'family' : privacyOf(user.id).watch;
+      if (level === 'nobody') return false;
+      const sameFamily = user.family_id === viewer.family_id;
+      if (level === 'family' && !sameFamily) return false;
+      if (level === 'friends' && !sameFamily && !isFriend(viewer, user)) return false;
+    }
+    return true;
   }
 
   function invitesFor(userId) {
@@ -482,6 +553,7 @@ function createFriends({ io, db, games, rooms, onPresence = null, log = console 
 
     socket.on('presence:update', ({ where, gameId, idle, table } = {}, ack) => {
       const before = socketTable(socket);
+      const prevTable = socket.data.presence?.table ? { ...socket.data.presence.table, gameId: socket.data.presence.gameId } : null;
       const g = where === 'game' && games.has(gameId) ? gameId : null;
       socket.data.presence = {
         where: where === 'game' ? 'game' : 'site',
@@ -491,6 +563,11 @@ function createFriends({ io, db, games, rooms, onPresence = null, log = console 
       };
       touch([me.id]);
       ok(ack);
+      const was = before ? prevTable : null;
+      const nowT = socket.data.presence.table;
+      if (onTable && (nowT || was)) {
+        try { onTable({ user: me, gameId: g, before: was, table: nowT }); } catch (e) { log.warn(`[friends] table hook: ${e.message}`); }
+      }
       // Sitting down at a table: send its lobby straight away.
       const now = socketTable(socket);
       if (now && now !== before) {
@@ -517,37 +594,9 @@ function createFriends({ io, db, games, rooms, onPresence = null, log = console 
     });
 
     socket.on('friends:invite', ({ userId, gameId, roomCode, tableId, note } = {}, ack) => {
-      const target = db.prepare(`SELECT * FROM users WHERE id = ? AND status = 'active' AND disabled = 0`).get(Number(userId));
-      if (!isFriend(me, target)) return err(ack, 'That person is not one of your friends.');
-      let code = null;
-      if (roomCode) {
-        const room = rooms.get(String(roomCode).toUpperCase());
-        if (!room) return err(ack, 'That room is closed.');
-        code = room.code;
-        gameId = room.gameId;
-      }
-      const game = games.get(gameId);
-      if (!game || !game.manifest.playable) return err(ack, 'That game is not ready to play yet.');
-      // External games: invite to a table in the game's own lobby (the one the inviter sits at).
-      let table = null;
-      if (!code && game.manifest.kind === 'external') table = clean(tableId, 80) || tableOf(me.id, gameId)?.id || null;
-      const presence = publicPresence(target.id);
-      if (presence.status === 'offline') return err(ack, `${target.name} is offline right now.`);
-      if (!presence.invites) return err(ack, `${target.name} isn't taking invites right now.`);
-      // One live invite per pair: a new one replaces the old.
-      for (const inv of invites.values()) {
-        if (inv.from.id === me.id && inv.to.id === target.id && ['sent', 'later'].includes(inv.status)) { inv.status = 'replaced'; sendInviteUpdate(inv); }
-      }
-      const now = Date.now();
-      const inv = {
-        id: randomToken(9), status: 'sent', gameId, roomCode: code, tableId: table, familyId: me.family_id, note: clean(note, 80),
-        from: { id: me.id, name: me.name, color: me.color }, to: { id: target.id, name: target.name, color: target.color },
-        createdAt: now, expiresAt: now + INVITE_MS,
-      };
-      invites.set(inv.id, inv);
-      io.to(`user:${target.id}`).emit('friends:invite', publicInvite(inv));
-      sendInviteUpdate(inv);
-      ok(ack, { invite: publicInvite(inv) });
+      const r = sendInvite(me, userId, { gameId, roomCode, tableId, note });
+      if (r.error) return err(ack, r.error);
+      ok(ack, { invite: r.invite });
     });
 
     socket.on('friends:respond', ({ id, answer } = {}, ack) => {
@@ -573,7 +622,7 @@ function createFriends({ io, db, games, rooms, onPresence = null, log = console 
     });
   });
 
-  return { touch, publicPresence, rawPresence, friendsFor, friendIds, isFriend, requestsFor, invites, tableLobby, relationOf, familiesChanged, invitedTo, lobbies };
+  return { touch, publicPresence, rawPresence, friendsFor, friendIds, isFriend, requestsFor, invites, tableLobby, relationOf, familiesChanged, invitedTo, lobbies, sendInvite, peopleAt, canWatchTable, tableOf, privacyOf };
 }
 
 module.exports = { createFriends };

@@ -54,5 +54,29 @@
     { "stat": "caughtOthers", "aggregate": "sum", "label": "Players caught" },
     { "stat": "calls", "aggregate": "sum", "label": "LAST CARD calls" }
   ],
-  "banner": "assets/banner-wide.jpg"
+  "banner": "assets/banner-wide.jpg",
+  "howToPlay": {
+    "goal": "Be the first to play every card in your hand.",
+    "steps": [
+      {
+        "title": "Match",
+        "text": "Play a card that matches the top card's colour, number or symbol. Wilds go on anything."
+      },
+      {
+        "title": "Can't play? Draw",
+        "text": "Draw a card. If it fits, you can play it right away."
+      },
+      {
+        "title": "Action cards",
+        "text": "Skip, Reverse and Draw cards change the turn. Stack draws if the table allows it."
+      },
+      {
+        "title": "Call LAST CARD",
+        "text": "Down to one card? Tap LAST CARD before your turn ends, or draw two."
+      }
+    ],
+    "tip": "Your hand stays on your phone. The TV only shows the pile and whose turn it is."
+  },
+  "tv": true,
+  "watch": true
 }

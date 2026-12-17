@@ -168,5 +168,26 @@
       "label": "Best score"
     }
   ],
-  "banner": "assets/banner-wide.jpg"
+  "banner": "assets/banner-wide.jpg",
+  "howToPlay": {
+    "goal": "Control the most territory after five years of war.",
+    "steps": [
+      {
+        "title": "Bid",
+        "text": "Bid energy to choose turn order each year."
+      },
+      {
+        "title": "Deploy",
+        "text": "Place new troops, commanders and space stations."
+      },
+      {
+        "title": "Invade",
+        "text": "Attack neighbouring territories with dice."
+      },
+      {
+        "title": "Score",
+        "text": "After five years, territories and continents decide the winner."
+      }
+    ]
+  }
 }
