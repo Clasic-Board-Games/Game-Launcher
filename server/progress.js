@@ -602,7 +602,7 @@ function createProgress({ db, games = new Map(), casino = null, timeZone = proce
   function gameLook(userId, gameId) {
     const r = row(userId);
     const l = look(userId, r);
-    const brief = (it) => it && { id: it.id, name: it.name, art: it.art };
+    const brief = (it) => it && { id: it.id, name: it.name, art: it.art, free: !!it.unlock?.free };
     const slots = ['table-theme', 'card-back', 'dice', 'pawn', 'casino-felt', 'casino-chips', 'casino-dice', 'casino-back'];
     const cosmetics = {};
     for (const slot of slots) cosmetics[slot] = brief(equippedIn(r.equipped, slot));

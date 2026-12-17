@@ -155,6 +155,8 @@ want to show it; the launcher shows its own XP toast and level-up either way. Ca
 }
 ```
 
+- `GET /looks?ids=1,2,3` (player token, up to 20 ids) returns the same fields for other players, keyed by id, so a
+  game can draw everyone's card backs, dice and pieces. A shared client helper, `cosmetics.ts`, is in every game repo.
 - `avatar` is now the animated avatar (with frame) when the player picked one. It's still a data URL for `<img>`.
 - `cosmetics.game` is this game's own item (see `GAME_ITEMS` in `server/rewards-catalog.js`), present only for
   games that have one. The table theme and casino felt are the host's / first seat's pick; the rest are each
