@@ -31,7 +31,7 @@
 //   server -> client: guest:ask, guest:gone, vote:open, vote:update, vote:done, watch:reaction
 const express = require('express');
 const crypto = require('node:crypto');
-const QRCode = require('qrcode');
+const qrcode = require('qrcode-generator');
 const auth = require('./auth');
 const { tx } = require('./db');
 const { lobbyPerson } = require('./avatar');
@@ -328,12 +328,15 @@ function createCouch({ db, games, tokens, io, friends, secureCookies = false, lo
   const sweeper = setInterval(() => { try { expireGuests(); } catch (e) { log.warn(`[couch] guest sweep: ${e.message}`); } }, 10 * 60 * 1000);
   sweeper.unref();
 
-  router.get('/qr.svg', async (req, res) => {
+  router.get('/qr.svg', (req, res) => {
     const d = String(req.query.d || '');
     // Only this site's own links (join codes and TV pairing), never arbitrary text.
     if (!/^\/(j\/[A-Z0-9]{5}|tv\/pair\?code=[A-Z0-9]{4})$/.test(d)) return bad(res, 'Not a link this site makes.');
     const origin = `${req.protocol}://${req.get('host')}`;
-    const svg = await QRCode.toString(origin + d, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#1F2340', light: '#FFFFFF' } });
+    const qr = qrcode(0, 'M');
+    qr.addData(origin + d);
+    qr.make();
+    const svg = qr.createSvgTag({ cellSize: 8, margin: 1, scalable: true });
     res.type('image/svg+xml').set('Cache-Control', 'private, max-age=600').send(svg);
   });
 

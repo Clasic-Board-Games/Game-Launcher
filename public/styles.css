@@ -603,3 +603,4 @@ button.lk-item[aria-disabled=true] { cursor: default; }
 .couch-phone { max-width: 440px; margin: 24px auto; }
 .couch-spinner { width: 46px; height: 46px; margin: 0 auto; border-radius: 50%; border: 5px solid var(--line); border-top-color: var(--amber); animation: couch-spin 1s linear infinite; }
 @keyframes couch-spin { to { transform: rotate(360deg); } }
+.party-start-btn.invited { background: var(--amber); color: var(--ink); } .party-start-btn .count { background: var(--ink); color: var(--cream); border-radius: 999px; font-size: 12px; padding: 2px 8px; }

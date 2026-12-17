@@ -80,6 +80,7 @@ const TITLES = [
   { id: 'title:family-champ', name: 'Family Champion', unlock: { badge: 'family-night', tier: 2 } },
   { id: 'title:cousin', name: 'Cousin Connector', unlock: { badge: 'cousin-connector', tier: 2 } },
   { id: 'title:winner', name: 'Champion', unlock: { badge: 'first-win', tier: 3 } },
+  { id: 'title:cup-champion', name: 'Cup Champion', unlock: { cup: true } },
   { id: 'title:high-roller', name: 'High Roller', unlock: { points: 800 } },
   { id: 'title:snow-day', name: 'Snow Day', unlock: { event: 'winter-fest' } },
 ].map((t) => ({ ...t, slot: 'title', art: { t: 'title' } }));

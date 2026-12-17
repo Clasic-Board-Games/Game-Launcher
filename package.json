@@ -23,7 +23,7 @@
     "express": "^4.22.3",
     "livekit-client": "^2.26.3",
     "openskill": "^4.1.1",
-    "qrcode": "^1.5.4",
+    "qrcode-generator": "^1.5.2",
     "socket.io": "^4.8.4"
   },
   "private": true,
