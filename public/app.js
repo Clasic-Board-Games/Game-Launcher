@@ -5,6 +5,7 @@ import { initParty, attachPartySocket, partyTopbar, bindPartyTop, clearParty } f
 import { initRewards, loadProgress, clearProgress, levelChip, attachRewardsSocket, pageRewards, pageLocker, pagePrizes, profileLevelHtml, familyPrizeState } from './rewards.js';
 import { initCouch, attachCouchSocket, couchTopbar, bindCouchTop, setWatching, howToHtml, pageJoinTable, pageTvPair, mountFamilyTvs } from './couch.js';
 import { initCups, attachCupsSocket, pageCups, pageCupNew, pageCup, pageCupDesk, pageCupTv, pageEventCode, leaveCupPages } from './cups.js';
+import { pageOpenPublic, pageKeeper } from './open.js';
 import { initFeed, pageFeed, feedUnread } from './feed.js';
 import { initPeople, pagePlayers, pageRelativeInvite, loadRelatives, relativesMain, relativesForm, relativesHandlers, presetLink, mountLobbies } from './people.js';
 const S = {
@@ -162,6 +163,8 @@ const routes = [
   [/^\/cups\/(\d+)$/, (m) => pageCup(Number(m[1])), { public: true }],
   [/^\/cups\/(\d+)\/desk$/, (m) => pageCupDesk(Number(m[1]))],
   [/^\/cups\/(\d+)\/tv$/, (m) => pageCupTv(Number(m[1]))],
+  [/^\/b\/([A-Za-z0-9]+)$/, (m) => pageOpenPublic(m[1].toUpperCase()), { public: true }],
+  [/^\/k\/([A-Za-z0-9_-]+)$/, (m) => pageKeeper(m[1]), { public: true }],
   [/^\/e$/, () => pageEventCode(''), { public: true }],
   [/^\/e\/([A-Za-z0-9]+)$/, (m) => pageEventCode(m[1].toUpperCase()), { public: true }],
   [/^\/feed$/, () => pageFeed()],

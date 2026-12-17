@@ -1,6 +1,8 @@
 // Tournaments (docs/TOURNAMENTS.md): the Cups hub, creating a cup, the bracket page with "Your next match",
 // the champion screen, and for cups played in person: check-in by code (guests too), the organizer's
 // event desk with tables and timers, phones reporting who won, and the TV screen.
+import { initOpen, renderOpenCup, renderOpenDesk, pageOpenNew, openTile, OPEN_TEMPLATES, OPEN_FORMAT } from './open.js';
+
 let C = null; // { S, api, esc, av, go, toast, show, renderTop }
 let pollTimer = null;
 let clockTimer = null;
@@ -8,6 +10,7 @@ let watching = null;
 
 export function initCups(ctx) {
   C = ctx;
+  initOpen(ctx);
   if (!clockTimer) clockTimer = setInterval(tickClocks, 1000);
 }
 
@@ -107,7 +110,7 @@ export function attachCupsSocket(s) {
   s.on('cup:ready', (x) => {
     const onPage = location.pathname === `/cups/${x.cupId}`;
     if (onPage) C.S.cupRefresh?.();
-    const text = x.mode === 'table' ? `Your ${esc(x.cup)} match is ready${x.table ? ` at the <b>${esc(x.table)}</b>` : ''}.` : `Your <b>${esc(x.cup)}</b> match is ready.`;
+    const text = x.mode !== 'online' ? `Your ${esc(x.cup)} match is ready${x.table ? ` at <b>${esc(x.table)}</b>` : ''}.` : `Your <b>${esc(x.cup)}</b> match is ready.`;
     C.toast(text, { ms: 12000, actions: onPage ? [] : [{ label: 'Open', run: () => C.go(`/cups/${x.cupId}`) }] });
   });
   s.on('cup:nudge', (x) => {
@@ -123,6 +126,7 @@ export function attachCupsSocket(s) {
 const person = (p, size = 28) => (p ? C.av({ id: p.userId, name: p.name, color: p.color }, size) : '');
 const chip = (text, cls = '', ic = '') => `<span class="cup-chip ${cls}">${ic ? icon(ic, 13, 'currentColor', 2.6) : ''}${text}</span>`;
 function gameTile(c, size = 54) {
+  if (c.mode === 'open') return openTile(c, size);
   const cols = c.gameColors || (c.mode === 'table' ? ['#0F766E', '#14B8A6', '#5EEAD4'] : ['#0E7490', '#38BDF8', '#E0F2FE']);
   if (c.gameIcon) return `<img src="${esc(c.gameIcon)}" alt="" width="${size}" height="${size}" class="cup-tile-img" style="width:${size}px;height:${size}px">`;
   return `<span class="cup-tile" style="width:${size}px;height:${size}px;background:${esc(cols[0])}">${icon(c.mode === 'table' ? 'users' : 'trophy', Math.round(size / 2), '#fff')}</span>`;
@@ -141,21 +145,26 @@ function statusChip(c) {
   if (c.status === 'done') return chip('Finished', '', 'check');
   return chip('Cancelled');
 }
-const modeChip = (c) => (c.mode === 'table' ? chip('At the table', 'table', 'users') : chip('Online cup', 'online', 'trophy'));
+const modeChip = (c) => (c.mode === 'open' ? chip('Open bracket', 'openb', 'star') : c.mode === 'table' ? chip('At the table', 'table', 'users') : chip('Online cup', 'online', 'trophy'));
 
 // ---- Hub ----
 export async function pageCups() {
   stopLive();
   const tab = new URLSearchParams(location.search).get('tab') || 'all';
   const d = await C.api('GET', '/cups');
-  const list = d.cups.filter((c) => (tab === 'online' ? c.mode === 'online' && c.status !== 'done' && c.status !== 'cancelled'
+  const list = d.cups.filter((c) => (tab === 'open' ? c.mode === 'open' && c.status !== 'cancelled'
+    : tab === 'online' ? c.mode === 'online' && c.status !== 'done' && c.status !== 'cancelled'
     : tab === 'table' ? c.mode === 'table' && c.status !== 'done' && c.status !== 'cancelled'
       : tab === 'past' ? c.status === 'done' || c.status === 'cancelled' : c.status !== 'cancelled' && c.status !== 'done'));
-  const featured = tab === 'past' ? null : list.find((c) => c.status === 'signup' && c.mode === 'online') || list.find((c) => c.status === 'signup') || null;
+  const featured = tab === 'past' || tab === 'open' ? null : list.find((c) => c.status === 'signup' && c.mode === 'online') || list.find((c) => c.status === 'signup') || null;
   const rest = list.filter((c) => c !== featured);
-  const tabs = [['all', 'All'], ['online', 'Online cups'], ['table', 'At the table'], ['past', 'Past']]
+  const tabs = [['all', 'All'], ['online', 'Online cups'], ['table', 'At the table'], ['open', 'Open brackets'], ['past', 'Past']]
     .map(([k, l]) => `<a href="/cups${k === 'all' ? '' : `?tab=${k}`}" class="${k === tab ? 'on' : ''}"${k === tab ? ' aria-current="page"' : ''}>${l}</a>`).join('');
   const row = (c) => {
+    if (c.mode === 'open') {
+      const sub = [c.gameName !== c.name ? c.gameName : null, OPEN_FORMAT[c.format], `${fmtN(c.count)} in`, c.status === 'running' ? (c.round || 'Playing') : c.status === 'done' ? `Won by ${c.champion?.name || '—'}` : c.status === 'signup' ? 'Not started' : 'Cancelled'].filter(Boolean).map(esc).join(' · ');
+      return `<div class="cup-row">${gameTile(c, 46)}<div class="cup-row-main"><div class="row" style="gap:8px"><b>${esc(c.name)}</b>${c.status === 'running' ? chip('Live now', 'live', 'play') : ''}${chip('Open bracket', 'openb', 'star')}</div><div class="small muted">${sub}</div></div><a class="btn sm soft" href="/cups/${c.id}">${c.status === 'done' ? 'Results' : 'Open'}</a></div>`;
+    }
     const sub = [c.gameName, FORMAT[c.format], c.mode === 'table' ? (c.placeName || 'In person') : null,
       c.status === 'running' ? (c.round || 'Playing') : c.status === 'done' ? `Won by ${c.champion?.name || '—'}` : c.status === 'signup' ? `${c.count} of ${c.size} in` : 'Cancelled',
       c.status === 'signup' && c.startsAt ? `starts ${whenShort(c.startsAt)}` : null].filter(Boolean).map(esc).join(' · ');
@@ -183,9 +192,11 @@ export async function pageCups() {
   const budget = `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="font-size:17px">Prize budget</h2><span class="small muted">${new Date().toLocaleString(undefined, { month: 'long' })}</span></div>
       <p class="small" style="margin:6px 0 8px">${icon('moon', 14, '#B45309')} <b>${fmtN(d.budget.left)}</b> of ${fmtN(d.budget.monthly)} Moon Points left for cup prizes this month. Nobody pays to enter.</p>
       ${d.admin ? `<form class="row" data-submit="budget" style="gap:8px"><label class="sr-only" for="cupBudget">Monthly prize budget</label><input id="cupBudget" class="cup-input" name="monthly" type="number" min="0" step="500" value="${d.budget.monthly}" style="width:120px"><button class="btn sm soft" type="submit">Save</button></form>` : '<p class="tiny muted" style="margin:0">An admin sets the budget.</p>'}</div>`;
+  const templates = d.canCreate && (tab === 'all' || tab === 'open') ? `<div class="card"><div class="row" style="gap:10px;align-items:baseline"><h2 style="font-size:21px">Make a bracket for anything</h2><span class="small muted">Any number of players or teams. Pick a starting point:</span></div>
+      <div class="ob-tpls">${OPEN_TEMPLATES.map((t) => `<a class="ob-tpl" href="/cups/new?kind=open&t=${t.key}">${openTile({ mode: 'open', icon: t.icon }, 40)}<b>${esc(t.label)}</b></a>`).join('')}</div></div>` : '';
   C.show(`<div class="section-head"><div class="row" style="gap:16px"><h1 style="font-size:36px">Tournaments</h1><nav class="cup-tabs" aria-label="Show">${tabs}</nav></div>
-      ${d.canCreate ? `<a class="btn amber" href="/cups/new">${icon('trophy', 18)}Create tournament</a>` : ''}</div>
-    <div class="cup-hub"><div class="cup-hub-main">${feat}
+      ${d.canCreate ? `<div class="row" style="gap:8px"><a class="btn soft" href="/cups/new?kind=open">${icon('star', 18)}New open bracket</a><a class="btn amber" href="/cups/new">${icon('trophy', 18)}Create tournament</a></div>` : ''}</div>
+    <div class="cup-hub"><div class="cup-hub-main">${feat}${templates}
       <div class="card"><div class="row" style="justify-content:space-between"><h2 style="font-size:21px">${tab === 'past' ? 'Finished' : 'Coming up and live'}</h2><span class="small muted">Times are your time</span></div>
       ${rest.length ? rest.map(row).join('') : `<p class="muted" style="margin:14px 0 4px">${tab === 'past' ? 'No finished cups yet.' : d.canCreate ? 'Nothing planned yet. Start one with Create tournament.' : 'Nothing planned yet. Ask a grown-up to start a cup.'}</p>`}</div></div>
     <aside class="cup-hub-side">${trophyCase}${champs}${budget}
@@ -199,13 +210,14 @@ const hoursText = (h) => (h < 1 ? `${Math.round(h * 60)} minutes` : h === 1 ? '1
 // ---- Create ----
 export async function pageCupNew() {
   stopLive();
+  if (new URLSearchParams(location.search).get('kind') === 'open') return pageOpenNew();
   const [{ games }, d] = await Promise.all([C.api('GET', '/cups/games'), C.api('GET', '/cups')]);
   if (!d.canCreate) { C.show('<div class="card"><h2>Only grown-ups can start a cup</h2><p class="muted">Ask a parent or an admin to set one up.</p><a class="btn primary" href="/cups">Back to tournaments</a></div>'); return; }
   const opt = (name, value, title, sub, on, ic) => `<label class="cup-opt"><input type="radio" name="${name}" value="${value}"${on ? ' checked' : ''}><span><b>${ic ? icon(ic, 18) : ''}${title}</b><span class="tiny muted">${sub}</span></span></label>`;
   const sec = (n, t, inner, cls = '') => `<section class="cup-sec ${cls}"><h2><span class="cup-num">${n}</span>${t}</h2>${inner}</section>`;
   const fld = (label, inner) => `<label class="cup-field">${label}${inner}</label>`;
   const p = { first: 1000, second: 500, third: 250, everyone: 100, xp: 150 };
-  C.show(`<div class="row" style="gap:10px;margin-bottom:18px"><a href="/cups" style="font-weight:800">Tournaments</a>${icon('chev', 16, '#565B7A')}<h1 style="font-size:32px">Create a tournament</h1></div>
+  C.show(`<div class="row" style="gap:10px;margin-bottom:18px"><a href="/cups" style="font-weight:800">Tournaments</a>${icon('chev', 16, '#565B7A')}<h1 style="font-size:32px">Create a tournament</h1><span class="spacer"></span><a class="btn sm soft" href="/cups/new?kind=open">${icon('star', 16)}Not a launcher game? Make an open bracket</a></div>
     <form data-submit="create" class="cup-create" id="cupForm">
       <div class="cup-create-main">
         ${sec(1, 'Where are you playing?', `<div class="cup-grid2">${opt('mode', 'online', 'Online, in the launcher', 'Pick a launcher game. Each match is played at a table in that game, and the game reports who won.', true, 'play')}${opt('mode', 'table', 'At the table, in person', 'Any game you own. Players check in on their phones and report results there.', false, 'users')}</div>`)}
@@ -359,7 +371,7 @@ function standingsHtml(v, opts = {}) {
   const st = v.standings || [];
   const score = v.format === 'score';
   const rounds = score ? Array.from({ length: v.scoreRounds }, (_, i) => i + 1) : [];
-  const canType = (s) => v.status === 'running' && v.mode === 'table' && (v.canManage || (v.me && v.me.entryId === s.entryId));
+  const canType = (s) => v.status === 'running' && v.mode !== 'online' && (v.canManage || (v.me && v.me.entryId === s.entryId));
   const head = score ? `<tr><th>#</th><th>Player</th>${rounds.map((r) => `<th>Round ${r}</th>`).join('')}<th>Total</th></tr>`
     : '<tr><th>#</th><th>Player</th><th>Won</th><th>Lost</th><th>Draw</th><th>Points</th></tr>';
   const rows = st.map((s, i) => `<tr class="${v.me?.entryId === s.entryId ? 'me' : ''}"><td>${i + 1}</td><td><span class="row" style="gap:8px">${person(s.player, 26)}<b>${esc(s.player?.name)}</b>${v.status === 'done' && i < 3 ? cupSvg(3 - i, 22) : ''}</span></td>
@@ -390,6 +402,7 @@ export async function pageCup(id) {
 }
 
 function renderCup(v) {
+  if (v.mode === 'open') return renderOpenCup(v);
   const guest = !C.S.me;
   document.body.classList.toggle('cup-guest', guest);
   const header = `<div class="cup-head-row">${gameTile(v, 54)}<div class="spacer" style="min-width:0"><div class="row" style="gap:10px"><h1 style="font-size:30px">${esc(v.name)}</h1>${modeChip(v)}${statusChip(v)}${v.paused ? chip('Paused', 'warn', 'pause') : ''}</div>
@@ -572,6 +585,7 @@ export async function pageCupDesk(id) {
   live(v.id, async () => { try { draw(await load()); } catch { /* keep */ } }, 3000);
 }
 function renderDesk(v) {
+  if (v.mode === 'open') return renderOpenDesk(v);
   if (v.mode !== 'table') { C.go(`/cups/${v.id}`); return; }
   const ins = v.entries.filter((e) => e.status === 'in');
   const alts = v.entries.filter((e) => e.status === 'alternate');
@@ -637,17 +651,18 @@ function renderTv(v) {
   const done = v.tables.map((t) => v.matches.filter((m) => m.table === t && m.status === 'done').sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0))[0]).filter(Boolean);
   const row = (m) => {
     const st = m.status === 'dispute' ? 'bad' : m.timerEnds && m.timerEnds - serverNow() < 5 * 60e3 ? 'low' : '';
-    return `<div class="tv-row ${st}"><div><div class="tv-tbl">${esc(m.table || '')}</div><div class="row" style="gap:8px;flex-wrap:nowrap">${person(m.a, 30)}<b>${esc(m.a?.name)}</b><span class="tv-vs">vs</span>${person(m.b, 30)}<b>${esc(m.b?.name)}</b></div><div class="tv-sub">${m.status === 'dispute' ? 'The organizer is settling the result' : esc(m.roundName)}</div></div><div class="tv-time" ${m.status === 'dispute' ? '' : timerAttr(m)}>${m.status === 'dispute' ? '…' : timerText(m)}</div></div>`;
+    const names = m.heat ? `<b>${esc(m.heat.map((p) => p.name).join(', '))}</b>` : `${person(m.a, 30)}<b>${esc(m.a?.name)}</b>${m.aScore != null && m.status !== 'done' ? '' : ''}<span class="tv-vs">vs</span>${person(m.b, 30)}<b>${esc(m.b?.name)}</b>`;
+    return `<div class="tv-row ${st}"><div><div class="tv-tbl">${esc(m.table || '')}</div><div class="row" style="gap:8px;flex-wrap:nowrap">${names}</div><div class="tv-sub">${m.status === 'dispute' ? 'The organizer is settling the result' : esc(m.roundName)}</div></div><div class="tv-time" ${m.status === 'dispute' ? '' : timerAttr(m)}>${m.status === 'dispute' ? '…' : timerText(m)}</div></div>`;
   };
-  const doneRows = done.filter((m) => !live.some((l) => l.table === m.table)).slice(0, 2).map((m) => { const w = m.winner === m.a?.entryId ? m.a : m.b; return `<div class="tv-row ok"><div><div class="tv-tbl">${esc(m.table)}</div><div class="row" style="gap:8px">${person(w, 30)}<b>${esc(w?.name)}</b></div><div class="tv-sub">Won · table free</div></div><div class="tv-time" style="color:#22C55E">Done</div></div>`; }).join('');
+  const doneRows = done.filter((m) => !live.some((l) => l.table === m.table)).slice(0, 2).map((m) => { const w = m.heat ? m.heat.find((p) => p.entryId === m.winner) : m.winner === m.a?.entryId ? m.a : m.b; return `<div class="tv-row ok"><div><div class="tv-tbl">${esc(m.table)}</div><div class="row" style="gap:8px">${person(w, 30)}<b>${esc(w?.name)}</b></div><div class="tv-sub">Won · table free</div></div><div class="tv-time" style="color:#22C55E">Done</div></div>`; }).join('');
   const ch = v.status === 'done' && v.champion ? `<div class="tv-champ">${cupSvg(3, 80)}<div><div class="tv-tbl" style="color:#FDE68A">CHAMPION</div><div class="tv-champ-name">${esc(v.champion.name)}</div></div></div>` : '';
   C.show(`<div class="tv">
     <div class="tv-top"><div><div class="tv-title">${esc(v.name)}</div><div class="tv-sub2">${esc([v.gameName, FORMAT[v.format], v.status === 'signup' ? 'Checking in' : v.status === 'done' ? 'Finished' : v.paused ? 'Paused' : 'Live'].join(' · '))}</div></div>
-      ${v.code && v.status !== 'done' ? `<div class="tv-join"><img src="/api/cups/${v.id}/qr.svg" alt="" width="92" height="92"><div><div class="tv-tbl" style="color:#F5C46B">JOIN ON YOUR PHONE</div><div class="tv-code">${esc(v.code)}</div><div class="tv-sub">${esc(location.host)}/e</div></div></div>` : ''}
+      ${v.code && v.status !== 'done' ? `<div class="tv-join"><img src="/api/cups/${v.id}/qr.svg" alt="" width="92" height="92"><div><div class="tv-tbl" style="color:#F5C46B">${v.mode === 'open' ? 'FOLLOW ALONG ON YOUR PHONE' : 'JOIN ON YOUR PHONE'}</div><div class="tv-code">${esc(v.code)}</div><div class="tv-sub">${esc(location.host)}/${v.mode === 'open' ? 'b' : 'e'}</div></div></div>` : ''}
       <a class="btn sm ghost-light" href="/cups/${v.id}/desk" aria-label="Leave TV mode">Exit</a></div>
-    <div class="tv-body"><div class="tv-bracket">${v.status === 'signup' ? `<div class="tv-wait"><div class="tv-tbl" style="color:#F5C46B">CHECKED IN</div><div class="cup-avs big">${v.entries.filter((e) => e.status === 'in' && e.checkedIn).map((e) => `<span>${person(e, 64)}<b>${esc(e.name)}</b></span>`).join('')}</div></div>` : bracketHtml(v, { dark: true })}</div>
-      <div class="tv-side">${ch}<div class="tv-tbl">AT THE TABLES</div>${live.map(row).join('')}${doneRows}${!live.length && !doneRows && v.status !== 'done' ? '<div class="tv-sub">Tables fill up when the cup starts.</div>' : ''}
-        <div class="tv-prize">${cupSvg(3, 40)}Champion wins the Gold Cup and ${fmtN(v.prizes.first)} Moon Points</div></div></div></div>`, {});
+    <div class="tv-body"><div class="tv-bracket">${v.mode === 'open' && v.status !== 'signup' ? K.openTvBody(v) : v.status === 'signup' ? `<div class="tv-wait"><div class="tv-tbl" style="color:#F5C46B">${v.mode === 'open' ? 'IN THE BRACKET' : 'CHECKED IN'}</div><div class="cup-avs big">${v.entries.filter((e) => e.status === 'in' && e.checkedIn).map((e) => `<span>${person(e, 64)}<b>${esc(e.name)}</b></span>`).join('')}</div></div>` : bracketHtml(v, { dark: true })}</div>
+      <div class="tv-side">${ch}<div class="tv-tbl">${v.mode === 'open' ? 'ON THE COURTS' : 'AT THE TABLES'}</div>${live.map(row).join('')}${doneRows}${!live.length && !doneRows && v.status !== 'done' ? '<div class="tv-sub">Tables fill up when the cup starts.</div>' : ''}
+        ${v.mode === 'open' ? '' : `<div class="tv-prize">${cupSvg(3, 40)}Champion wins the Gold Cup and ${fmtN(v.prizes.first)} Moon Points</div>`}</div></div></div>`, {});
 }
 
 // ---- /e/<code>: check in from a phone (or get a guest pass) ----
@@ -682,3 +697,9 @@ export async function pageEventCode(code) {
 }
 
 export { stopLive as leaveCupPages };
+
+/** Shared pieces for open brackets (open.js). */
+export const K = {
+  get C() { return C; }, chip, person, gameTile, statusChip, modeChip, cupSvg, icon, fmtN, when, whenShort, span, timerText, timerAttr, serverNow, live, stopLive,
+  setOffset: (o) => { offset = o; }, confirmLike, handlersFor, bracketHtml, standingsHtml, avStack, openTvBody: null,
+};
