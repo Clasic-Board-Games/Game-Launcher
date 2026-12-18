@@ -663,6 +663,7 @@ async function pageFamily(lastInvite) {
   // Only offer the kids' casino switch when this launcher has a casino.
   if (parent && S.casinoTile === undefined) S.casinoTile = (await api('GET', '/games').catch(() => ({ games: [] }))).games.some((g) => g.casino);
   const hub = parent ? await api('GET', '/hub/link').catch(() => null) : null;
+  const cars = parent ? await api('GET', '/cars').catch(() => null) : null;
   const memberRow = (m) => `<div class="member">${av(m)}
     <div style="flex:1 1 160px"><div style="font-weight:800;font-size:17px">${esc(m.name)}${m.id === S.me.id ? ' (you)' : ''}</div><div class="small muted">${esc(roleLabel[m.role])}</div></div>
     <a class="btn sm soft" href="/players/${m.id}">Stats</a>
@@ -712,6 +713,7 @@ async function pageFamily(lastInvite) {
         </form>` : ''}
         <div id="familyTvs"></div>
         ${parent ? hubCard(hub) : ''}
+        ${parent ? carsCard(cars) : ''}
         ${fam.family.code ? `<div class="code-box">Family code <span class="code">${esc(fam.family.code)}</span><br>Kids use it to sign in. New people can use it at <a href="/join">/join</a> to sign up, then a parent approves them.</div>` : ''}
       </aside>
     </div>`, {
@@ -739,7 +741,28 @@ async function pageFamily(lastInvite) {
     copyText: (el) => copy(el.dataset.text),
     hubConnect: async (f) => { const r = await api('POST', '/hub/link', f); toast(`Connected to Family Hub. Key ${esc(r.fingerprint)}`); await pageFamily(); },
     hubDisconnect: async () => { await api('DELETE', '/hub/link'); toast('Family Hub disconnected.'); await pageFamily(); },
-  });  mountFamilyTvs();
+    carCode: async () => { S.carCode = await api('POST', '/cars/code'); await pageFamily(); },
+    carRemove: async (el) => {
+      if (!confirm(`Disconnect ${el.dataset.name}? Games finished in it after now won’t count until it’s paired again.`)) return;
+      await api('DELETE', `/cars/${el.dataset.id}`); toast('Car disconnected.'); await pageFamily();
+    },
+  });
+  mountFamilyTvs();
+}
+
+// Car screens: offline games on the family's car player (docs/CAR_GAMES.md).
+function carsCard(c) {
+  if (!c) return '';
+  const code = S.carCode && S.carCode.expiresAt > Date.now() ? S.carCode : null;
+  const ago = (t) => (t ? relDate(t) : 'never');
+  return `<div class="card stack">
+    <h2>🚗 Car screens</h2>
+    <p class="small muted" style="margin:0">Kids play ${c.games.length ? esc(c.games.map((g) => g.name).join(', ')) : 'games'} on the car’s touch screen with no internet, passing it around. Finished games come here the next time the car is online: they count for XP, badges and history, never ranks.</p>
+    ${c.cars.map((x) => `<div class="row" style="align-items:center;gap:10px"><div style="flex:1"><b>${esc(x.name)}</b><div class="tiny muted">Last online ${ago(x.lastSeen)} · ${x.games} game${x.games === 1 ? '' : 's'} sent</div></div>
+      <button class="btn sm soft" type="button" data-act="carRemove" data-id="${x.id}" data-name="${esc(x.name)}">Disconnect</button></div>`).join('')}
+    ${code ? `<div class="code-box" style="margin:0">On the car: Grown-ups → Car games → Connect. Game site <b>${esc(code.address)}</b>, code<br><span class="code">${esc(code.code)}</span><br><span class="tiny">Works once, for 10 minutes.</span></div>`
+      : `<button class="btn sm primary" type="button" data-act="carCode">${c.cars.length ? 'Add another car' : 'Add a car'}</button>`}
+  </div>`;
 }
 
 // Family Hub (the family's organizer) signs kids in on their computers: docs/FAMILY_HUB.md.

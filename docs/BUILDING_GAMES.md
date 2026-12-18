@@ -439,6 +439,14 @@ Commit `package-lock.json` so `npm ci` works.
 
 The game-launcher repo has no CI. Run `npm test` there yourself before opening the launcher PR.
 
+## Car screens (optional)
+
+A turn-based game can also have a **car build**: a small offline version for families' car touch screens, where
+kids pass the screen around and the result comes back here when the car is online (XP, badges and history, never
+ranks). It is a `car/` folder in the game repo that bundles the game's own rules package with the car kit, plus a
+line in the launcher's `car-games.json`. See [CAR_GAMES.md](CAR_GAMES.md); any of the existing `car/` folders
+(Pipstorm, Tessera, Low Tide...) is a good one to copy.
+
 ## The launcher PR and going live
 
 A game ships as two pull requests, both into `main`: the game repo PR, then a game-launcher PR that adds it to the library. Merge the game PR first, so the launcher's checkout of `main` already has the game.

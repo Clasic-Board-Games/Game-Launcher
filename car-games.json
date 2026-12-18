@@ -1,0 +1,13 @@
+{
+  "$comment": "Car builds of the games, for car screens (offline pass-and-play on the family's car player). The launcher fetches each repo's car/ folder on start and every 6 hours into <data>/car-games/, so a game's merge reaches cars without rebuilding the launcher. See docs/CAR_GAMES.md. Set enabled: false to stop offering one.",
+  "games": [
+    { "id": "kingdom-keys", "repo": "Clasic-Board-Games/monopoly-Jr", "ref": "main", "path": "car" },
+    { "id": "sugar-trail", "repo": "Clasic-Board-Games/candy-land", "ref": "main", "path": "car" },
+    { "id": "pipstorm", "repo": "Clasic-Board-Games/yahtzee", "ref": "main", "path": "car" },
+    { "id": "last-card", "repo": "Clasic-Board-Games/uno", "ref": "main", "path": "car" },
+    { "id": "warcrown", "repo": "Clasic-Board-Games/war", "ref": "main", "path": "car" },
+    { "id": "tessera", "repo": "Clasic-Board-Games/azul", "ref": "main", "path": "car" },
+    { "id": "low-tide", "repo": "Clasic-Board-Games/skyjo", "ref": "main", "path": "car" },
+    { "id": "rebound-rush", "repo": "Clasic-Board-Games/sorry", "ref": "main", "path": "car" }
+  ]
+}

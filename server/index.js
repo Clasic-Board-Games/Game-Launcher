@@ -22,6 +22,7 @@ const { createProgress } = require('./progress');
 const { createCouch } = require('./couch');
 const { createFeed } = require('./feed');
 const { createTournaments } = require('./tournaments');
+const { createCars } = require('./cars');
 const { setLookSource } = require('./avatar');
 const { COLORS } = require('./api');
 
@@ -38,6 +39,10 @@ function createApp({
   updaterSecret = process.env.UPDATER_SECRET || '',
   // Party voice uses the games' LiveKit server: LIVEKIT_API_KEY / LIVEKIT_API_SECRET, VOICE_ADDRESS or LIVEKIT_URL.
   partyVoice = undefined,
+  // Car screens (docs/CAR_GAMES.md): folders of car builds to serve as well as the ones fetched from car-games.json,
+  // and whether to fetch them (off for in-memory test databases).
+  carBuildDirs = null,
+  carRefresh = undefined,
   log = console,
 } = {}) {
   const db = openDb(dbFile);
@@ -76,6 +81,10 @@ function createApp({
   const hub = createHub({ db, games, tokens, secureCookies, log, getRooms: () => roomManager?.rooms });
   app.use('/api/hub', hub.router);
   app.get('/hub-login', hub.loginPage);
+  // Car screens: offline games on the family's car player, results sent back later (docs/CAR_GAMES.md).
+  const cars = createCars({ db, games, progress, log, dataDir: defaultDataDir(dbFile), buildDirs: carBuildDirs,
+    refresh: carRefresh ?? (dbFile !== ':memory:' && process.env.CAR_GAMES_REFRESH !== '0') });
+  app.use('/api', cars.router);
   // Relatives (linked families) and the live bits the REST API reads (friends, rooms), filled in below.
   const live = { friends: null };
   app.use('/api', createRelatives({ db, colors: COLORS, secureCookies, onChange: (ids) => live.friends?.familiesChanged(ids) }));
@@ -127,10 +136,8 @@ function createApp({
   party = createParty({ io, db, games, rooms: roomManager.rooms, friends, voice: partyVoice, log });
   const load = createLoadMonitor({ dataDir: defaultDataDir(dbFile), games, io, rooms: roomManager.rooms });
   adminApi = createAdmin({ db, games, io, rooms: roomManager.rooms, friends, load, updates, casino, secureCookies, adminPassword });
-  server.on('close', () => load.stop());
-  return { app, server, io, db, games, tokens, roomManager, friends, party, load, hub, updates, progress, casino, couch };
-  server.on('close', () => { load.stop(); tournaments.stop(); });
-  return { app, server, io, db, games, tokens, roomManager, friends, party, load, hub, updates, progress, casino, feed, tournaments };
+  server.on('close', () => { load.stop(); tournaments.stop(); cars.stop(); });
+  return { app, server, io, db, games, tokens, roomManager, friends, party, load, hub, updates, progress, casino, couch, feed, tournaments, cars };
 }
 
 if (require.main === module) {
