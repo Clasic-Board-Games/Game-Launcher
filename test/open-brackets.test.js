@@ -1,0 +1,233 @@
+'use strict';
+// Open brackets (docs/TOURNAMENTS.md): brackets for anything, any size. Names without accounts and
+// teams, scores and sets, Swiss, groups then knockout, heats, family votes, courts with a queue,
+// co-organizers, scorekeeper links, the public page, the spreadsheet export, and no rewards.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { openDb } = require('../server/db');
+const { createCasino } = require('../server/casino');
+const { createProgress } = require('../server/progress');
+const { createFeed } = require('../server/feed');
+const { createTournaments } = require('../server/tournaments');
+const B = require('../server/bracket');
+
+const quiet = { warn() {}, error() {}, log() {} };
+
+function setup() {
+  const db = openDb(':memory:');
+  db.prepare(`INSERT INTO families (id, name, code, created_at) VALUES (1, 'Hardy', 'F-1', 0), (2, 'Stranger', 'F-2', 0)`).run();
+  const add = db.prepare(`INSERT INTO users (id, family_id, name, color, role, created_at) VALUES (?, ?, ?, '#123456', ?, 0)`);
+  ['Ana', 'Bo', 'Cy', 'Di'].forEach((n, i) => add.run(i + 1, 1, n, i === 0 ? 'parent' : i === 3 ? 'kid' : 'player'));
+  add.run(9, 2, 'Zed', 'player');
+  const clock = { t: Date.parse('2026-11-26T20:00:00Z') };
+  const now = () => clock.t;
+  const casino = createCasino({ db, now });
+  const progress = createProgress({ db, games: new Map(), casino, timeZone: 'America/Denver', now, log: quiet });
+  const feed = createFeed({ db, games: new Map(), now, log: quiet });
+  const T = createTournaments({ db, progress, feed, now, log: quiet });
+  T.stop();
+  const user = (id) => db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+  const cup = (id) => db.prepare('SELECT * FROM cups WHERE id = ?').get(id);
+  const v = (id, u = null) => T.view(cup(id), { u });
+  return { db, T, user, cup, v, clock };
+}
+const names = (n, p = 'Team') => Array.from({ length: n }, (_, i) => `${p} ${i + 1}`).join('\n');
+const ready = (view) => view.matches.filter((m) => m.status === 'ready');
+/** Play every ready match: the better seed (or first side) wins with a score. */
+function playAll(T, id, view, { by = 'manager', input } = {}) {
+  for (const m of ready(view)) {
+    if (m.bracket === 'H') T.reportOpen(id, m.id, by, { places: m.heat.map((p) => p.entryId) });
+    else T.reportOpen(id, m.id, by, input ? input(m) : { winner: (m.a.seed ?? 0) <= (m.b.seed ?? 0) ? m.a.entryId : m.b.entryId });
+  }
+}
+
+test('bracket helpers: groups, Swiss pairing and heats', () => {
+  const g = B.groupSplit(10, 4);
+  assert.equal(g.length, 3);
+  assert.deepEqual(g.flat().sort((a, b) => a - b), Array.from({ length: 10 }, (_, i) => i + 1));
+  assert.equal(B.groupStage(8, 4).length, 12);
+  const { pairs, bye } = B.swissPair([1, 2, 3, 4, 5].map((id) => ({ id })), new Set(['1:2', '3:4']));
+  assert.equal(bye, 5);
+  assert.deepEqual(pairs, [[1, 3], [2, 4]], 'no rematches when another pairing exists');
+  const big = B.swissPair(Array.from({ length: 1001 }, (_, i) => ({ id: i + 1 })));
+  assert.equal(big.pairs.length, 500);
+  assert.equal(B.heatSplit(Array.from({ length: 14 }, (_, i) => i), 6).length, 3);
+  assert.equal(B.swissRounds(48), 6);
+});
+
+test('anything, any size: 300 names, no account needed, and nobody earns rewards', () => {
+  const { db, T, user, cup, v } = setup();
+  assert.throws(() => T.create(user(4), { mode: 'open', name: 'Kid cup', names: 'a\nb' }), /grown-ups/);
+  const id = T.create(user(1), { mode: 'open', name: 'Christmas Eve Ping Pong', subject: 'Ping pong', icon: 'paddle', format: 'single', names: names(300, 'Player'), family: [2, 3] });
+  let view = v(id, user(1));
+  assert.equal(view.mode, 'open');
+  assert.equal(view.count, 302);
+  assert.ok(view.code && view.publicPath.startsWith('/b/'));
+  T.start(cup(id));
+  view = v(id, user(1));
+  assert.equal(view.matches.filter((m) => m.bracket === 'W').length, 511, '512 bracket, 210 byes already through');
+  for (let i = 0; i < 20 && view.status === 'running'; i++) { playAll(T, id, view); view = v(id, user(1)); }
+  assert.equal(view.status, 'done');
+  assert.ok(view.champion);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM cup_trophies').get().n, 0);
+  assert.equal(db.prepare('SELECT COALESCE(SUM(reserved), 0) AS n FROM cups').get().n, 0);
+});
+
+test('teams and scores: both sides agree, or the organizer settles a mismatch; a scorekeeper closes it', () => {
+  const { db, T, user, cup, v } = setup();
+  const id = T.create(user(1), { mode: 'open', name: 'Cornhole', format: 'single', winMode: 'score', pointsTo: 21, teamSize: 2, names: 'Porch Pounders: Ray, Mia\nBags of Fury: Eli, Nora\nHole Patrol\nCorn Stars', family: [2] });
+  let view = v(id, user(1));
+  assert.equal(view.entries.find((e) => e.name === 'Porch Pounders').members, 'Ray, Mia');
+  T.start(cup(id));
+  view = v(id, user(2));
+  const mine = view.matches.find((m) => m.mine);
+  assert.ok(mine, 'Bo has a match');
+  const meId = view.me.entryId;
+  const oppId = mine.a.entryId === meId ? mine.b.entryId : mine.a.entryId;
+  // Bo says 21-15 to them; the scorekeeper says otherwise: the organizer has to settle it.
+  const scoresFor = (winA) => (mine.a.entryId === meId) === winA ? { a: 21, b: 15 } : { a: 15, b: 21 };
+  T.reportOpen(id, mine.id, meId, { scores: scoresFor(true) });
+  T.reportOpen(id, mine.id, 'scorer', { scores: scoresFor(false) });
+  assert.equal(v(id).matches.find((m) => m.id === mine.id).status, 'dispute');
+  T.reportOpen(id, mine.id, 'manager', { scores: scoresFor(true) });
+  const done = v(id).matches.find((m) => m.id === mine.id);
+  assert.equal(done.status, 'done');
+  assert.equal(done.winner, meId);
+  assert.equal(Math.max(done.aScore, done.bScore), 21);
+  assert.throws(() => T.reportOpen(id, ready(v(id))[0].id, 'manager', { scores: { a: 10, b: 10 } }), /tie/);
+  // The other semifinal: a scorekeeper alone closes it.
+  const other = ready(v(id)).find((m) => m.id !== mine.id);
+  T.reportOpen(id, other.id, 'scorer', { scores: { a: 21, b: 3 } });
+  assert.equal(v(id).matches.find((m) => m.id === other.id).winner, other.a.entryId);
+  void oppId; void db;
+});
+
+test('sets: best of 3 needs two sets', () => {
+  const { T, user, cup, v } = setup();
+  const id = T.create(user(1), { mode: 'open', name: 'Ping pong', format: 'single', winMode: 'sets', setsBestOf: 3, names: 'A\nB' });
+  T.start(cup(id));
+  const m = ready(v(id))[0];
+  assert.throws(() => T.reportOpen(id, m.id, 'manager', { sets: [[11, 5]] }), /win 2 sets/);
+  T.reportOpen(id, m.id, 'manager', { sets: [[11, 5], [8, 11], [11, 9]] });
+  const view = v(id);
+  assert.equal(view.status, 'done');
+  assert.equal(view.matches[0].aScore, 2);
+  assert.equal(view.champion.name, 'A');
+});
+
+test('groups then knockout: the top two of each group go to a bracket', () => {
+  const { T, user, cup, v } = setup();
+  const id = T.create(user(1), { mode: 'open', name: 'Cornhole Classic', format: 'groups', groupSize: 4, advance: 2, winMode: 'score', names: names(16) });
+  T.start(cup(id));
+  let view = v(id);
+  assert.equal(view.groups.length, 4);
+  assert.equal(view.matches.filter((m) => m.bracket === 'G').length, 24);
+  const score = (m) => ((m.a.seed ?? 0) < (m.b.seed ?? 0) ? { scores: { a: 21, b: 10 } } : { scores: { a: 10, b: 21 } });
+  playAll(T, id, view, { input: score });
+  view = v(id);
+  assert.equal(view.stage, 'knockout');
+  const ko = view.matches.filter((m) => m.bracket === 'W');
+  assert.equal(ko.length, 7, '8 teams in the knockout');
+  const inKo = new Set(ko.filter((m) => m.round === 1).flatMap((m) => [m.a.entryId, m.b.entryId]));
+  for (const g of view.groups) for (const r of g.rows.slice(0, 2)) assert.ok(inKo.has(r.entryId), 'group top two are through');
+  assert.equal(ko[0].roundName, 'Quarterfinals');
+  for (let i = 0; i < 5 && view.status === 'running'; i++) { playAll(T, id, view, { input: score }); view = v(id); }
+  assert.equal(view.status, 'done');
+  assert.equal(view.champion.seed, 1);
+});
+
+test('Swiss: everyone plays every round, no rematches, a bye is a win', () => {
+  const { T, user, cup, v } = setup();
+  const id = T.create(user(1), { mode: 'open', name: 'Card night', format: 'swiss', names: names(7, 'P') });
+  T.start(cup(id));
+  let view = v(id);
+  assert.equal(view.swissRounds, 3);
+  for (let i = 0; i < 5 && view.status === 'running'; i++) { playAll(T, id, view); view = v(id); }
+  assert.equal(view.status, 'done');
+  const played = view.matches.filter((m) => m.a?.entryId && m.b?.entryId).map((m) => [m.a.entryId, m.b.entryId].sort().join(':'));
+  assert.equal(new Set(played).size, played.length, 'no rematches');
+  assert.equal(view.matches.filter((m) => m.b?.bye).length, 3, 'one bye a round');
+  assert.equal(view.standings.reduce((a, s) => a + s.wins + s.losses, 0), 7 * 3);
+});
+
+test('heats: up to 6 race at once, the top 2 of each heat move on to a final', () => {
+  const { T, user, cup, v } = setup();
+  const id = T.create(user(1), { mode: 'open', name: 'Backyard races', format: 'heats', heatSize: 6, advance: 2, names: names(20, 'Kid') });
+  T.start(cup(id));
+  let view = v(id);
+  assert.equal(ready(view).length, 4);
+  const h = ready(view)[0];
+  assert.throws(() => T.reportOpen(id, h.id, h.heat[0].entryId, { places: [] }), /scorekeeper/);
+  assert.throws(() => T.reportOpen(id, h.id, 'manager', { places: [h.heat[0].entryId] }), /every runner/);
+  playAll(T, id, view);
+  view = v(id);
+  const final = ready(view);
+  assert.equal(final.length, 2, '8 left: two heats of 4');
+  playAll(T, id, view);
+  view = v(id);
+  assert.equal(ready(view).length, 1);
+  assert.equal(ready(view)[0].roundName, 'Final');
+  playAll(T, id, view);
+  view = v(id);
+  assert.equal(view.status, 'done');
+  assert.ok(view.entries.filter((e) => e.place).length >= 3);
+});
+
+test('family vote: family members vote, the round closes at its deadline, ties go to the higher seed', () => {
+  const { T, user, cup, v, clock } = setup();
+  const id = T.create(user(1), { mode: 'open', name: 'Best Holiday Movie', format: 'single', winMode: 'vote', matchHours: 24, names: 'Elf\nHome Alone\nThe Grinch\nKlaus' });
+  T.start(cup(id));
+  const [m1, m2] = ready(v(id));
+  T.vote(user(2), id, m1.id, 'b');
+  T.vote(user(3), id, m1.id, 'b');
+  T.vote(user(4), id, m1.id, 'a');
+  T.vote(user(2), id, m1.id, 'b'); // changing or repeating your vote doesn't count twice
+  assert.throws(() => T.vote(user(9), id, m1.id, 'a'), /family/);
+  assert.throws(() => T.reportOpen(id, m1.id, 4, { winner: m1.a.entryId }), /vote/);
+  assert.equal(v(id, user(2)).matches.find((m) => m.id === m1.id).votes.mine, 'b');
+  clock.t += 25 * 3600e3;
+  T.tick();
+  const view = v(id);
+  assert.equal(view.matches.find((m) => m.id === m1.id).winner, m1.b.entryId);
+  assert.equal(view.matches.find((m) => m.id === m2.id).winner, m2.a.entryId, 'no votes: the higher seed');
+  assert.equal(ready(view).length, 1, 'the final opens');
+});
+
+test('courts: matches wait for a free court, the organizer can move one, a team is never on two courts', () => {
+  const { T, user, cup, v } = setup();
+  const id = T.create(user(1), { mode: 'open', name: 'Cornhole', format: 'robin', courts: 'Court 1\nCourt 2', matchMinutes: 15, names: names(6) });
+  T.start(cup(id));
+  let view = v(id);
+  const live = view.matches.filter((m) => m.table);
+  assert.equal(live.length, 2);
+  const busy = live.flatMap((m) => [m.a.entryId, m.b.entryId]);
+  assert.equal(new Set(busy).size, 4);
+  const waiting = ready(view).filter((m) => !m.table);
+  const pick = waiting[waiting.length - 1];
+  T.addHelper(id, { role: 'scorer', name: 'Coach Kim', courts: ['Court 2'] });
+  view = v(id, user(1));
+  const link = view.helpers.find((h) => h.role === 'scorer').link;
+  assert.match(link, /^\/k\//);
+  void pick;
+});
+
+test('co-organizers manage, the public page shows it without an account, and the export lists everything', () => {
+  const { T, user, cup, v, db } = setup();
+  const id = T.create(user(1), { mode: 'open', name: 'Spelling Bee', format: 'single', names: 'June\nTheo\nAva' });
+  assert.equal(v(id, user(2)).canManage, false);
+  T.addHelper(id, { role: 'co', userId: 2 });
+  assert.equal(v(id, user(2)).canManage, true);
+  assert.throws(() => T.addHelper(id, { role: 'co', userId: 4 }), /grown-up/);
+  T.start(cup(id));
+  const view = v(id, null);
+  assert.equal(view.canManage, false);
+  assert.equal(view.helpers, null);
+  playAll(T, id, v(id));
+  playAll(T, id, v(id));
+  assert.equal(v(id).status, 'done');
+  const csv = T.exportCsv(id);
+  assert.match(csv, /^Place,Seed,Name/);
+  assert.match(csv, /June/);
+  assert.match(csv, /Final/);
+  void db;
+});

@@ -7,6 +7,8 @@
   "playsLike": "the classic Candy Land",
   "description": "A colour-card race for little kids and the whole family. Draw a card and hop to the next space of that colour, fly to sweet places on picture cards, ride the Rainbow Slide and dodge the Sticky Taffy. Full 134-space trail or a short trail for toddlers, every card read aloud, and bot buddies for empty seats. It is pure luck, so there are no ranks: everyone earns sprinkle stars instead. Runs on its own game server with its own lobby; the launcher signs you in, keeps your settings and records every result.",
   "category": "Kids game",
+  "shelf": "kids",
+  "tags": ["kid-friendly"],
   "players": {
     "min": 2,
     "max": 4
@@ -90,5 +92,26 @@
       "label": "Stuck in taffy"
     }
   ],
-  "banner": "assets/banner-wide.jpg"
+  "banner": "assets/banner-wide.jpg",
+  "howToPlay": {
+    "goal": "Be the first to reach the end of the candy trail.",
+    "steps": [
+      {
+        "title": "Draw a colour",
+        "text": "Draw a card to see where to go."
+      },
+      {
+        "title": "Hop",
+        "text": "Move to the next space of that colour."
+      },
+      {
+        "title": "Picture cards",
+        "text": "Some cards jump you to a special spot, forward or back."
+      },
+      {
+        "title": "Finish",
+        "text": "First to the end wins."
+      }
+    ]
+  }
 }

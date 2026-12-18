@@ -7,6 +7,8 @@
   "playsLike": "the classic Acquire",
   "description": "A 3D hotel-merger game played on a scale-model city, with voice and video at the table and bots to fill empty seats. Richest player at the end wins. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
   "category": "Board game",
+  "shelf": "board",
+  "tags": [],
   "players": {
     "min": 2,
     "max": 6
@@ -141,5 +143,26 @@
       "aggregate": "sum",
       "label": "Mergers"
     }
-  ]
+  ],
+  "howToPlay": {
+    "goal": "Have the most money when the game ends.",
+    "steps": [
+      {
+        "title": "Place a tile",
+        "text": "Put one tile on the board each turn."
+      },
+      {
+        "title": "Found chains",
+        "text": "Tiles touching start hotel chains. Chains grow as tiles join them."
+      },
+      {
+        "title": "Buy shares",
+        "text": "Buy up to three shares each turn."
+      },
+      {
+        "title": "Mergers",
+        "text": "When chains merge, the biggest shareholders get bonuses."
+      }
+    ]
+  }
 }

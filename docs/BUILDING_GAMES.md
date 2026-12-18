@@ -135,6 +135,8 @@ The launcher learns about a game from `games/<id>/manifest.json` in the game-lau
 | `showcase` | no | `false` keeps a family-only game off the public sign-in page; signed-in players still see it. Only for a game Cade has approved as family only (Spellwake, which uses real Magic cards). Default `true` |
 | `description` | yes | A paragraph for the game page |
 | `category`, `players {min,max}`, `durationMinutes`, `ages` | yes (`ages` optional) | Library filters and game page facts |
+| `shelf` | yes | The library type tab: `board`, `card`, `dice-tile`, `two-player`, `party`, `kids` or `casino`. A test enforces it |
+| `tags` | yes | Library filters: `co-op`, `kid-friendly`, or an empty list `[]` |
 | `cover` | yes | `image` (`assets/cover.jpg`), `position` (CSS crop, cards are about 2:1), `colors` (3 stripes shown while loading) |
 | `banner` | yes | `assets/banner-wide.jpg`, across the top of the game page |
 | `icon` | yes | `assets/icon.svg` (keep `icon-512.png` beside it) |
@@ -549,7 +551,7 @@ Most of these have broken a real game before; the rest are launcher rules that f
 
 ### Launcher PR
 
-- [ ] `npm run new-game` run, `games/<id>/manifest.json` filled in with `playsLike`, stats, ranking, ladders, tiers, leaderboard
+- [ ] `npm run new-game` run, `games/<id>/manifest.json` filled in with `playsLike`, `shelf`, `tags`, stats, ranking, ladders, tiers, leaderboard
 - [ ] `compose.yml` with the exact `# source: <repo>.git main` line and `VITE_BASE: /play/<id>/`
 - [ ] `route.caddy`, art in `assets/` (cover 1600 × 900, banner 2400 × 700, icon 512 and SVG)
 - [ ] `.env.example`, `games/README.md`, `test/plugins.test.js` updated; `npm test` passes

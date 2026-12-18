@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Family Games TV</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#14172E">
+<style>
+  :root { --ink: #1F2340; --night: #14172E; --cream: #FFF8EE; --amber: #F59E0B; --teal: #5EEAD4; --muted: #B9BCD6; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: radial-gradient(1200px 700px at 20% 0%, #2E3358 0%, var(--night) 60%); color: var(--cream); font-family: Nunito, system-ui, sans-serif; overflow: hidden; }
+  h1, h2, h3 { font-family: Fredoka, Nunito, sans-serif; font-weight: 600; margin: 0; }
+  .screen { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 4vh 5vw; gap: 3vh; }
+  .top { display: flex; align-items: center; gap: 16px; font-weight: 800; color: var(--muted); font-size: 2.2vh; }
+  .top .dot { width: 1.4vh; height: 1.4vh; border-radius: 50%; background: var(--teal); box-shadow: 0 0 12px var(--teal); }
+  .top .spacer { flex: 1; }
+  .center { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6vw; }
+  .big { font-size: 7vh; line-height: 1.05; }
+  .sub { font-size: 2.8vh; color: var(--muted); max-width: 46vw; line-height: 1.35; }
+  .code { font-family: Fredoka, sans-serif; font-size: 13vh; letter-spacing: .18em; color: var(--amber); line-height: 1; }
+  .qr { background: #fff; border-radius: 3vh; padding: 2vh; width: 34vh; height: 34vh; box-shadow: 0 20px 60px rgba(0,0,0,.4); }
+  .qr img { width: 100%; height: 100%; display: block; }
+  .people { display: flex; flex-wrap: wrap; gap: 2.4vh; margin-top: 2vh; }
+  .person { display: flex; flex-direction: column; align-items: center; gap: 1vh; width: 13vh; font-weight: 800; font-size: 2.2vh; text-align: center; }
+  .person img, .person .empty { width: 11vh; height: 11vh; border-radius: 50%; background: #2E3358; }
+  .person .empty { border: .4vh dashed #565B7A; display: flex; align-items: center; justify-content: center; color: #565B7A; font-size: 5vh; }
+  .tag { font-size: 1.6vh; padding: .3vh 1vh; border-radius: 99px; background: var(--amber); color: var(--ink); }
+  .tag.guest { background: #DDF3EF; color: #0A4F49; }
+  .rules { background: rgba(255,255,255,.06); border-radius: 3vh; padding: 3vh; display: grid; grid-template-columns: repeat(3, 1fr); gap: 3vh; }
+  .rules b { display: block; font-family: Fredoka, sans-serif; font-size: 2.8vh; margin-bottom: .6vh; color: var(--amber); }
+  .rules span { font-size: 2.2vh; color: var(--muted); line-height: 1.3; }
+  iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--night); }
+  .corner { position: absolute; right: 2vw; bottom: 2vh; background: rgba(20,23,46,.82); border-radius: 2vh; padding: 1.2vh 1.6vh; display: flex; gap: 1.4vh; align-items: center; font-weight: 800; font-size: 1.9vh; z-index: 2; }
+  .corner img { width: 9vh; height: 9vh; background: #fff; border-radius: 1vh; padding: .5vh; }
+  .corner .c { font-family: Fredoka, sans-serif; font-size: 3.6vh; color: var(--amber); letter-spacing: .12em; }
+  .vote { position: absolute; inset: 0; background: rgba(20,23,46,.88); display: flex; align-items: center; justify-content: center; z-index: 3; }
+  .vote .card { width: min(78vw, 120vh); display: flex; flex-direction: column; gap: 2.4vh; }
+  .opt { display: grid; grid-template-columns: 1fr 50vh 6vh; gap: 2vh; align-items: center; background: rgba(255,255,255,.07); border-radius: 2vh; padding: 2.2vh 3vh; }
+  .opt .n { font-family: Fredoka, sans-serif; font-size: 3.6vh; }
+  .opt .s { font-size: 2vh; color: var(--muted); }
+  .bar { height: 2.4vh; background: rgba(255,255,255,.12); border-radius: 99px; overflow: hidden; }
+  .bar span { display: block; height: 100%; background: var(--amber); border-radius: 99px; transition: width .4s; }
+  .opt .v { font-family: Fredoka, sans-serif; font-size: 4vh; text-align: right; }
+  .muted { color: var(--muted); }
+  .err { color: #FCA5A5; }
+</style>
+</head>
+<body>
+<div id="tv" class="screen"><div class="center"><p class="sub">Starting…</p></div></div>
+<script src="/tv.js"></script>
+</body>
+</html>

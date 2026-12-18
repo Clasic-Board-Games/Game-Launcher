@@ -47,6 +47,8 @@ sockets or accounts.
   "showcase": true,                // optional; false keeps a family-only game off the public sign-in page
   "description": "A paragraph for the game page.",
   "category": "Card game",
+  "shelf": "card",                 // library type tab: board, card, dice-tile, two-player, party, kids or casino
+  "tags": ["kid-friendly"],        // library filters: "co-op", "kid-friendly" (or an empty list)
   "players": { "min": 2, "max": 6 },
   "durationMinutes": 30,
   "ages": "8+",
@@ -276,5 +278,20 @@ Keep stat `key`s stable between versions. Renaming a stat starts its totals from
 - [ ] `client/index.html` uses `Launcher.connect()` and `game.move()`
 - [ ] Tests for the rules
 - [ ] Original name and art (no trademarked names)
+- [ ] `shelf` and `tags` set, so the game lands on the right library tab and filters (see "Library shelf and tags")
 - [ ] `playsLike` names the classic it's modeled on, in plain words (the sign-in page lists every game with it)
 - [ ] `status` set to `beta` when the family can try it
+
+## Library shelf and tags
+
+The library (home page) sorts games into type tabs and lets players filter by how many are playing, how long they have, and what the game is good for. It reads these manifest fields:
+
+| Field | What it does |
+| --- | --- |
+| `shelf` | The one type tab the game sits on: `board`, `card`, `dice-tile`, `two-player`, `party` (party, mystery and co-op table games), `kids` or `casino`. Without it the launcher guesses from `category` and `players`, but every bundled game sets it (a test checks) |
+| `tags` | Extra filters: `co-op` (everyone wins or loses together) and `kid-friendly` (young kids can play it without help). An empty list is fine. Games tagged `kid-friendly` also show on the Kids tab |
+| `players`, `durationMinutes` | The Playing and Time filters |
+| `tv` | The TV mode filter and the Great on the TV shelf |
+| `playsLike` | Search matches it, so typing "Uno" finds Last Card |
+
+Shelves like Keep playing, Your favorites, Family favorites this month and the family pick of the week come from play history, not the manifest (`GET /api/library`, server/library.js).
