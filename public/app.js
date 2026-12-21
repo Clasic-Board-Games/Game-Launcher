@@ -472,10 +472,12 @@ async function pageGame(id) {
             <button class="tab" role="tab" data-act="lbTab" data-tab="all" aria-selected="true">Everyone</button>
             <button class="tab" role="tab" data-act="lbTab" data-tab="family" aria-selected="false">${esc(d.myFamily.name)}</button>
             <button class="tab" role="tab" data-act="lbTab" data-tab="families" aria-selected="false">Families</button>
+            ${(d.boards || []).map((b) => `<button class="tab" role="tab" data-act="lbTab" data-tab="board-${esc(b.key)}" aria-selected="false">${esc(b.label)}</button>`).join('')}
           </div>
           <div data-lb="all">${playerBoard(d.leaderboard, g, true)}</div>
           <div data-lb="family" hidden>${playerBoard(d.familyLeaderboard, g, false)}</div>
           <div data-lb="families" hidden>${familyBoardTable(d.families, g.ranking.label, d.myFamily.id)}</div>
+          ${(d.boards || []).map((b) => `<div data-lb="board-${esc(b.key)}" hidden>${playerBoard(b.board, g, true)}</div>`).join('')}
         </div>
         ${d.ladders ? `<div class="card tight"><h2 style="padding:12px 14px 0">Ladders</h2>
           <p class="small muted" style="margin:2px 14px 8px">Ranked games with two or more people move these ratings. Each ladder is rated separately. Everyone on the site, top 20.</p>

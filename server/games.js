@@ -152,10 +152,19 @@ function normalizeManifest(raw, folderName, folder) {
   m.ranking = r;
 
   const lb = { columns: ['rank', 'score', 'played', 'wins'], ...(m.leaderboard || {}) };
+  const builtinCol = (c) => BUILTIN_COLUMNS.includes(c) || (String(c).startsWith('stat:') && statKeys.has(c.slice(5)));
   for (const c of lb.columns) {
-    if (BUILTIN_COLUMNS.includes(c)) continue;
-    if (c.startsWith('stat:') && statKeys.has(c.slice(5))) continue;
+    if (builtinCol(c)) continue;
     fail(id, `leaderboard column "${c}" is not a built-in column or "stat:<key>" of a declared stat`);
+  }
+  // Optional extra boards (tabs next to Everyone/Family), each sorted its own way: [{ key, label, sortBy, columns? }].
+  if (lb.boards !== undefined) {
+    if (!Array.isArray(lb.boards)) fail(id, 'leaderboard.boards must be an array');
+    for (const b of lb.boards) {
+      if (!b || !/^[a-z0-9-]+$/i.test(b.key || '') || !b.label) fail(id, 'each leaderboard board needs a key and a label');
+      for (const c of b.columns || []) if (!builtinCol(c)) fail(id, `leaderboard board "${b.key}" column "${c}" is not a built-in column or "stat:<key>" of a declared stat`);
+      if (b.sortBy && b.sortBy.startsWith('stat:') && !statKeys.has(b.sortBy.slice(5))) fail(id, `leaderboard board "${b.key}" sorts by an undeclared stat`);
+    }
   }
   m.leaderboard = lb;
   m.profileStats = (m.profileStats || m.stats.slice(0, 3).map((s) => `stat:${s.key}`))

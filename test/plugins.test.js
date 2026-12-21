@@ -10,7 +10,7 @@ const silent = { warn: () => {} };
 test('the library ships with Low Tide, Skyline Syndicate and Tantrum', () => {
   const games = loadGames(path.join(__dirname, '..', 'games'), { log: { warn: (m) => assert.fail(m) } });
   // The real family games, each in its own container on the same server, under /play/<id>.
-  assert.deepEqual([...games.keys()].sort(), ['broadside', 'bushel-bell', 'face-finder', 'fourfall', 'gem-guild', 'homestead-harvest', 'iron-horizon', 'kingfall', 'last-card', 'living-room-live', 'low-tide', 'new-frontier', 'orbitfall', 'paper-moon', 'pipstorm', 'rebound-rush', 'skyline-syndicate', 'spellwake', 'storm-harbor', 'sugar-trail', 'tantrum', 'tessera', 'tile-runs', 'warcrown', 'who-took-the-pie']);
+  assert.deepEqual([...games.keys()].sort(), ['broadside', 'bushel-bell', 'face-finder', 'fourfall', 'gem-guild', 'homestead-harvest', 'hyperscale', 'iron-horizon', 'kingfall', 'last-card', 'living-room-live', 'low-tide', 'new-frontier', 'orbitfall', 'paper-moon', 'pipstorm', 'rebound-rush', 'skyline-syndicate', 'spellwake', 'storm-harbor', 'sugar-trail', 'tantrum', 'tessera', 'tile-runs', 'warcrown', 'who-took-the-pie']);
   const lt = games.get('low-tide').manifest;
   assert.equal(lt.kind, 'external');
   assert.equal(lt.playable, true);
@@ -38,6 +38,16 @@ test('every example game plug-in loads', () => {
 
 test('manifest validation rejects unknown leaderboard columns', () => {
   assert.throws(() => normalizeManifest({ id: 'x-game', name: 'X', status: 'coming-soon', stats: [], leaderboard: { columns: ['stat:nope'] } }, 'x-game'), /leaderboard column/);
+});
+
+test('manifest leaderboard.boards adds extra boards, each checked against the declared stats', () => {
+  const base = { id: 'x-game', name: 'X', status: 'coming-soon', stats: [{ key: 'value', label: 'Value', aggregate: 'max' }, { key: 'ops', label: 'Ops', aggregate: 'max' }] };
+  const m = normalizeManifest({ ...base, leaderboard: { sortBy: 'stat:value', boards: [{ key: 'ops', label: 'Best run', sortBy: 'stat:ops', columns: ['rank', 'stat:ops'] }] } }, 'x-game');
+  assert.equal(m.leaderboard.boards[0].label, 'Best run');
+  assert.throws(() => normalizeManifest({ ...base, leaderboard: { boards: [{ key: 'ops', label: 'X', sortBy: 'stat:nope' }] } }, 'x-game'), /undeclared stat/);
+  assert.throws(() => normalizeManifest({ ...base, leaderboard: { boards: [{ key: 'ops', label: 'X', columns: ['stat:nope'] }] } }, 'x-game'), /column/);
+  assert.throws(() => normalizeManifest({ ...base, leaderboard: { boards: [{ label: 'X' }] } }, 'x-game'), /key and a label/);
+  assert.throws(() => normalizeManifest({ ...base, leaderboard: { boards: {} } }, 'x-game'), /must be an array/);
 });
 
 test('manifest validation requires ranking.stat to be a declared stat', () => {
@@ -155,7 +165,7 @@ test('the sign-in showcase lists every loaded game without signing in', async ()
     assert.equal(res.status, 200);
     const { games } = await res.json();
     const hidden = [...app.games.values()].filter((g) => g.manifest.showcase === false).map((g) => g.manifest.id);
-    assert.deepEqual(hidden, ['spellwake'], 'family-only games set showcase false');
+    assert.deepEqual(hidden, ['hyperscale', 'spellwake'], 'family-only games set showcase false');
     assert.equal(games.length, app.games.size - hidden.length, 'a new game folder shows up with no list to edit');
     assert.equal(games.find((g) => g.id === 'spellwake'), undefined, 'a family-only game never shows to visitors');
     const lc = games.find((g) => g.id === 'last-card');
