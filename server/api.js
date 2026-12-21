@@ -337,6 +337,9 @@ function createApi({ db, games, tokens, casino = createCasino({ db }), secureCoo
       // Every player on the site, and the same board for just your family.
       leaderboard: stats.leaderboard(db, g.manifest, null),
       familyLeaderboard: stats.leaderboard(db, g.manifest, req.user.family_id),
+      // Extra boards the manifest asks for (leaderboard.boards), each sorted its own way, everyone on the site.
+      boards: (g.manifest.leaderboard.boards || []).map((b) => ({ key: b.key, label: b.label,
+        board: stats.leaderboard(db, { ...g.manifest, leaderboard: { ...g.manifest.leaderboard, sortBy: b.sortBy || g.manifest.leaderboard.sortBy, columns: b.columns || g.manifest.leaderboard.columns } }, null) })),
       // Families ranked by the average of their best players (stats.familyBoard).
       families: stats.familyBoard(db, g.manifest),
       myFamily: { id: fam.id, name: fam.name },

@@ -59,6 +59,8 @@ include:
     project_directory: .
   - path: games/storm-harbor/compose.yml
     project_directory: .
+  - path: games/hyperscale/compose.yml
+    project_directory: .
 
 services:
   launcher:

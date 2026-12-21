@@ -143,7 +143,7 @@ The launcher learns about a game from `games/<id>/manifest.json` in the game-lau
 | `external.url` | yes | `/play/<id>`. `GAME_URL_<ID>` overrides it |
 | `stats` | yes | Every stat you show: `key`, `label`, `aggregate` (`sum`, `max`, `min`, `avg`, `last`, `count`), optional `format` (`number`, `money`, `percent`, `duration`) |
 | `ranking` | yes | See below |
-| `leaderboard` | yes | `columns` from `rank`, `score`, `played`, `wins`, `winRate`, `lastPlayed`, `stat:<key>`; `sortBy` |
+| `leaderboard` | yes | `columns` from `rank`, `score`, `played`, `wins`, `winRate`, `lastPlayed`, `stat:<key>`; `sortBy`; optional `boards`: extra tabs, each `{ key, label, sortBy, columns? }` (Hyperscale uses one for its Best run board) |
 | `profileStats` | recommended | Up to 4 entries shown on a player's profile card for this game |
 | `familyTotals` | recommended | Totals across the family on the game page: `stat`, `aggregate`, `label` |
 
