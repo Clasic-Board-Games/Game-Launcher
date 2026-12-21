@@ -47,6 +47,20 @@ include:
     project_directory: .
   - path: games/spellwake/compose.yml
     project_directory: .
+  - path: games/fourfall/compose.yml
+    project_directory: .
+  - path: games/face-finder/compose.yml
+    project_directory: .
+  - path: games/tile-runs/compose.yml
+    project_directory: .
+  - path: games/gem-guild/compose.yml
+    project_directory: .
+  - path: games/who-took-the-pie/compose.yml
+    project_directory: .
+  - path: games/storm-harbor/compose.yml
+    project_directory: .
+  - path: games/hyperscale/compose.yml
+    project_directory: .
 
 services:
   launcher:

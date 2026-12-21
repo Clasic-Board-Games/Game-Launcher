@@ -7,6 +7,8 @@
   "playsLike": "classic chess",
   "description": "Classic chess on a tilted 3D board, with every official rule: castling, en passant, promotion, check and mate, stalemate, repetition and 50-move draws, draw offers and flag fall. Play the family on Blitz, Rapid or Classical clocks (each its own ladder, Pawn to King), set up a casual table with any clock, or practise against bots from Easy to Expert with hints and takebacks. Plays on phones and computers. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
   "category": "Board game",
+  "shelf": "two-player",
+  "tags": [],
   "players": {
     "min": 2,
     "max": 2
@@ -161,5 +163,26 @@
       "label": "Moves played"
     }
   ],
-  "banner": "assets/banner-wide.jpg"
+  "banner": "assets/banner-wide.jpg",
+  "howToPlay": {
+    "goal": "Checkmate the other king.",
+    "steps": [
+      {
+        "title": "Move",
+        "text": "White moves first. Tap a piece, then where it goes."
+      },
+      {
+        "title": "Capture",
+        "text": "Land on an enemy piece to take it."
+      },
+      {
+        "title": "Check",
+        "text": "If your king is attacked you must get it out of check."
+      },
+      {
+        "title": "Win",
+        "text": "Checkmate, or win on time when their clock runs out."
+      }
+    ]
+  }
 }

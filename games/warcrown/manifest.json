@@ -7,6 +7,8 @@
   "playsLike": "the classic card game War",
   "description": "The classic card game of War on a 3D card table. Everyone flips at once, the high card takes the pile, and a tie means war: three cards face down, one face up. Three ways to play: Classic War head to head, Battle Royale for 3 or 4 where everyone joins every war, and a 10-minute Blitz where the most cards wins. Plays on phones (sideways or upright) and computers; bots fill empty seats and Auto-flip plays for you. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
   "category": "Card game",
+  "shelf": "card",
+  "tags": ["kid-friendly"],
   "players": {
     "min": 2,
     "max": 4
@@ -140,5 +142,28 @@
       "label": "Cards flipped"
     }
   ],
-  "banner": "assets/banner-wide.jpg"
+  "banner": "assets/banner-wide.jpg",
+  "howToPlay": {
+    "goal": "Win every card in the deck.",
+    "steps": [
+      {
+        "title": "Flip",
+        "text": "Everyone flips their top card at the same time."
+      },
+      {
+        "title": "High card wins",
+        "text": "The highest card takes the cards in the middle."
+      },
+      {
+        "title": "War!",
+        "text": "A tie means war: put three cards face down, then flip one more. Winner takes it all."
+      },
+      {
+        "title": "Claim the crown",
+        "text": "Run out of cards and you're out. Last one holding cards wins."
+      }
+    ]
+  },
+  "tv": true,
+  "watch": true
 }

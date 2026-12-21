@@ -45,6 +45,8 @@ fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify({
   playsLike,
   description: 'A paragraph for the game page.',
   category: 'Board game',
+  shelf: 'board',
+  tags: [],
   players: { min: 2, max: 6 },
   durationMinutes: 30,
   cover: { colors: ['#1D4ED8', '#B91C1C', '#15803D'] },

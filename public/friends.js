@@ -5,7 +5,7 @@ const F = {
   list: new Map(), // userId -> friend (with .presence)
   incoming: new Map(), // invite id -> invite sent to me
   outgoing: new Map(), // friend id -> latest invite I sent them
-  privacy: { visible: true, showGame: true, invites: true },
+  privacy: { visible: true, showGame: true, invites: true, watch: 'friends' },
   requests: { incoming: [], outgoing: [] }, // friend requests from / to other families
   canAddAcross: false, search: null, // last search: { q, players }
   suggest: { table: [], recent: [] }, // other-family players at my table now / played with lately
@@ -119,9 +119,11 @@ window.addEventListener('message', (e) => {
   if (msg.type === 'table') {
     const t = msg.table && typeof msg.table.id === 'string' && msg.table.id ? msg.table : null;
     const same = F.table && t && F.table.id === t.id;
-    F.table = t ? { gameId, id: t.id.slice(0, 80), name: String(t.name || '').slice(0, 60), status: t.status === 'playing' ? 'playing' : 'waiting', openSeats: Number.isFinite(t.openSeats) ? t.openSeats : undefined } : null;
+    // status 'over' (the game ended, still at the table) starts the "What's next?" vote; host marks who picks.
+    F.table = t ? { gameId, id: t.id.slice(0, 80), name: String(t.name || '').slice(0, 60), status: ['playing', 'over'].includes(t.status) ? t.status : 'waiting', host: t.host === true, openSeats: Number.isFinite(t.openSeats) ? t.openSeats : undefined } : null;
     if (!same) F.lobby = null;
     reportPresence();
+    tableListeners.forEach((fn) => { try { fn(F.table); } catch { /* ignore */ } });
   }
   if (msg.type === 'invite') {
     F.pickerFor = null;
@@ -129,6 +131,12 @@ window.addEventListener('message', (e) => {
     C.toast(F.table ? 'Tap Invite next to a friend to bring them to your table.' : 'Tap Invite next to a friend to send them an invite.', { ms: 3500 });
   }
 });
+
+const tableListeners = new Set();
+/** The external table this player sits at (or null), for couch.js. */
+export function currentTable() { return F.table; }
+export function onTableChange(fn) { tableListeners.add(fn); }
+export function sendToGame(msg) { postToGame(msg); }
 
 async function load() {
   try {
@@ -209,7 +217,7 @@ export function reportPresence() {
   if (!C?.S.me || !C.S.socket) return;
   const m = location.pathname.match(/^\/game\/([a-z0-9-]+)\/play$/);
   if (!m || (F.table && F.table.gameId !== m[1])) { F.table = null; F.lobby = null; }
-  const table = F.table ? { id: F.table.id, name: F.table.name, status: F.table.status, openSeats: F.table.openSeats } : null;
+  const table = F.table ? { id: F.table.id, name: F.table.name, status: F.table.status, openSeats: F.table.openSeats, ...(F.table.host ? { host: true } : {}) } : null;
   C.S.socket.emit('presence:update', { where: m ? 'game' : 'site', gameId: m ? m[1] : null, idle, table }, () => {});
   updateBubble();
 }
@@ -275,6 +283,7 @@ function actions(f, scope) {
   if (p.status === 'lobby' && p.tableId && p.openSeats && !(F.table && F.table.id === p.tableId)) out.push(`<button class="btn sm primary" data-fr="jointable" data-game="${C.esc(p.gameId)}" data-table="${C.esc(p.tableId)}">Join</button>`);
   if (p.status === 'lobby' && p.roomCode && p.openSeats) out.push(`<button class="btn sm primary" data-fr="join" data-code="${C.esc(p.roomCode)}">Join</button>`);
   if ((p.status === 'playing' || p.status === 'watching') && p.canWatch && p.roomCode) out.push(`<button class="btn sm primary" data-fr="watch" data-code="${C.esc(p.roomCode)}">Watch</button>`);
+  if (p.status === 'playing' && p.canWatch && !p.roomCode && p.tableId && p.gameId) out.push(`<button class="btn sm primary" data-fr="watchtable" data-game="${C.esc(p.gameId)}" data-table="${C.esc(p.tableId)}">Watch</button>`);
   if (p.status !== 'offline' && p.invites !== false) out.push(`<button class="btn sm amber" data-fr="pick" data-id="${f.id}" data-scope="${scope}" aria-expanded="${F.pickerFor === f.id && F.pickerScope === scope}">Invite</button>`);
   return out.join('');
 }
@@ -458,6 +467,7 @@ export function handleClick(e) {
   if (act === 'invitefriend') { F.pickerFor = Number(el.dataset.id); F.pickerScope = 'drawer'; toggleDrawer(true); }
   if (act === 'join' || act === 'watch') goToRoom(el.dataset.code);
   if (act === 'jointable') goToTable(el.dataset.game, el.dataset.table);
+  if (act === 'watchtable') { toggleDrawer(false); C.go(`/game/${el.dataset.game}/play?watch=${encodeURIComponent(el.dataset.table)}`); }
   if (act === 'sharelink') {
     const url = `${location.origin}/players/${C.S.me.id}?add=1`;
     (navigator.clipboard?.writeText(url) || Promise.reject()).then(
@@ -661,7 +671,9 @@ export function pageFriends() {
           <label class="check"><input type="checkbox" name="visible" ${p.visible ? 'checked' : ''}> Show me as online</label>
           <label class="check"><input type="checkbox" name="showGame" ${p.showGame ? 'checked' : ''}> Show which game I'm playing</label>
           <label class="check"><input type="checkbox" name="invites" ${p.invites ? 'checked' : ''}> Let friends invite me to games</label>
-          <p class="tiny muted" style="margin:0">Turn off "Show me as online" to appear offline. Friends can't invite you while you look offline.</p>
+          <label class="field small">Who can watch my games from another home
+            <select name="watch">${[['friends', 'Friends and family'], ['family', 'Family only'], ['nobody', 'Nobody']].map(([v, l]) => `<option value="${v}" ${(p.watch || 'friends') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+          <p class="tiny muted" style="margin:0">Turn off "Show me as online" to appear offline. Friends can't invite you while you look offline. Watchers never see anyone's hand, and kids' games can only be watched by their family.</p>
           <p class="form-error" role="alert"></p>
           <button class="btn primary" type="submit">Save</button>
         </form>
@@ -678,7 +690,7 @@ export function pageFriends() {
       refresh();
     },
     privacy: async (f) => {
-      const r = await C.emit('friends:privacy', { visible: !!f.visible, showGame: !!f.showGame, invites: !!f.invites });
+      const r = await C.emit('friends:privacy', { visible: !!f.visible, showGame: !!f.showGame, invites: !!f.invites, watch: f.watch });
       F.privacy = r.privacy; refresh(); C.toast('Saved.', { ms: 2500 });
     },
   });

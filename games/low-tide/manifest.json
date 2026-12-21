@@ -7,6 +7,8 @@
   "playsLike": "the card game Skyjo",
   "description": "A 3D card game for 2 to 8 players on a walnut table, with voice and video at the table and bots for casual games. Draw from the Deep or take from the Shore, clear columns with Waves, and end the round only when you are sure you're lowest, or the undertow doubles your points. Plays on phones too. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
   "category": "Card game",
+  "shelf": "card",
+  "tags": [],
   "players": {
     "min": 2,
     "max": 8
@@ -134,5 +136,29 @@
       "aggregate": "sum",
       "label": "Undertows"
     }
-  ]
+  ],
+  "howToPlay": {
+    "goal": "Have the lowest total when someone flips their last card.",
+    "steps": [
+      {
+        "title": "Flip two",
+        "text": "Everyone starts by flipping two of their twelve face-down cards."
+      },
+      {
+        "title": "Draw or take",
+        "text": "Take the top discard or draw a new card, then swap it into your grid or toss it."
+      },
+      {
+        "title": "Clear columns",
+        "text": "Three of the same number in a column? The whole column goes away."
+      },
+      {
+        "title": "Last round",
+        "text": "When someone flips every card, everyone gets one more turn. Lowest score wins."
+      }
+    ],
+    "tip": "Minus cards are gold. Keep them."
+  },
+  "tv": true,
+  "watch": true
 }

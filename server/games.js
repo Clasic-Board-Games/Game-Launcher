@@ -10,6 +10,21 @@ const STATUSES = ['live', 'beta', 'coming-soon'];
 const AGGREGATES = ['sum', 'max', 'min', 'avg', 'last', 'count'];
 const RANKING_TYPES = ['elo', 'reported', 'stat', 'openskill'];
 const BUILTIN_COLUMNS = ['rank', 'score', 'played', 'wins', 'winRate', 'lastPlayed'];
+// Library shelves (the type tabs) and the tags the library filters use.
+const SHELVES = ['board', 'card', 'dice-tile', 'two-player', 'party', 'kids', 'casino'];
+const TAGS = ['co-op', 'kid-friendly'];
+
+/** A shelf for a manifest that doesn't name one, from its category and player count. */
+function guessShelf(m) {
+  const c = String(m.category || '').toLowerCase();
+  if (m.casino || /casino/.test(c)) return 'casino';
+  if (/kid/.test(c)) return 'kids';
+  if (/party|mystery|co-?op/.test(c)) return 'party';
+  if (/card/.test(c)) return 'card';
+  if (/dice|tile/.test(c)) return 'dice-tile';
+  if (m.players?.max === 2) return 'two-player';
+  return 'board';
+}
 
 function fail(id, msg) {
   throw new Error(`Game plug-in "${id}": ${msg}`);
@@ -75,6 +90,38 @@ function normalizeManifest(raw, folderName, folder) {
   if (m.showcase != null && typeof m.showcase !== 'boolean') fail(id, 'showcase must be true or false');
   m.showcase = m.showcase !== false;
 
+  // Where the game sits in the library (docs/GAME_PLUGINS.md "Library shelf and tags"): one
+  // shelf (the type tabs) and optional tags the filters use. A game without a shelf gets one
+  // guessed from its category, so older plug-ins still land somewhere sensible.
+  if (m.shelf != null && !SHELVES.includes(m.shelf)) fail(id, `shelf must be one of ${SHELVES.join(', ')}`);
+  m.shelf = m.shelf || guessShelf(m);
+  if (m.tags != null && (!Array.isArray(m.tags) || m.tags.some((t) => !TAGS.includes(t)))) fail(id, `tags can only hold ${TAGS.join(', ')}`);
+  m.tags = [...new Set(m.tags || [])];
+
+  // Couch play (docs/COUCH.md). "tv": true means the game can show a table on a paired TV
+  // (spectator seat with #tv=1). "watch": true lets friends watch a table from another home
+  // (spectator seat with #watch=<table>). "howToPlay" is the rules card on the game page,
+  // the How to play button while playing, and the quick rules on the TV.
+  for (const k of ['tv', 'watch']) {
+    if (m[k] != null && typeof m[k] !== 'boolean') fail(id, `${k} must be true or false`);
+    m[k] = m[k] === true;
+  }
+  if (m.howToPlay != null) {
+    const h = m.howToPlay;
+    const str = (v, max, field) => {
+      if (v == null) return undefined;
+      if (typeof v !== 'string' || !v.trim() || v.length > max) fail(id, `howToPlay.${field} must be text of ${max} characters or fewer`);
+      return v.trim();
+    };
+    if (typeof h !== 'object' || !Array.isArray(h.steps) || !h.steps.length || h.steps.length > 8) fail(id, 'howToPlay.steps must list 1 to 8 steps');
+    m.howToPlay = {
+      goal: str(h.goal, 160, 'goal'),
+      steps: h.steps.map((st, i) => ({ title: str(st?.title, 40, `steps[${i}].title`) || fail(id, `howToPlay.steps[${i}].title is missing`), text: str(st?.text, 220, `steps[${i}].text`) || fail(id, `howToPlay.steps[${i}].text is missing`) })),
+      tip: str(h.tip, 160, 'tip'),
+      video: h.video != null ? assetUrl(id, h.video, 'howToPlay.video', folder) : undefined,
+    };
+  }
+
   m.stats = Array.isArray(m.stats) ? m.stats : [];
   const statKeys = new Set();
   for (const s of m.stats) {
@@ -105,10 +152,19 @@ function normalizeManifest(raw, folderName, folder) {
   m.ranking = r;
 
   const lb = { columns: ['rank', 'score', 'played', 'wins'], ...(m.leaderboard || {}) };
+  const builtinCol = (c) => BUILTIN_COLUMNS.includes(c) || (String(c).startsWith('stat:') && statKeys.has(c.slice(5)));
   for (const c of lb.columns) {
-    if (BUILTIN_COLUMNS.includes(c)) continue;
-    if (c.startsWith('stat:') && statKeys.has(c.slice(5))) continue;
+    if (builtinCol(c)) continue;
     fail(id, `leaderboard column "${c}" is not a built-in column or "stat:<key>" of a declared stat`);
+  }
+  // Optional extra boards (tabs next to Everyone/Family), each sorted its own way: [{ key, label, sortBy, columns? }].
+  if (lb.boards !== undefined) {
+    if (!Array.isArray(lb.boards)) fail(id, 'leaderboard.boards must be an array');
+    for (const b of lb.boards) {
+      if (!b || !/^[a-z0-9-]+$/i.test(b.key || '') || !b.label) fail(id, 'each leaderboard board needs a key and a label');
+      for (const c of b.columns || []) if (!builtinCol(c)) fail(id, `leaderboard board "${b.key}" column "${c}" is not a built-in column or "stat:<key>" of a declared stat`);
+      if (b.sortBy && b.sortBy.startsWith('stat:') && !statKeys.has(b.sortBy.slice(5))) fail(id, `leaderboard board "${b.key}" sorts by an undeclared stat`);
+    }
   }
   m.leaderboard = lb;
   m.profileStats = (m.profileStats || m.stats.slice(0, 3).map((s) => `stat:${s.key}`))
@@ -198,4 +254,4 @@ function showcaseEntry(m) {
   };
 }
 
-module.exports = { loadGames, normalizeManifest, publicManifest, showcaseEntry, BUILTIN_COLUMNS, AGGREGATES };
+module.exports = { loadGames, normalizeManifest, publicManifest, showcaseEntry, BUILTIN_COLUMNS, AGGREGATES, SHELVES, TAGS };

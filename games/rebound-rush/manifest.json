@@ -7,6 +7,8 @@
   "playsLike": "the classic Sorry!",
   "description": "A card-driven pawn race with four ways to play: Modern (3 pawns, today's rules), Classic (4 pawns, the original rules), Partners (two teams of two) and Strategy (hold a hand of 5 and score points). Ride the slides, split your 7s, swap with an 11 and play the Rebound! card to send a rival home. 3D board with animations, plays on phones and computers, with bots at four levels. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
   "category": "Board game",
+  "shelf": "board",
+  "tags": ["kid-friendly"],
   "players": {
     "min": 2,
     "max": 4
@@ -153,5 +155,26 @@
       "label": "Rebounds played"
     }
   ],
-  "banner": "assets/banner-wide.jpg"
+  "banner": "assets/banner-wide.jpg",
+  "howToPlay": {
+    "goal": "Get all your pawns home first.",
+    "steps": [
+      {
+        "title": "Draw a card",
+        "text": "Each card says how to move."
+      },
+      {
+        "title": "Leave Start",
+        "text": "Only some cards let a pawn out of Start."
+      },
+      {
+        "title": "Bump",
+        "text": "Land on someone and they go back to Start. Slides carry you farther."
+      },
+      {
+        "title": "Home",
+        "text": "Exact count to get into Home. First with all pawns home wins."
+      }
+    ]
+  }
 }

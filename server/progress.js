@@ -349,7 +349,7 @@ function createProgress({ db, games = new Map(), casino = null, timeZone = proce
       const tier = b.tiers.filter((t) => v >= t).length;
       if (tier > (have.get(b.id) || 0)) {
         db.prepare('INSERT OR REPLACE INTO user_badges (user_id, badge_id, tier, at) VALUES (?, ?, ?, ?)').run(userId, b.id, tier, now());
-        rewards.push({ kind: 'badge', text: `Badge: ${b.name} (${['', 'bronze', 'silver', 'gold'][tier]})` });
+        rewards.push({ kind: 'badge', id: b.id, name: b.name, tier, text: `Badge: ${b.name} (${['', 'bronze', 'silver', 'gold'][tier]})` });
       }
     }
   }
@@ -370,7 +370,16 @@ function createProgress({ db, games = new Map(), casino = null, timeZone = proce
    * A finished game. players: the people (not bots) at the table: [{ userId, place, leftEarly }].
    * ref makes it safe to call twice for the same match. Returns { <userId>: summary }.
    */
-  function recordMatch({ gameId, ref, startedAt, endedAt, players }) {
+  // Others that want to know about every finished game (tournaments, the family feed).
+  const matchListeners = [];
+  function recordMatch(match) {
+    const reply = recordMatchXp(match);
+    for (const fn of matchListeners) {
+      try { fn(match, reply); } catch (e) { log.error('[progress] match listener failed', e); }
+    }
+    return reply;
+  }
+  function recordMatchXp({ gameId, ref, startedAt, endedAt, players }) {
     const manifest = games.get(gameId)?.manifest || null;
     if (isCasinoGame(manifest)) return {};
     const ppl = (players || []).map((p) => ({ ...p, user: user(p.userId) })).filter((p) => p.user && p.user.status === 'active');
@@ -602,7 +611,7 @@ function createProgress({ db, games = new Map(), casino = null, timeZone = proce
   function gameLook(userId, gameId) {
     const r = row(userId);
     const l = look(userId, r);
-    const brief = (it) => it && { id: it.id, name: it.name, art: it.art };
+    const brief = (it) => it && { id: it.id, name: it.name, art: it.art, free: !!it.unlock?.free };
     const slots = ['table-theme', 'card-back', 'dice', 'pawn', 'casino-felt', 'casino-chips', 'casino-dice', 'casino-back'];
     const cosmetics = {};
     for (const slot of slots) cosmetics[slot] = brief(equippedIn(r.equipped, slot));
@@ -705,8 +714,30 @@ function createProgress({ db, games = new Map(), casino = null, timeZone = proce
     res.json({ prizeOff: Object.fromEntries(kids.map((k) => [k.id, !!k.off])) });
   });
 
+  /**
+   * Prizes from outside a game (tournaments): XP, Moon Points and an item, once per ref.
+   * Returns the summary sent to the player, or null when that ref was already paid.
+   */
+  function award(userId, { xp = 0, points = 0, item = null, note = '', ref }) {
+    const u = user(userId);
+    if (!u || !ref) return null;
+    const out = { gained: 0, levels: [], rewards: [] };
+    const paid = tx(db, () => {
+      row(userId);
+      if (!setFlag(userId, `award:${ref}`)) return false;
+      if (points > 0) { addPoints(userId, points, 'prize', note); out.rewards.push({ kind: 'points', points, text: `+${points.toLocaleString('en-US')} Moon Points (${note})` }); }
+      if (xp > 0) addXp(userId, xp, 'prize', note, `award:${ref}`, out);
+      if (item) giveItem(userId, item, 'prize', out.rewards);
+      return true;
+    });
+    if (!paid) return null;
+    const reply = { [userId]: { gained: out.gained, breakdown: xp ? [{ text: note, xp }] : [], levelsReached: out.levels, rewards: out.rewards, ...summary(userId) } };
+    emit(reply, { game: note, gameId: 'cups' }, [], [userId]);
+    return reply[userId];
+  }
+
   return {
-    router, recordMatch, recordCasinoRound, summary, full, look, looks, lookFor, gameLook, publicProfile, equip, pin, buy, swapQuest, activeEvent, local,
+    router, recordMatch, recordCasinoRound, award, onMatch: (fn) => matchListeners.push(fn), summary, full, look, looks, lookFor, gameLook, publicProfile, equip, pin, buy, swapQuest, activeEvent, local,
     setIo: (x) => { io = x; },
     log,
   };

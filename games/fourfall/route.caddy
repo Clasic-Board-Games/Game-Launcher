@@ -1,0 +1,5 @@
+# Fourfall: https://<site>/play/fourfall/ goes to its container, prefix stripped.
+redir /play/fourfall /play/fourfall/ 308
+handle_path /play/fourfall/* {
+	reverse_proxy fourfall:2567
+}

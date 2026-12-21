@@ -1,0 +1,89 @@
+{
+  "id": "hyperscale",
+  "name": "Hyperscale",
+  "version": "0.1.0",
+  "status": "beta",
+  "tagline": "Build it · Cable it · Keep it up",
+  "playsLike": "Data Center",
+  "description": "A first-person co-op data center tycoon. Start in a garage with one rack and grow to a campus of sites linked by fiber. Rack real-looking servers, patch every cable into numbered switch ports, run power and cooling, bid on customer contracts against a rival company, answer the pager when things break, and keep uptime high and the power bill low. One saved career the crew keeps coming back to, up to 8 players, with voice for the whole crew or proximity voice. Co-op, so it is never rated: the leaderboards show company value and the best-run data centers.",
+  "category": "Co-op game",
+  "shelf": "board",
+  "tags": ["co-op"],
+  "players": {
+    "min": 1,
+    "max": 8
+  },
+  "durationMinutes": 45,
+  "cover": {
+    "image": "assets/cover.jpg",
+    "position": "center",
+    "colors": [
+      "#2EE6FF",
+      "#FF3FB4",
+      "#070B12"
+    ]
+  },
+  "external": {
+    "url": "/play/hyperscale",
+    "$comment": "The game runs on the same server: Caddy sends this path to the hyperscale container. GAME_URL_HYPERSCALE overrides it (a path or a full address)."
+  },
+  "stats": [
+    { "key": "companyValue", "label": "Company value", "aggregate": "max", "format": "money" },
+    { "key": "opsScore", "label": "Best-run score", "aggregate": "max" },
+    { "key": "uptimePct", "label": "Best uptime %", "aggregate": "max" },
+    { "key": "pue", "label": "Last PUE", "aggregate": "last" },
+    { "key": "level", "label": "Highest level", "aggregate": "max" },
+    { "key": "racks", "label": "Most racks", "aggregate": "max" },
+    { "key": "customers", "label": "Most customers", "aggregate": "max" },
+    { "key": "trophies", "label": "Trophies", "aggregate": "max" },
+    { "key": "rfpsWon", "label": "Contracts won", "aggregate": "max" },
+    { "key": "ticketsOnTime", "label": "Tickets on time", "aggregate": "max" }
+  ],
+  "ranking": {
+    "type": "openskill",
+    "label": "Crew record",
+    "description": "Co-op: the whole crew runs one company together, so Hyperscale has no ratings. The boards rank careers by company value and by how well they run (uptime and PUE).",
+    "ladders": [
+      { "key": "crew", "label": "Crew" }
+    ],
+    "primaryLadder": "crew",
+    "tiers": [
+      { "min": 0, "name": "Intern", "color": "#E0F2FE", "textColor": "#075985" },
+      { "min": 1300, "name": "Technician", "color": "#CCFBF1", "textColor": "#115E59" },
+      { "min": 1450, "name": "Site Lead", "color": "#FCE7F3", "textColor": "#9D174D" },
+      { "min": 1600, "name": "Hyperscaler", "color": "#070B12", "textColor": "#2EE6FF" }
+    ]
+  },
+  "leaderboard": {
+    "columns": ["rank", "played", "stat:companyValue", "stat:level", "stat:racks", "stat:customers"],
+    "sortBy": "stat:companyValue",
+    "boards": [
+      {
+        "key": "ops",
+        "label": "Best run",
+        "sortBy": "stat:opsScore",
+        "columns": ["rank", "stat:opsScore", "stat:uptimePct", "stat:pue", "stat:companyValue"]
+      }
+    ]
+  },
+  "icon": "assets/icon.svg",
+  "profileStats": ["stat:companyValue", "stat:level", "stat:uptimePct"],
+  "familyTotals": [
+    { "stat": "companyValue", "aggregate": "max", "label": "Biggest company" },
+    { "stat": "racks", "aggregate": "max", "label": "Most racks" }
+  ],
+  "banner": "assets/banner-wide.jpg",
+  "showcase": false,
+  "howToPlay": {
+    "goal": "Grow a garage server closet into a campus of data centers without letting your customers go offline.",
+    "steps": [
+      { "title": "Build a rack", "text": "Look at a glowing floor slot and press E. Add a switch and servers, then patch each server into a switch port." },
+      { "title": "Power, cooling, network", "text": "Run a power cable to a UPS, a cooling line to an air handler, and an uplink to a core switch port." },
+      { "title": "Win customers", "text": "Bid on contracts on the RFP board against NimbusCore, route servers to their apps, and keep their SLA." },
+      { "title": "Keep it up", "text": "The pager rings when something breaks. Claim the ticket, fix it before the clock runs out, and grow to bigger sites." }
+    ],
+    "tip": "Up to 8 players share one company wallet. Only the host can reopen the saved career; everyone else joins by invite."
+  },
+  "tv": false,
+  "watch": false
+}
