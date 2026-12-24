@@ -42,7 +42,8 @@ A game with `"walkIn": true` in its manifest (Living Room Live) is made for a ro
   scan to get back to their saved seat.
 - **Lock the room** in Share table stops new scans. Removing a guest in the game (the ✕ on their seat) also
   ends their pass, and that phone can't use the code again.
-- Phones that scanned open the game with `#quiet=1`: mic and camera start off, since they're next to the TV.
+- Phones that scanned open the game with `#quiet=1`: mic and camera stay off, since they're likely next to the TV. Living Room
+  Live asks "Where are you playing from?": in the room (no mic or camera) or somewhere else.
 - A code hands out at most 60 passes, only works while someone is at the table, and an address that tries 30
   wrong codes in 10 minutes has to wait.
 
