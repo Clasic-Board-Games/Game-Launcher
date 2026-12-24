@@ -70,6 +70,7 @@ doesn't call any new endpoint. Each game repo has the same `packages/client/src/
 | `{ fgl: 1, type: 'hello' }` | game | The game page started |
 | `{ fgl: 1, type: 'table', table }` | game | `table = { id, name, status: 'waiting' \| 'playing' \| 'over', openSeats, host? }` the player sits at, or `null`. Send `'over'` when a game ends and the player is still at the table (starts the "What's next?" vote), and `host: true` for the table's host |
 | `{ fgl: 1, type: 'invite' }` | game | Open the launcher's Friends drawer (the game's **Invite friends** button) |
+| `{ fgl: 1, type: 'kicked', playerId }` | game | The host removed someone from the table. If they were a guest, their pass ends ([COUCH.md](COUCH.md)) |
 | `{ fgl: 1, type: 'lobby', tableId, members, invites }` | launcher | The family's avatars, and who's invited to this table |
 
 `members` and `invites` entries have `id` (the token's `sub`), `name`, `color`, `initial` and `avatar`

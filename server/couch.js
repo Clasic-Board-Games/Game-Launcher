@@ -6,7 +6,10 @@
 // - TV mode first for party and card games: games opt in with "tv": true in their manifest.
 // - A TV pairs once: it shows a code, a parent scans it and names the TV. The TV gets its own
 //   sign-in (cookie fgl_tv) that can only show tables. It never sees profiles, chat or the casino bank.
-// - The table host or any parent (of the host's family) can let a guest in. A guest pass is a name and
+// - Party games ("walkIn": true, Cade 2026-12-24): the host picks per table how people get in, starting on
+//   "Walk right in"; everyone joins before the game starts and nobody joins during it. A kid's table starts
+//   on "Ask me first", and only a parent can open it up.
+// - Everywhere else the table host or any parent (of the host's family) lets each guest in. A guest pass is a name and
 //   a colour, lasts until 3 AM, and never counts on ladders.
 // - A dropped player's seat waits 5 minutes before a bot covers (each game's server does this).
 // - Watchers react with six fixed reactions; they only join voice if the host adds them to the party.
@@ -21,8 +24,11 @@
 //   POST /tv/devices/:id/clear                                   back to the TV's home screen
 //   GET  /tv/state                    -> what the TV shows (TV cookie)
 //   POST /tables/code { gameId, tableId? } -> { code, url }      a join code for the table I sit at
-//   GET  /j/:code                     -> { gameId, gameName, hostName, ... }   public: what a code opens
-//   POST /guest/ask { code, name, color } -> { id, secret }      someone without an account asks to sit down
+//   POST /tables/code/settings { code, entry?: 'open' | 'ask', locked? }   the host or a parent (walkIn games)
+//   GET  /j/:code                     -> { gameId, gameName, hostName, door, ... }   public: what a code opens
+//   POST /guest/ask { code, name, color } -> { id, secret }      someone without an account asks to sit down;
+//                                     { status: 'approved', next } (and the session) when the table lets people walk in
+//   POST /guest/remove { userId, gameId, tableId }               the host or a parent ends a guest's pass
 //   GET  /guest/ask/:id?s=            -> { status, next? }       'waiting' | 'approved' (sets the session) | 'declined'
 //   POST /guest/answer { id, answer: 'in' | 'no' }               the host or a parent answers
 //   GET  /qr.svg?d=                   -> a QR code picture (only for this site's own join and pair links)
@@ -41,6 +47,11 @@ const TV_COOKIE = 'fgl_tv';
 const TV_ONLINE_MS = 30 * 1000;
 const JOIN_CODE_MS = 12 * 3600 * 1000;
 const ASK_MS = 10 * 60 * 1000;
+const MAX_ASKS = 20; // people waiting for one table
+const MAX_PASSES = 60; // guest passes one code can hand out
+const DEVICE_COOKIE = 'fgl_scan'; // tells a scanned phone apart, so a removed guest can't scan straight back in
+const BAD_CODES = 30; // wrong codes one address may try in BAD_CODE_MS
+const BAD_CODE_MS = 10 * 60 * 1000;
 const VOTE_MS = 30 * 1000;
 const FOLLOW_MS = 5 * 60 * 1000;
 const REACTIONS = ['love', 'cheer', 'fire', 'ha', 'wow', 'gg'];
@@ -78,11 +89,12 @@ function createCouch({ db, games, tokens, io, friends, secureCookies = false, lo
 
   const pairings = new Map(); // code -> { code, poll, expiresAt, secret? }
   const showing = new Map(); // tv id -> { gameId, tableId, watch, by, since }
-  const joinCodes = new Map(); // code -> { code, gameId, tableId, hostId, familyId, expiresAt }
+  const joinCodes = new Map(); // code -> { code, gameId, tableId, hostId, familyId, expiresAt, entry, locked, passes: guest id -> device, blocked: devices, seen: who has sat there }
   const asks = new Map(); // id -> guest request
   const votes = new Map(); // table key -> vote
   const follows = new Map(); // host id -> { gameId, voters, until }
   const lastReact = new Map();
+  const badCodes = new Map(); // address -> { n, until }
 
   const router = express.Router();
   router.use(express.json({ limit: '16kb' }));
@@ -210,6 +222,7 @@ function createCouch({ db, games, tokens, io, friends, secureCookies = false, lo
         // The TV watches the table from a spectator seat: it never sees anyone's hand.
         url: `${g.manifest.external.url}/#lt=${encodeURIComponent(tokens.issue(tvUser(tv), g.manifest.id))}&watch=${encodeURIComponent(s.tableId)}&tv=1`,
         joinCode: jc?.code || null,
+        door: jc && g.manifest.walkIn ? { entry: jc.entry, locked: jc.locked } : null,
         people: people.map((p) => ({ ...lobbyPerson(p.user), host: p.host, guest: p.user.role === 'guest' })),
         maxPlayers: g.manifest.players.max,
         rules: howToPlay(g).slice(0, 3),
@@ -235,11 +248,46 @@ function createCouch({ db, games, tokens, io, friends, secureCookies = false, lo
     }
     let c;
     do c = code(5); while (joinCodes.has(c));
-    const j = { code: c, gameId, tableId, hostId: user.id, familyId: user.family_id, expiresAt: Date.now() + JOIN_CODE_MS };
+    const j = { code: c, gameId, tableId, hostId: user.id, familyId: user.family_id, expiresAt: Date.now() + JOIN_CODE_MS,
+      entry: walkIn(gameId) && user.role !== 'kid' ? 'open' : 'ask', locked: false, passes: new Map(), blocked: new Set(), seen: new Set() };
+    for (const p of friends.peopleAt(gameId, tableId)) j.seen.add(p.user.id);
     joinCodes.set(c, j);
     return j;
   }
+  const walkIn = (gameId) => !!games.get(gameId)?.manifest.walkIn;
   const liveCode = (c) => { const j = joinCodes.get(String(c || '').toUpperCase()); return j && j.expiresAt > Date.now() ? j : null; };
+  /** liveCode for someone with no account: an address that keeps guessing wrong codes has to wait. */
+  function publicCode(req, res, c, gone) {
+    const now = Date.now();
+    const seen = badCodes.get(req.ip);
+    if (seen && seen.until > now && seen.n >= BAD_CODES) { bad(res, 'Too many wrong codes. Wait a few minutes and try again.', 429); return null; }
+    const j = liveCode(c);
+    if (j) return j;
+    if (seen && seen.until > now) seen.n++; else badCodes.set(req.ip, { n: 1, until: now + BAD_CODE_MS });
+    bad(res, gone, 404);
+    return null;
+  }
+  /** Can someone scan in right now? 'open', or why not: 'locked', 'playing' (a game is on), 'empty' (nobody at the table). */
+  function door(j) {
+    if (!walkIn(j.gameId)) return 'open';
+    const people = friends.peopleAt(j.gameId, j.tableId);
+    if (!people.length) return 'empty';
+    if (people.some((p) => p.status === 'playing')) return 'playing';
+    return j.locked ? 'locked' : 'open';
+  }
+  const DOOR_TEXT = {
+    locked: 'The host locked the room.',
+    playing: 'A game is on right now. You can join when it ends.',
+    empty: 'Nobody is at that table right now.',
+  };
+  /** The host (whoever shared the table or hosts it now) or a parent of that family. Never a guest. */
+  function canManage(user, j) {
+    if (user.role === 'guest') return false;
+    if (user.id === j.hostId || (user.role === 'parent' && user.family_id === j.familyId)) return true;
+    return friends.peopleAt(j.gameId, j.tableId).some((p) => p.host && p.user.id === user.id);
+  }
+  const deviceOf = (req) => auth.parseCookies(req.headers.cookie)[DEVICE_COOKIE] || null;
+  const nextFor = (j) => `/game/${j.gameId}/play?join=${encodeURIComponent(j.tableId)}${walkIn(j.gameId) ? '&scan=1' : ''}`;
 
   router.post('/tables/code', auth.requireUser, (req, res) => {
     if (req.user.role === 'guest') return bad(res, 'Guests can\'t share a table.', 403);
@@ -249,32 +297,82 @@ function createCouch({ db, games, tokens, io, friends, secureCookies = false, lo
     const tableId = clean(req.body?.tableId, 80) || friends.tableOf(req.user.id, g.manifest.id)?.id;
     if (!tableId || !friends.peopleAt(g.manifest.id, tableId).some((p) => p.user.id === req.user.id)) return bad(res, 'Sit down at a table first.', 409);
     const j = joinCodeFor(req.user, g.manifest.id, tableId);
-    res.json({ code: j.code, url: `/j/${j.code}`, gameName: g.manifest.name });
+    res.json({ code: j.code, url: `/j/${j.code}`, gameName: g.manifest.name, ...codeSettings(req.user, j) });
+  });
+  const codeSettings = (user, j) => ({ walkIn: walkIn(j.gameId), entry: j.entry, locked: j.locked, canManage: canManage(user, j), canOpen: user.role !== 'kid' });
+
+  router.post('/tables/code/settings', auth.requireUser, (req, res) => {
+    const j = liveCode(req.body?.code);
+    if (!j) return bad(res, 'That code has ended.', 404);
+    if (!walkIn(j.gameId)) return bad(res, 'This game always asks the host first.', 409);
+    if (!canManage(req.user, j)) return bad(res, 'Only the host or a parent can change that.', 403);
+    const { entry, locked } = req.body;
+    if (entry != null && !['open', 'ask'].includes(entry)) return bad(res, 'Pick how people get in.');
+    if (entry === 'open' && req.user.role === 'kid') return bad(res, 'Ask a parent to let people walk right in.', 403);
+    if (entry) j.entry = entry;
+    if (typeof locked === 'boolean') j.locked = locked;
+    res.json(codeSettings(req.user, j));
   });
 
   router.get('/j/:code', (req, res) => {
-    const j = liveCode(req.params.code);
-    if (!j) return bad(res, 'That code has ended. Ask for the code on the TV or the host\'s screen.', 404);
+    const j = publicCode(req, res, req.params.code, 'That code has ended. Ask for the code on the TV or the host\'s screen.');
+    if (!j) return;
+    // Someone who was at the table (their phone died, they closed the tab) gets back in during a game: their seat is waiting.
+    const back = !!req.user && j.seen.has(req.user.id);
     const g = games.get(j.gameId);
     const host = db.prepare('SELECT name, color FROM users WHERE id = ?').get(j.hostId);
     const people = friends.peopleAt(j.gameId, j.tableId);
     const fam = db.prepare('SELECT name FROM families WHERE id = ?').get(j.familyId);
-    res.json({ code: j.code, gameId: j.gameId, tableId: j.tableId, gameName: g?.manifest.name || '', hostName: host?.name || '', familyName: fam?.name || '', playing: people.length, icon: g?.manifest.icon || null });
+    res.json({ code: j.code, gameId: j.gameId, tableId: j.tableId, gameName: g?.manifest.name || '', hostName: host?.name || '', familyName: fam?.name || '', playing: people.length, icon: g?.manifest.icon || null, entry: j.entry, door: back ? 'open' : door(j), back, next: nextFor(j) });
   });
 
   router.post('/guest/ask', (req, res) => {
-    const j = liveCode(req.body?.code);
-    if (!j) return bad(res, 'That code has ended.', 404);
+    const j = publicCode(req, res, req.body?.code, 'That code has ended.');
+    if (!j) return;
+    const at = door(j);
+    if (at !== 'open') return bad(res, DOOR_TEXT[at], 409);
+    let device = deviceOf(req);
+    if (device && j.blocked.has(device)) return bad(res, 'The host removed this phone from the table.', 403);
+    if (j.passes.size >= MAX_PASSES) return bad(res, 'This code has let in as many guests as it can. Ask the host to open a new table.', 429);
     const name = clean(req.body?.name, 12).replace(/[^\p{L}\p{N} '.-]/gu, '');
     if (!name) return bad(res, 'Type your first name.');
     const color = /^#[0-9a-fA-F]{6}$/.test(req.body?.color || '') ? req.body.color : '#7C3AED';
+    const newDevice = !device;
+    if (newDevice) device = auth.randomToken(12);
+    // Added after the session cookie, which replaces any cookie set before it.
+    const markDevice = () => { if (newDevice) setCookie(res, DEVICE_COOKIE, device, 86400); };
+    if (j.entry === 'open') {
+      const pass = givePass(j, { name, color, device });
+      auth.setSessionCookie(res, pass.token, secureCookies);
+      markDevice();
+      return res.json({ status: 'approved', next: nextFor(j) });
+    }
     const pending = [...asks.values()].filter((a) => a.code === j.code && a.status === 'waiting').length;
-    if (pending >= 8) return bad(res, 'Lots of people are asking right now. Try again in a moment.', 429);
-    const a = { id: auth.randomToken(9), secret: auth.randomToken(18), code: j.code, name, color, status: 'waiting', createdAt: Date.now() };
+    if (pending >= MAX_ASKS) return bad(res, 'Lots of people are asking right now. Try again in a moment.', 429);
+    const a = { id: auth.randomToken(9), secret: auth.randomToken(18), code: j.code, name, color, device, status: 'waiting', createdAt: Date.now() };
     asks.set(a.id, a);
     for (const uid of approversFor(j)) io.to(`user:${uid}`).emit('guest:ask', publicAsk(a, j));
+    markDevice();
     res.json({ id: a.id, secret: a.secret });
   });
+  /** Make a guest: a throwaway player in the host's family, signed in until 3 AM. */
+  function givePass(j, { name, color, device }) {
+    const until = guestPassEnd();
+    const token = auth.randomToken();
+    const userId = tx(db, () => {
+      const r = db.prepare(`INSERT INTO users (family_id, name, color, role, status, created_at, guest_until) VALUES (?, ?, ?, 'guest', 'active', ?, ?)`)
+        .run(j.familyId, name, color, Date.now(), until);
+      const id = Number(r.lastInsertRowid);
+      db.prepare('INSERT INTO sessions (token, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)').run(token, id, Date.now(), until);
+      return id;
+    });
+    j.passes.set(userId, device);
+    return { token, userId };
+  }
+  const endPass = (id) => {
+    db.prepare('UPDATE users SET disabled = 1 WHERE id = ?').run(id);
+    db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
+  };
   const approversFor = (j) => [...new Set([j.hostId, ...parentsOf(j.familyId)])];
   const publicAsk = (a, j) => ({ id: a.id, name: a.name, color: a.color, gameId: j.gameId, gameName: games.get(j.gameId)?.manifest.name || '', tableId: j.tableId, at: a.createdAt });
 
@@ -286,9 +384,10 @@ function createCouch({ db, games, tokens, io, friends, secureCookies = false, lo
       auth.setSessionCookie(res, a.session, secureCookies);
       // The cookie keeps the pass until it ends at 3 AM (sessions.expires_at says so too).
       a.session = null;
-      return res.json({ status: 'approved', next: j ? `/game/${j.gameId}/play?join=${encodeURIComponent(j.tableId)}` : '/' });
+      return res.json({ status: 'approved', next: j ? nextFor(j) : '/' });
     }
-    res.json({ status: a.status === 'approved' ? 'used' : a.status });
+    const j = joinCodes.get(a.code);
+    res.json({ status: a.status === 'approved' ? 'used' : a.status, ...(a.status === 'waiting' && j ? { door: door(j) } : {}) });
   });
 
   router.post('/guest/answer', auth.requireUser, (req, res) => {
@@ -296,32 +395,37 @@ function createCouch({ db, games, tokens, io, friends, secureCookies = false, lo
     if (!a || a.status !== 'waiting') return bad(res, 'That request is gone.', 404);
     const j = joinCodes.get(a.code);
     if (!j) return bad(res, 'That table\'s code has ended.', 404);
-    const can = req.user.id === j.hostId || (req.user.role === 'parent' && req.user.family_id === j.familyId);
-    if (!can) return bad(res, 'Only the host or a parent can let guests in.', 403);
+    if (!canManage(req.user, j)) return bad(res, 'Only the host or a parent can let guests in.', 403);
     if (req.body?.answer !== 'in') {
       a.status = 'declined';
     } else {
-      const until = guestPassEnd();
-      const user = tx(db, () => {
-        const r = db.prepare(`INSERT INTO users (family_id, name, color, role, status, created_at, guest_until) VALUES (?, ?, ?, 'guest', 'active', ?, ?)`)
-          .run(j.familyId, `${a.name}`, a.color, Date.now(), until);
-        return db.prepare('SELECT * FROM users WHERE id = ?').get(Number(r.lastInsertRowid));
-      });
-      const token = auth.randomToken();
-      db.prepare('INSERT INTO sessions (token, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)').run(token, user.id, Date.now(), until);
-      a.status = 'approved'; a.session = token; a.userId = user.id; a.by = req.user.id;
+      const at = door(j);
+      if (at === 'playing') return bad(res, `A game is on. You can let ${a.name} in when it ends.`, 409);
+      if (at === 'empty') return bad(res, DOOR_TEXT.empty, 409);
+      const pass = givePass(j, a);
+      a.status = 'approved'; a.session = pass.token; a.userId = pass.userId; a.by = req.user.id;
     }
     for (const uid of approversFor(j)) io.to(`user:${uid}`).emit('guest:gone', { id: a.id, status: a.status, by: req.user.name });
     res.json({ ok: true, status: a.status });
   });
 
+  // The host removed a guest in the game (the game tells the launcher): their pass ends and that phone can't use this code again.
+  router.post('/guest/remove', auth.requireUser, (req, res) => {
+    const j = [...joinCodes.values()].find((x) => x.gameId === String(req.body?.gameId || '') && x.tableId === String(req.body?.tableId || ''));
+    const id = Number(req.body?.userId);
+    if (!j || !j.passes.has(id)) return bad(res, 'That isn\'t a guest at this table.', 404);
+    if (!canManage(req.user, j)) return bad(res, 'Only the host or a parent can remove a guest.', 403);
+    if (j.passes.get(id)) j.blocked.add(j.passes.get(id));
+    endPass(id);
+    io.in(`user:${id}`).disconnectSockets(true);
+    res.json({ ok: true });
+  });
+
   /** Guest passes end at 3 AM: switch the account off and end its sessions. */
   function expireGuests(now = Date.now()) {
     const gone = db.prepare(`SELECT id FROM users WHERE role = 'guest' AND guest_until IS NOT NULL AND guest_until < ? AND disabled = 0`).all(now);
-    for (const g of gone) {
-      db.prepare('UPDATE users SET disabled = 1 WHERE id = ?').run(g.id);
-      db.prepare('DELETE FROM sessions WHERE user_id = ?').run(g.id);
-    }
+    for (const g of gone) endPass(g.id);
+    for (const [ip, b] of badCodes) if (b.until < now) badCodes.delete(ip);
     for (const [id, a] of asks) if (now - a.createdAt > ASK_MS) asks.delete(id);
     return gone.length;
   }
@@ -404,6 +508,7 @@ function createCouch({ db, games, tokens, io, friends, secureCookies = false, lo
 
   /** friends.js calls this whenever someone's table changes (sat down, game started, game over). */
   function onTable({ user, gameId, before, table }) {
+    if (table && gameId) for (const j of joinCodes.values()) if (j.gameId === gameId && j.tableId === table.id) j.seen.add(user.id);
     if (table && gameId && before && before.id === table.id && before.status === 'playing' && table.status === 'over') {
       if (games.get(gameId)?.manifest.kind === 'external' && !isCasino(games.get(gameId))) startVote(gameId, table.id);
     }

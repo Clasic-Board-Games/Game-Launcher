@@ -102,7 +102,9 @@ function normalizeManifest(raw, folderName, folder) {
   // (spectator seat with #tv=1). "watch": true lets friends watch a table from another home
   // (spectator seat with #watch=<table>). "howToPlay" is the rules card on the game page,
   // the How to play button while playing, and the quick rules on the TV.
-  for (const k of ['tv', 'watch']) {
+  // "walkIn": true is for party games: people who scan the code come straight in unless the host
+  // picks "Ask me first", and nobody can scan in while a game is on.
+  for (const k of ['tv', 'watch', 'walkIn']) {
     if (m[k] != null && typeof m[k] !== 'boolean') fail(id, `${k} must be true or false`);
     m[k] = m[k] === true;
   }

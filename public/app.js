@@ -902,13 +902,15 @@ async function pagePlayExternal(id) {
   show('<p class="muted">Opening the game…</p>');
   // ?join=<table> (from a friend's invite or the Join button): the game opens straight at that table.
   const join = new URLSearchParams(location.search).get('join');
+  // &scan=1: they scanned the TV's code, so they're in the same room. The game starts with mic and camera off.
+  const scanned = new URLSearchParams(location.search).get('scan') === '1';
   // ?watch=<table> (Watch button): open a friend's table from a spectator seat, if they allow it.
   const watch = join ? null : new URLSearchParams(location.search).get('watch');
   if (join || watch) history.replaceState(history.state, '', location.pathname);
   let url;
   try {
     ({ url } = await api('POST', `/games/${g.id}/launch`, watch ? { watch } : undefined));
-    if (join) url += `&join=${encodeURIComponent(join)}`;
+    if (join) url += `&join=${encodeURIComponent(join)}${scanned ? '&quiet=1' : ''}`;
   } catch (e) {
     show(`<div class="card stack" style="max-width:520px"><h2>Can't open ${esc(g.name)}</h2><p class="muted" style="margin:0">${esc(e.message)}</p><a class="btn primary" href="/game/${esc(g.id)}" style="align-self:flex-start">Back</a></div>`);
     return;
@@ -1202,7 +1204,7 @@ if (window.self !== window.top) {
   document.getElementById('topbar').hidden = true;
   document.getElementById('view').innerHTML = '<div class="card" style="max-width:520px;margin:40px auto"><h2>This game isn\'t available right now</h2><p class="muted" style="margin:0">It may still be starting. Go back to the library and try again in a minute.</p></div>';
 } else {
-  initFriends({ S, emit, esc, av, go, toast, gameById, show, games: () => S.games });
+  initFriends({ S, api, emit, esc, av, go, toast, gameById, show, games: () => S.games });
   initAv({ S, api, esc, toast, show });
   initParty({ S, emit, esc, av, go, toast, gameById, games: () => S.games, hostRoom });
   initRewards({ S, api, esc, go, toast, show, renderTop: () => renderTop(), games: () => S.games });

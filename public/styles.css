@@ -575,6 +575,10 @@ button.lk-item[aria-disabled=true] { cursor: default; }
 .couch-share { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; }
 .couch-qr { background: #fff; border-radius: 16px; border: 1px solid var(--line); padding: 6px; }
 .couch-code { font-family: Fredoka, sans-serif; font-size: 44px; letter-spacing: .14em; color: var(--ink); line-height: 1; }
+.couch-door { display: flex; flex-direction: column; gap: 10px; }
+.couch-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 99px; background: var(--line-2); }
+.couch-seg button { border: 0; border-radius: 99px; padding: 10px; background: none; font-weight: 800; color: var(--muted); }
+.couch-seg button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 4px rgba(0,0,0,.15); }
 .couch-tv-row { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; }
 .couch-tv-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--sand); flex: none; }
 .couch-tv-dot.on { background: #16A34A; box-shadow: 0 0 0 4px #DCFCE7; }

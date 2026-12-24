@@ -79,7 +79,22 @@ async function openShare() {
     <div class="stack" style="gap:8px"><div class="tiny muted" style="font-weight:800">Or type the code</div><div class="couch-code">${C.esc(r.code)}</div>
     <div class="small muted">at <b>${C.esc(location.host)}/j</b></div>
     <button type="button" class="btn sm soft" data-couch="copy">Copy link</button></div></div>
-    <p class="small muted" style="margin:0">Family members sit right down. Someone without an account types their first name, and you or a parent taps Let in. Guest passes end at 3 AM and never count on rankings.</p>`, 'share');
+    ${r.walkIn ? `<div class="couch-door">
+      <div class="couch-seg" role="group" aria-label="How people get in">
+        <button type="button" data-entry="open" aria-pressed="${r.entry === 'open'}" ${r.canManage && r.canOpen ? '' : 'disabled'}>Walk right in</button>
+        <button type="button" data-entry="ask" aria-pressed="${r.entry === 'ask'}" ${r.canManage ? '' : 'disabled'}>Ask me first</button></div>
+      <label class="check"><input type="checkbox" data-couch="lock" ${r.locked ? 'checked' : ''} ${r.canManage ? '' : 'disabled'}> Lock the room: nobody else can scan in</label></div>` : ''}
+    <p class="small muted" style="margin:0">${r.walkIn && r.entry === 'open'
+      ? 'Anyone who scans types a first name and sits down. Everyone joins before the game starts: the code is off while a game is on.'
+      : `Family members sit right down. Someone without an account types their first name, and you or a parent taps Let in.${r.walkIn ? ' The code is off while a game is on.' : ''}`}
+      ${r.walkIn ? 'To remove someone, tap the ✕ on their seat in the game.' : ''} ${r.walkIn && !r.canOpen && r.entry === 'ask' ? 'A parent can switch this to Walk right in.' : ''} Guest passes end at 3 AM and never count on rankings.</p>`, 'share');
+  const change = async (body) => {
+    try { await C.api('POST', '/tables/code/settings', { code: r.code, ...body }); } catch (e) { C.toast(C.esc(e.message), { error: true }); }
+    openShare();
+  };
+  el.querySelectorAll('[data-entry]').forEach((b) => { b.onclick = () => change({ entry: b.dataset.entry }); });
+  const lock = el.querySelector('[data-couch="lock"]');
+  if (lock) lock.onchange = () => change({ locked: lock.checked });
   el.querySelector('[data-couch="copy"]').onclick = () => (navigator.clipboard?.writeText(url) || Promise.reject()).then(() => C.toast('Link copied.', { ms: 2500 }), () => C.toast(C.esc(url), { ms: 10000 }));
 }
 
@@ -138,7 +153,11 @@ function showAsk(a) {
     b.className = `btn sm ${cls}`; b.textContent = label;
     b.onclick = async () => {
       b.disabled = true;
-      try { await C.api('POST', '/guest/answer', { id: a.id, answer }); } catch (e) { C.toast(C.esc(e.message), { error: true }); }
+      try { await C.api('POST', '/guest/answer', { id: a.id, answer }); } catch (e) {
+        C.toast(C.esc(e.message), { error: true });
+        // A game is on: keep the request so they can be let in when it ends.
+        if (/A game is on/.test(e.message)) { b.disabled = false; return; }
+      }
       t.remove(); K.asks.delete(a.id);
     };
     t.appendChild(b);
@@ -267,11 +286,28 @@ export async function pageJoinTable(codeIn) {
     { code: (f) => C.go(`/j/${String(f.code || '').trim().toUpperCase()}`) });
     return;
   }
+  // Party games only take people before a game starts. This page keeps checking and opens up by itself.
+  if (j.door !== 'open') {
+    const [title, text] = {
+      playing: ['A game is on', `${j.hostName}'s ${j.gameName} game has started. You can join when it ends. Keep this page open: it lets you in as soon as they finish.`],
+      locked: ['The room is locked', `${j.hostName} locked the room. Ask them to unlock it, then this page opens up by itself.`],
+      empty: ['Nobody is at the table yet', `This page opens up as soon as ${j.hostName} is back at the table.`],
+    }[j.door] || ['Not right now', 'Try again in a moment.'];
+    C.show(`<div class="card stack couch-phone" style="text-align:center"><div class="couch-spinner" aria-hidden="true"></div><h2>${C.esc(title)}</h2><p class="muted" style="margin:0">${C.esc(text)}</p></div>`);
+    const here = location.pathname;
+    setTimeout(async function check() {
+      if (location.pathname !== here) return;
+      let now;
+      try { now = await C.api('GET', `/j/${encodeURIComponent(code)}`); } catch (e) { if (e.status === 404) return pageJoinTable(code); setTimeout(check, 8000); return; }
+      if (now.door === j.door) setTimeout(check, 5000); else pageJoinTable(code);
+    }, 5000);
+    return;
+  }
   const me = C.S.me;
   if (me) {
     C.show(`<div class="card stack couch-phone"><h2>Join ${C.esc(j.hostName)}'s ${C.esc(j.gameName)} table</h2>
       <p class="muted" style="margin:0">${j.playing} at the table now.</p>
-      <a class="btn primary" href="/game/${C.esc(j.gameId)}/play?join=${encodeURIComponent(j.tableId)}">Sit down</a></div>`);
+      <a class="btn primary" href="${C.esc(j.next)}">${j.back ? 'Back to the table' : 'Sit down'}</a></div>`);
     return;
   }
   let color = GUEST_COLORS[0];
@@ -280,15 +316,16 @@ export async function pageJoinTable(codeIn) {
     <h2>Join ${C.esc(j.hostName)}'s ${C.esc(j.gameName)} table</h2>
     <form class="stack" data-submit="ask">
       <label class="field">Your first name<input name="name" maxlength="12" autocomplete="given-name" required autofocus></label>
-      <div class="field">Pick a colour<div class="swatches" role="group" aria-label="Colour">${GUEST_COLORS.map((c, i) => `<button type="button" class="swatch" data-act="gcolor" data-color="${c}" aria-label="Colour ${i + 1}" aria-pressed="${i === 0}" style="background:${c}"></button>`).join('')}</div></div>
+      <div class="field">Pick a color<div class="swatches" role="group" aria-label="Color">${GUEST_COLORS.map((c, i) => `<button type="button" class="swatch" data-act="gcolor" data-color="${c}" aria-label="Color ${i + 1}" aria-pressed="${i === 0}" style="background:${c}"></button>`).join('')}</div></div>
       <p class="form-error" role="alert"></p>
-      <button class="btn primary" type="submit">Ask to join</button>
-      <p class="tiny muted" style="margin:0">No account needed. ${C.esc(j.hostName)} or a parent lets you in. Your guest pass ends at 3 AM and your games don't count on rankings.</p>
+      <button class="btn primary" type="submit">${j.entry === 'open' ? 'Join' : 'Ask to join'}</button>
+      <p class="tiny muted" style="margin:0">No account needed. ${j.entry === 'open' ? '' : `${C.esc(j.hostName)} or a parent lets you in. `}Your guest pass ends at 3 AM and your games don't count on rankings.</p>
       <p class="tiny" style="margin:0">Have an account? <a href="/">Sign in</a> first.</p>
     </form></div>`, {
     gcolor: (el) => { color = el.dataset.color; el.parentNode.querySelectorAll('.swatch').forEach((b) => b.setAttribute('aria-pressed', String(b === el))); },
     ask: async (f) => {
       const r = await C.api('POST', '/guest/ask', { code: j.code, name: f.name, color });
+      if (r.status === 'approved') { location.href = r.next; return; }
       waitForAnswer(j, r, f.name);
     },
   });
@@ -303,6 +340,8 @@ function waitForAnswer(j, r, name) {
     if (s.status === 'approved') { location.href = s.next; return; }
     if (s.status === 'declined') { document.getElementById('askState').textContent = 'Not this time. Ask the host if you should try again.'; return; }
     if (s.status === 'expired' || s.status === 'used') { document.getElementById('askState').textContent = 'That request ended. Scan the code again to ask once more.'; return; }
+    const st = document.getElementById('askState');
+    if (st && s.door === 'playing') st.textContent = 'A game just started. Hang on: they can let you in when it ends.';
     setTimeout(tick, 2000);
   };
   setTimeout(tick, 1500);

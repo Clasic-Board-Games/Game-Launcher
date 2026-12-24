@@ -194,3 +194,93 @@ test('watching a table: family may watch by default, nobody when the players say
   // Playing normally still works.
   assert.ok((await dad.call('POST', '/games/warcrown/launch')).url);
 });
+
+test('a party game lets people walk right in before it starts, and nobody during it', async (t) => {
+  const { app, base, dad, mom, dadUser, ds, sockets } = await setup(t);
+  app.games.get('living-room-live').manifest.playable = true;
+  const at = (status) => emit(ds, 'presence:update', { where: 'game', gameId: 'living-room-live', table: { id: 'tbl-p', status, openSeats: 19, host: true } });
+  await at('waiting');
+  const c = await dad.call('POST', '/tables/code', { gameId: 'living-room-live' });
+  assert.deepEqual([c.walkIn, c.entry, c.locked, c.canManage], [true, 'open', false, true]);
+
+  // Twenty phones in one house scan at once: all in, no questions.
+  const phones = await Promise.all(Array.from({ length: 20 }, async (_, i) => {
+    const p = client(base);
+    const r = await p.call('POST', '/guest/ask', { code: c.code, name: `Guest ${i}` });
+    assert.equal(r.status, 'approved');
+    assert.equal(r.next, '/game/living-room-live/play?join=tbl-p&scan=1');
+    return p;
+  }));
+  const ava = phones[0];
+  const { user: avaUser } = await ava.call('GET', '/me');
+  assert.equal(avaUser.role, 'guest');
+  const as = ava.socket(); sockets.push(as); await connected(as);
+  await emit(as, 'presence:update', { where: 'game', gameId: 'living-room-live', table: { id: 'tbl-p', status: 'waiting' } });
+
+  // Guests and people from the family who aren't hosting can't change the door.
+  await rejects(ava.call('POST', '/tables/code/settings', { code: c.code, locked: true }), 403);
+  await rejects(mom.call('POST', '/tables/code/settings', { code: c.code, locked: true }), 403);
+
+  // Locked: no more scans until it's unlocked.
+  await dad.call('POST', '/tables/code/settings', { code: c.code, locked: true });
+  const late = client(base);
+  assert.equal((await late.call('GET', `/j/${c.code}`)).door, 'locked');
+  await rejects(late.call('POST', '/guest/ask', { code: c.code, name: 'Lou' }), 409);
+  await dad.call('POST', '/tables/code/settings', { code: c.code, locked: false, entry: 'ask' });
+
+  // Ask me first: Lou waits, the game starts, and now nobody can let Lou in.
+  const ask = await late.call('POST', '/guest/ask', { code: c.code, name: 'Lou' });
+  assert.ok(ask.id);
+  await dad.call('POST', '/tables/code/settings', { code: c.code, entry: 'open' });
+  await at('playing');
+  assert.equal((await late.call('GET', `/j/${c.code}`)).door, 'playing');
+  await rejects(client(base).call('POST', '/guest/ask', { code: c.code, name: 'Max' }), 409);
+  await rejects(dad.call('POST', '/guest/answer', { id: ask.id, answer: 'in' }), 409);
+  // Ava was at the table, so her phone can get back to her seat.
+  const back = await ava.call('GET', `/j/${c.code}`);
+  assert.deepEqual([back.door, back.back], ['open', true]);
+
+  // The game ends: the door opens again and Lou's request still works.
+  await at('over');
+  await emit(as, 'presence:update', { where: 'game', gameId: 'living-room-live', table: { id: 'tbl-p', status: 'over' } });
+  assert.equal((await late.call('GET', `/j/${c.code}`)).door, 'open');
+  await dad.call('POST', '/guest/answer', { id: ask.id, answer: 'in' });
+
+  // Removing Ava ends her pass and keeps her phone out.
+  await rejects(mom.call('POST', '/guest/remove', { userId: avaUser.id, gameId: 'living-room-live', tableId: 'tbl-p' }), 403);
+  await rejects(dad.call('POST', '/guest/remove', { userId: dadUser.id, gameId: 'living-room-live', tableId: 'tbl-p' }), 404);
+  const cut = new Promise((r) => as.once('disconnect', r));
+  await dad.call('POST', '/guest/remove', { userId: avaUser.id, gameId: 'living-room-live', tableId: 'tbl-p' });
+  await cut;
+  assert.equal((await ava.call('GET', '/me').catch(() => ({}))).user ?? null, null);
+  await rejects(ava.call('POST', '/guest/ask', { code: c.code, name: 'Not Ava' }), 403);
+  assert.equal((await phones[1].call('GET', '/me')).user.role, 'guest');
+
+  // Everyone goes home: the code stops working.
+  await emit(ds, 'presence:update', { where: 'home' });
+  assert.equal((await client(base).call('GET', `/j/${c.code}`)).door, 'empty');
+  await rejects(client(base).call('POST', '/guest/ask', { code: c.code, name: 'Max' }), 409);
+});
+
+test("a kid's party table starts on Ask me first, and only a parent opens it up", async (t) => {
+  const { app, base, dad, sockets } = await setup(t);
+  app.games.get('living-room-live').manifest.playable = true;
+  const { member } = await dad.call('POST', '/members', { name: 'Kit', pin: '4821' });
+  const { family } = await dad.call('GET', '/me');
+  const kid = client(base);
+  await kid.call('POST', '/login/pin', { familyCode: family.code, userId: member.id, pin: '4821' });
+  const ks = kid.socket(); sockets.push(ks); await connected(ks);
+  await emit(ks, 'presence:update', { where: 'game', gameId: 'living-room-live', table: { id: 'tbl-k', status: 'waiting', host: true } });
+  const c = await kid.call('POST', '/tables/code', { gameId: 'living-room-live' });
+  assert.deepEqual([c.entry, c.canManage, c.canOpen], ['ask', true, false]);
+  await rejects(kid.call('POST', '/tables/code/settings', { code: c.code, entry: 'open' }), 403);
+  assert.equal((await kid.call('POST', '/tables/code/settings', { code: c.code, locked: true })).locked, true);
+  assert.equal((await dad.call('POST', '/tables/code/settings', { code: c.code, entry: 'open', locked: false })).entry, 'open');
+});
+
+test('guessing join codes gets slowed down', async (t) => {
+  const { base } = await setup(t);
+  const p = client(base);
+  for (let i = 0; i < 30; i++) await rejects(p.call('GET', '/j/AAAAA'), 404);
+  await rejects(p.call('GET', '/j/AAAAB'), 429);
+});
