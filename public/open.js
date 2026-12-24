@@ -8,6 +8,7 @@ let C = null;
 export function initOpen(ctx) {
   C = ctx;
   K.openTvBody = (v) => mainHtml(v, { dark: true, readonly: true });
+  document.addEventListener('input', (e) => { const f = e.target.closest?.('form.ob-bowlf'); if (f) syncBowl(f); });
 }
 const esc = (v) => C.esc(v);
 
@@ -24,9 +25,9 @@ const FORMAT_HELP = {
   heats: 'Races and contests with more than 2 at once.',
   score: 'Everyone gets a score each round (judges, times, points). Highest total wins.',
 };
-const WIN = { pick: 'Tap who won', score: 'Scores', sets: 'Best of sets', vote: 'Family vote' };
+const WIN = { pick: 'Tap who won', score: 'Scores', sets: 'Best of sets', bowl: 'Bowling', vote: 'Family vote' };
 const WIN_HELP = {
-  pick: 'Just say who won.', score: 'Type the score, like 21 to 17.', sets: 'Games or sets, like ping pong or volleyball.', vote: 'Signed-in family vote on each matchup.',
+  pick: 'Just say who won.', score: 'Type the score, like 21 to 17.', sets: 'Games or sets, like ping pong or volleyball.', bowl: 'Pins plus each bowler’s handicap.', vote: 'Signed-in family vote on each matchup.',
 };
 
 const SUBJECT = {
@@ -39,6 +40,7 @@ const SUBJECT = {
   cards: ['#0E7490', '<rect x="3" y="6" width="11" height="15" rx="2"/><path d="M8 3h11a2 2 0 0 1 2 2v13"/>'],
   ball: ['#C2410C', '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>'],
   trophy: ['#B45309', '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>'],
+  pin: ['#B91C1C', '<path d="M9 5a3 3 0 0 1 6 0c0 2-1 3-1 4.5 0 2 3 3.5 3 7.5 0 2-1 4.5-2 4.5H9c-1 0-2-2.5-2-4.5 0-4 3-5.5 3-7.5C10 8 9 7 9 5z"/><path d="M10 8.5h4"/>'],
   spark: ['#565B7A', '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"/>'],
 };
 const sicon = (k, size = 22, color = '#fff') => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none">${(SUBJECT[k] || SUBJECT.trophy)[1]}</svg>`;
@@ -48,6 +50,7 @@ export function openTile(c, size = 54) {
 }
 
 export const OPEN_TEMPLATES = [
+  { key: 'bowling', label: 'Bowling', icon: 'pin', subject: 'Bowling', winMode: 'bowl', format: 'single', seeding: 'random' },
   { key: 'cornhole', label: 'Cornhole', icon: 'bag', subject: 'Cornhole', winMode: 'score', pointsTo: 21, teamSize: 2, format: 'groups' },
   { key: 'pingpong', label: 'Ping pong', icon: 'paddle', subject: 'Ping pong', winMode: 'sets', setsBestOf: 3, format: 'double' },
   { key: 'cookoff', label: 'Cook-off', icon: 'pot', subject: 'Cook-off', winMode: 'pick', format: 'score', scoreRounds: 1 },
@@ -62,7 +65,45 @@ export const OPEN_TEMPLATES = [
 // ---- Page state that survives the live refresh ----
 const ui = { from: new Map(), zoom: new Map(), side: new Map(), tab: new Map(), find: '', keeper: { sel: null, a: 0, b: 0, order: [] } };
 const groupName = (g) => (g <= 26 ? `Group ${String.fromCharCode(64 + g)}` : `Group ${g}`);
-const entryWord = (v, n) => (v.teamSize > 1 ? (n === 1 ? 'team' : 'teams') : (n === 1 ? 'entry' : 'entries'));
+const entryWord = (v, n) => (v.winMode === 'bowl' ? (n === 1 ? 'bowler' : 'bowlers') : v.teamSize > 1 ? (n === 1 ? 'team' : 'teams') : (n === 1 ? 'entry' : 'entries'));
+// ---- Bowling: pins plus handicap ----
+const isBowl = (v) => v.winMode === 'bowl';
+const courtWord = (v, n = 1) => (isBowl(v) ? 'lane' : 'court') + (n === 1 ? '' : 's');
+const autoHandicap = (avg, base, pct) => (String(avg ?? '').trim() === '' ? 0 : Math.max(0, Math.floor(((base - Number(avg)) * pct) / 100)));
+const hcpRule = (v) => (v.hcpPct ? `${v.hcpPct}% of ${v.hcpBase} minus the average` : 'only what the organizer types in');
+/** Live totals while someone types the pins; the roll-off question shows only on a tie. */
+function syncBowl(form) {
+  const tot = ['a', 'b'].map((k) => {
+    const el = form.elements[k];
+    const t = el.value === '' ? null : Number(el.value) + Number(el.dataset.hcp);
+    form.querySelector(`[data-tot="${k}"]`).textContent = t == null ? '' : `= ${t}`;
+    return t;
+  });
+  const tie = form.querySelector('.ob-roll');
+  if (tie) { tie.hidden = tot[0] == null || tot[0] !== tot[1]; form.elements.winner.required = !tie.hidden; }
+}
+function bowlForm(v, m, act, label) {
+  const side = (s, k) => `<label><span>${esc(s?.name)} <b class="ob-hc">+${s?.handicap ?? 0}</b></span><span class="ob-pins"><input id="bw-${act}-${m.id}${k}"${m.status === 'dispute' ? '' : ' data-keep'} data-hcp="${s?.handicap ?? 0}" class="cup-input" name="${k}" type="number" min="0" max="300" step="1" inputmode="numeric" required placeholder="Pins"><output data-tot="${k}"></output></span></label>`;
+  return `<form data-submit="${act}" class="ob-scoref ob-bowlf"><input type="hidden" name="mid" value="${m.id}">${side(m.a, 'a')}${side(m.b, 'b')}
+    ${drawsOk(v, m) ? '' : `<label class="ob-roll" hidden>Tied with handicap. Who won the roll-off?<select class="cup-input" name="winner"><option value="">Pick one</option>${[m.a, m.b].map((s) => `<option value="${s?.entryId}">${esc(s?.name)}</option>`).join('')}</select></label>`}
+    <button class="btn sm primary" type="submit">${label}</button><p class="form-error" role="alert"></p></form>`;
+}
+/** A bowler's average and handicap, changed in place. */
+function bowlerFields(e) {
+  return `<span class="ob-bf"><label>Avg<input id="ba${e.entryId}" class="cup-input" type="number" min="0" max="300" inputmode="numeric" value="${e.avg ?? ''}" data-change="obBowler" data-id="${e.entryId}" data-f="avg" aria-label="Average for ${esc(e.name)}"></label>
+    <label>Handicap<input id="bh${e.entryId}" class="cup-input" type="number" min="0" max="300" inputmode="numeric" value="${e.typedHandicap ?? ''}" placeholder="auto" data-change="obBowler" data-id="${e.entryId}" data-f="hcp" aria-label="Handicap for ${esc(e.name)}, empty to work it out from the average"></label><b class="ob-hc" id="bt${e.entryId}">+${e.handicap}</b></span>`;
+}
+const bowlerHandler = (v) => ({
+  obBowler: async (el) => {
+    const { id, f } = el.dataset;
+    try {
+      const r = await C.api('POST', `/cups/${v.id}/entries/${id}/bowler`, { [f]: el.value });
+      const t = document.getElementById(`bt${id}`); if (t) t.textContent = `+${r.handicap}`;
+    } catch (e) { C.toast(esc(e.message)); }
+    C.S.cupRefresh?.();
+  },
+});
+
 const timeOf = (ms) => new Date(ms).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 
 /** Show a page, keeping what someone is typing and where the bracket is scrolled. */
@@ -74,6 +115,7 @@ function paint(html, handlers, { force = false } = {}) {
   const scroll = new Map([...document.querySelectorAll('[data-scroll]')].map((el) => [el.dataset.scroll, [el.scrollLeft, el.scrollTop]]));
   C.show(html, handlers);
   for (const [id, val] of keep) { const el = document.getElementById(id); if (el && val && !el.value) el.value = val; }
+  document.querySelectorAll('form.ob-bowlf').forEach(syncBowl);
   for (const [k, [l, t]] of scroll) { const el = document.querySelector(`[data-scroll="${k}"]`); if (el) { el.scrollLeft = l; el.scrollTop = t; } }
   return true;
 }
@@ -92,13 +134,15 @@ function box(v, m, x, y, opts) {
     if (!s) return `<div class="cup-m-row tbd${top ? ' top' : ''}">${m.bracket === 'L' || m.bracket === 'GF' ? 'Waiting' : 'Winner of the match before'}</div>`;
     if (s.bye) return `<div class="cup-m-row tbd${top ? ' top' : ''}">Bye</div>`;
     const me = !opts.dark && v.me && s.entryId === v.me.entryId;
-    return `<div class="cup-m-row${top ? ' top' : ''}${won ? ' won' : ''}${me ? ' me' : ''}${hit(s) ? ' hit' : ''}"><span class="seed">${s.seed ?? ''}</span>${K.person(s, 24)}<span class="nm" title="${esc(s.members || s.name)}">${esc(s.name)}</span><span class="sc">${sc}</span>${won ? K.icon('check', 14, opts.dark ? '#22C55E' : '#166534', 3) : '<span style="width:14px"></span>'}</div>`;
+    return `<div class="cup-m-row${top ? ' top' : ''}${won ? ' won' : ''}${me ? ' me' : ''}${hit(s) ? ' hit' : ''}"><span class="seed">${s.seed ?? ''}</span>${K.person(s, 24)}<span class="nm" title="${esc(s.members || s.name)}">${esc(s.name)}</span><span class="sc">${sc}${bowlSub(s, top ? m.aPins : m.bPins)}</span>${won ? K.icon('check', 14, opts.dark ? '#22C55E' : '#166534', 3) : '<span style="width:14px"></span>'}</div>`;
   };
+  // Bowling: the handicap before the game, then "pins+handicap" under the total.
+  const bowlSub = (s, pins) => (!isBowl(v) ? '' : pins == null ? `<small>+${s.handicap}</small>` : `<small>${pins}+${(s === m.a ? m.aScore : m.bScore) - pins}</small>`);
   const aWon = m.status === 'done' && m.winner && m.a && m.winner === m.a.entryId;
   const bWon = m.status === 'done' && m.winner && m.b && m.winner === m.b.entryId;
   const sc = (n, s) => (s?.bye || n == null ? '' : m.sets?.length || m.votes || m.aScore != null ? String(n) : '');
   let st = ''; let cls = '';
-  if (m.status === 'done') st = m.note === 'Bye' ? '' : m.draw ? '<span class="cup-m-st">Draw</span>' : '<span class="cup-m-st">Done</span>';
+  if (m.status === 'done') st = m.note === 'Bye' ? '' : m.draw ? '<span class="cup-m-st">Draw</span>' : m.note === 'Won the roll-off' ? '<span class="cup-m-st">Roll-off</span>' : '<span class="cup-m-st">Done</span>';
   else if (m.status === 'dispute') { st = '<span class="cup-m-st bad">Settle it</span>'; cls = 'bad'; }
   else if (m.status === 'ready') {
     if (m.votes) { st = `<span class="cup-m-st live">Voting${m.deadline ? ` · <span data-until="${m.deadline}">${K.span(m.deadline - K.serverNow())}</span>` : ''}</span>`; cls = 'live'; }
@@ -200,14 +244,14 @@ function groupsHtml(v, opts = {}) {
     const done = ms.every((m) => m.status === 'done');
     const chipTxt = done ? K.chip('Done', '', 'check') : live.length ? K.chip(`Playing · ${esc(live[0].table)}`, 'live', 'play') : K.chip(`${ms.filter((m) => m.status === 'done').length} of ${ms.length}`);
     return `<div class="ob-group${opts.dark ? ' dark' : ''}"><div class="ob-group-h"><b>${groupName(g.group)}</b>${chipTxt}</div>
-      <table class="ob-gt"><thead><tr><th></th><th>${v.teamSize > 1 ? 'Team' : 'Name'}</th><th>W-L${g.rows.some((r) => r.draws) ? '-D' : ''}</th>${v.winMode === 'score' || v.winMode === 'sets' ? '<th>+/-</th>' : ''}</tr></thead><tbody>
-      ${g.rows.map((r, i) => `<tr class="${i < v.advance ? 'thru' : ''}${v.me?.entryId === r.entryId ? ' me' : ''}"><td>${i + 1}</td><td><span class="ob-nm">${K.person(r.player, 20)}<span>${esc(r.player?.name)}</span></span></td><td>${r.wins}-${r.losses}${g.rows.some((x) => x.draws) ? `-${r.draws}` : ''}</td>${v.winMode === 'score' || v.winMode === 'sets' ? `<td>${r.diff > 0 ? '+' : ''}${r.diff}</td>` : ''}</tr>`).join('')}</tbody></table></div>`;
+      <table class="ob-gt"><thead><tr><th></th><th>${v.teamSize > 1 ? 'Team' : 'Name'}</th><th>W-L${g.rows.some((r) => r.draws) ? '-D' : ''}</th>${v.winMode === 'score' || v.winMode === 'sets' || isBowl(v) ? '<th>+/-</th>' : ''}</tr></thead><tbody>
+      ${g.rows.map((r, i) => `<tr class="${i < v.advance ? 'thru' : ''}${v.me?.entryId === r.entryId ? ' me' : ''}"><td>${i + 1}</td><td><span class="ob-nm">${K.person(r.player, 20)}<span>${esc(r.player?.name)}</span></span></td><td>${r.wins}-${r.losses}${g.rows.some((x) => x.draws) ? `-${r.draws}` : ''}</td>${v.winMode === 'score' || v.winMode === 'sets' || isBowl(v) ? `<td>${r.diff > 0 ? '+' : ''}${r.diff}</td>` : ''}</tr>`).join('')}</tbody></table></div>`;
   }).join('')}</div><p class="tiny muted" style="margin:10px 0 0">The top ${v.advance} of each group go to the knockout. Ties: wins, then head to head, then points for minus points against, then seed.</p>`;
 }
 
 function standingsHtml(v, opts = {}) {
   const st = v.standings || [];
-  const scored = v.winMode === 'score' || v.winMode === 'sets';
+  const scored = v.winMode === 'score' || v.winMode === 'sets' || isBowl(v);
   const draws = st.some((s) => s.draws);
   const rows = st.map((s, i) => `<tr class="${v.me?.entryId === s.entryId ? 'me' : ''}"><td>${i + 1}</td><td><span class="row" style="gap:8px;flex-wrap:nowrap">${K.person(s.player, 24)}<b>${esc(s.player?.name)}</b></span></td><td>${s.wins}</td><td>${s.losses}</td>${draws ? `<td>${s.draws}</td>` : ''}${scored ? `<td>${s.diff > 0 ? '+' : ''}${s.diff}</td>` : ''}<td><b>${s.points}</b></td></tr>`).join('');
   const byRound = new Map();
@@ -256,6 +300,7 @@ function resultForm(v, m, { who = 'manager', act = 'obRes' } = {}) {
   }
   if (v.winMode === 'vote') return who === 'manager' ? `<button class="btn sm soft" data-act="obClose" data-id="${m.id}">Close the vote now (${m.votes?.a ?? 0}-${m.votes?.b ?? 0})</button>` : '';
   const a = esc(m.a?.name); const b = esc(m.b?.name);
+  if (isBowl(v)) return bowlForm(v, m, act, who === 'player' ? 'Send score' : 'Save');
   if (v.winMode === 'score') {
     return `<form data-submit="${act}" class="ob-scoref"><input type="hidden" name="mid" value="${m.id}"><label>${a}<input class="cup-input" name="a" type="number" min="0" step="any" inputmode="decimal" required></label><span class="tiny muted">to</span><label>${b}<input class="cup-input" name="b" type="number" min="0" step="any" inputmode="decimal" required></label><button class="btn sm primary" type="submit">${who === 'player' ? 'Send score' : 'Save'}</button><p class="form-error" role="alert"></p></form>`;
   }
@@ -265,6 +310,7 @@ function resultForm(v, m, { who = 'manager', act = 'obRes' } = {}) {
   return `<div class="row" style="gap:6px"><button class="btn sm ${who === 'player' ? 'primary' : 'soft'}" data-act="${act}Pick" data-id="${m.id}" data-w="${m.a?.entryId}">${who === 'player' && v.me?.entryId === m.a?.entryId ? 'We won' : `${a} won`}</button><button class="btn sm ${who === 'player' ? 'primary' : 'soft'}" data-act="${act}Pick" data-id="${m.id}" data-w="${m.b?.entryId}">${who === 'player' && v.me?.entryId === m.b?.entryId ? 'We won' : `${b} won`}</button>${drawsOk(v, m) ? `<button class="btn sm soft" data-act="${act}Pick" data-id="${m.id}" data-w="0">Draw</button>` : ''}</div>`;
 }
 function bodyFrom(v, f) {
+  if (isBowl(v)) return { scores: { a: Number(f.a), b: Number(f.b) }, winner: Number(f.winner) || 0 };
   if (v.winMode === 'score') return { scores: { a: Number(f.a), b: Number(f.b) } };
   if (v.winMode === 'sets') {
     const sets = String(f.sets || '').split(/[,;\n]/).map((x) => x.trim()).filter(Boolean).map((x) => x.split(/\s*[-–:to ]+\s*/).map(Number));
@@ -300,8 +346,8 @@ function announceHtml(v) {
   return v.announce?.text ? `<div class="ob-announce">${sicon('spark', 20, '#7A4B00')}<span><b>${esc(v.organizer?.name || 'Organizer')}:</b> ${esc(v.announce.text)}</span><span class="tiny">${esc(timeOf(v.announce.at))}</span></div>` : '';
 }
 function subLine(v) {
-  return [v.gameName && v.gameName !== v.name ? v.gameName : null, OPEN_FORMAT[v.format], v.format === 'heats' || v.format === 'score' ? null : WIN[v.winMode], `${K.fmtN(v.count)} ${entryWord(v, v.count)}`,
-    v.tables?.length ? `${v.tables.length} court${v.tables.length === 1 ? '' : 's'}` : null, v.placeName, v.organizer ? `by ${v.organizer.name}` : null].filter(Boolean).map(esc).join(' · ');
+  return [v.gameName && v.gameName !== v.name ? v.gameName : null, OPEN_FORMAT[v.format], v.format === 'heats' || v.format === 'score' || isBowl(v) ? null : WIN[v.winMode], `${K.fmtN(v.count)} ${entryWord(v, v.count)}`,
+    v.tables?.length ? `${v.tables.length} ${courtWord(v, v.tables.length)}` : null, v.placeName, v.organizer ? `by ${v.organizer.name}` : null].filter(Boolean).map(esc).join(' · ');
 }
 const publicUrl = (v) => (v.publicPath ? `${location.origin}${v.publicPath}` : '');
 function shareCard(v, { small = false } = {}) {
@@ -350,20 +396,38 @@ function afterPaint(v) {
   void v;
 }
 
+const bowlerText = (e) => `<span class="small muted">${e.avg == null ? 'No average yet' : `Average ${e.avg}`} · <b class="ob-hc">+${e.handicap}</b></span>`;
+/** Bowling: add one bowler at a time (or tap family), and the handicap rule. */
+function bowlAddHtml(v) {
+  const inIds = new Set(v.entries.map((e) => e.userId).filter(Boolean));
+  const fam = (familyCache || []).filter((u) => u.role !== 'guest' && !inIds.has(u.id));
+  return `<form class="card stack" data-submit="obAddBowler"><h2 style="font-size:18px">Add a bowler</h2>
+      <div class="ob-addb"><label class="cup-field">NAME<input id="obBName" class="cup-input" name="name" maxlength="60" required autocomplete="off"></label><label class="cup-field">AVERAGE<input class="cup-input" name="avg" type="number" min="0" max="300" inputmode="numeric" placeholder="160"></label><label class="cup-field">HANDICAP<input class="cup-input" name="hcp" type="number" min="0" max="300" inputmode="numeric" placeholder="auto"></label><button class="btn primary" type="submit">Add</button></div>
+      <p class="tiny muted" style="margin:0">Leave the handicap empty and it comes from the average (${esc(hcpRule(v))}). Type one to use that instead.</p>
+      ${fam.length ? `<div class="cup-sub">Or tap family to add them</div><div class="ob-fam">${fam.map((u) => `<button class="ob-check" type="button" data-act="obAddFam" data-id="${u.id}">${C.av(u, 24)}${esc(u.name)}</button>`).join('')}</div>` : ''}<p class="form-error" role="alert"></p></form>
+    <form class="card stack" data-submit="obHcpRule"><h2 style="font-size:18px">Handicap rule</h2>${hcpRuleFields(v.hcpPct, v.hcpBase)}<div class="row" style="justify-content:flex-end"><button class="btn sm soft" type="submit">Save rule</button></div><p class="form-error" role="alert"></p></form>`;
+}
+const hcpRuleFields = (pct, base) => `<div class="cup-grid3"><label class="cup-field">HANDICAP<select class="cup-input" name="hcpPct">${[...new Set([0, 70, 80, 90, 100, pct])].sort((a, b) => a - b).map((n) => `<option value="${n}"${n === pct ? ' selected' : ''}>${n ? `${n}% of the difference` : 'Only what I type in'}</option>`).join('')}</select></label>
+  <label class="cup-field">FROM A BASE AVERAGE OF<input class="cup-input" type="number" name="hcpBase" min="100" max="300" value="${base}" required></label></div>`;
+function loadFamily() {
+  if (!familyCache) C.api('GET', '/family').then((d) => { familyCache = d.members || []; C.S.cupRefresh?.(); }).catch(() => { familyCache = []; });
+}
+
 function signupHtml(v) {
+  if (isBowl(v) && v.canManage) loadFamily();
   const ins = v.entries.filter((e) => e.status === 'in');
   const pend = v.entries.filter((e) => e.status === 'pending');
   const manual = v.canManage && v.seeding === 'manual';
   const shown = ins.slice(0, 300);
-  const list = shown.map((e, i) => `<div class="cup-entry">${manual ? `<span class="seed">${i + 1}</span>` : ''}${K.person(e, 30)}<span class="spacer" style="min-width:0"><b>${esc(e.name)}</b>${e.members ? `<span class="tiny muted"> · ${esc(e.members)}</span>` : ''}</span>
+  const list = shown.map((e, i) => `<div class="cup-entry">${manual ? `<span class="seed">${i + 1}</span>` : ''}${K.person(e, 30)}<span class="spacer" style="min-width:0"><b>${esc(e.name)}</b>${e.members ? `<span class="tiny muted"> · ${esc(e.members)}</span>` : ''}</span>${isBowl(v) ? (v.canManage ? bowlerFields(e) : bowlerText(e)) : ''}
     ${manual && i > 0 ? `<button class="btn sm soft" data-act="up" data-id="${e.entryId}" aria-label="Move ${esc(e.name)} up">Up</button>` : ''}${v.canManage ? `<button class="btn sm link danger" data-act="remove" data-id="${e.entryId}">Remove</button>` : ''}</div>`).join('');
   const est = estimate(v.format, ins.length, Math.max(1, v.tables.length), { groupSize: v.groupSize, heatSize: v.heatSize, advance: v.advance, minutes: v.matchMinutes || 15 });
   return `<div class="cup-cols"><div class="cup-main stack">
     <div class="card"><div class="row" style="justify-content:space-between"><h2 style="font-size:21px">In the bracket · ${K.fmtN(ins.length)}</h2>${v.canJoin ? `<button class="btn primary" data-act="join">${K.icon('check', 18, '#fff', 3)}Add me</button>` : ''}</div>
-      ${pend.length && v.canManage ? `<div class="cup-sub" style="margin-top:12px">Signed up from the link · let them in?</div>${pend.map((e) => `<div class="cup-entry">${K.person(e, 28)}<b class="spacer">${esc(e.name)}${e.members ? ` <span class="tiny muted">${esc(e.members)}</span>` : ''}</b><button class="btn sm primary" data-act="approve" data-id="${e.entryId}">Let in</button><button class="btn sm link danger" data-act="reject" data-id="${e.entryId}">No</button></div>`).join('')}` : ''}
+      ${pend.length && v.canManage ? `<div class="cup-sub" style="margin-top:12px">Signed up from the link · let them in?</div>${pend.map((e) => `<div class="cup-entry">${K.person(e, 28)}<b class="spacer">${esc(e.name)}${e.members ? ` <span class="tiny muted">${esc(e.members)}</span>` : ''}${isBowl(v) ? ` ${bowlerText(e)}` : ''}</b><button class="btn sm primary" data-act="approve" data-id="${e.entryId}">Let in</button><button class="btn sm link danger" data-act="reject" data-id="${e.entryId}">No</button></div>`).join('')}` : ''}
       <div class="stack" style="gap:0;margin-top:10px">${list || '<p class="muted">Nobody yet. Add names below.</p>'}</div>${ins.length > shown.length ? `<p class="small muted">And ${K.fmtN(ins.length - shown.length)} more.</p>` : ''}</div>
-    ${v.canManage ? `<form class="card stack" data-submit="obAdd"><h2 style="font-size:18px">Add more</h2><label class="cup-field">ONE PER LINE. TEAMS: "Team name: Ray, Mia"<textarea id="obAddNames" data-keep class="cup-input" name="names" rows="5"></textarea></label>
-      <div class="row" style="gap:8px"><label class="btn sm soft">Import a spreadsheet<input type="file" accept=".csv,.txt,text/csv,text/plain" data-change="obImport" data-target="obAddNames" hidden></label><span class="spacer"></span><button class="btn primary" type="submit">Add</button></div><p class="form-error" role="alert"></p></form>
+    ${v.canManage ? `${isBowl(v) ? bowlAddHtml(v) : ''}<form class="card stack" data-submit="obAdd"><h2 style="font-size:18px">${isBowl(v) ? 'Paste a list' : 'Add more'}</h2><label class="cup-field">${isBowl(v) ? 'ONE PER LINE: NAME, AVERAGE, HANDICAP (LIKE "Ray, 165")' : 'ONE PER LINE. TEAMS: "Team name: Ray, Mia"'}<textarea id="obAddNames" data-keep class="cup-input" name="names" rows="5"></textarea></label>
+      <div class="row" style="gap:8px"><label class="btn sm soft">Import a spreadsheet<input type="file" accept=".csv,.txt,text/csv,text/plain" data-change="obImport" data-target="obAddNames"${isBowl(v) ? ' data-cols="3"' : ''} hidden></label><span class="spacer"></span><button class="btn primary" type="submit">Add</button></div><p class="form-error" role="alert"></p></form>
       <div class="card row" style="justify-content:space-between"><div><b>Ready?</b><div class="small muted">${esc(est.text)}</div></div><div class="row"><button class="btn link danger" data-act="cancel">Cancel</button><button class="btn amber" data-act="start">${K.icon('play', 18)}Start the bracket</button></div></div>` : ''}
   </div><aside class="cup-side stack">${shareCard(v)}
     ${v.canManage ? `<div class="card"><h2 style="font-size:17px">Sign up from the link</h2><p class="small muted" style="margin:6px 0 10px">${v.signupOpen ? 'On: people can add their name on the public page. You let each one in.' : 'Off: only you add names.'}</p><button class="btn sm soft" data-act="obSignup" data-on="${v.signupOpen ? 0 : 1}">${v.signupOpen ? 'Turn off' : 'Turn on'}</button></div>` : ''}
@@ -373,7 +437,8 @@ function aboutCard(v) {
   const lines = [
     ['map', `${OPEN_FORMAT[v.format]}: ${FORMAT_HELP[v.format]}`],
     v.format === 'heats' || v.format === 'score' ? null : ['check', `${WIN[v.winMode]}${v.pointsTo ? `, first to ${v.pointsTo}` : ''}${v.winMode === 'sets' ? `, best of ${v.setsBestOf}` : ''}. ${v.winMode === 'vote' ? `Each round is open for ${v.matchHours >= 24 ? `${Math.round(v.matchHours / 24)} day${v.matchHours >= 48 ? 's' : ''}` : `${v.matchHours} hours`}; a tie goes to the higher seed.` : 'Both sides, a scorekeeper or the organizer enter it. If they disagree, the organizer settles it.'}`],
-    v.tables?.length ? ['clock', `${v.tables.length} court${v.tables.length === 1 ? '' : 's'}${v.matchMinutes ? `, ${v.matchMinutes} minutes a match` : ''}. A free court gets the next match.`] : null,
+    isBowl(v) ? ['trophy', `Handicap: ${hcpRule(v)}. Type the pins knocked down and the handicap is added. Highest total wins; a tie goes to a roll-off.`] : null,
+    v.tables?.length ? ['clock', `${v.tables.length} ${courtWord(v, v.tables.length)}${v.matchMinutes ? `, ${v.matchMinutes} minutes a match` : ''}. A free ${courtWord(v)} gets the next match.`] : null,
     ['star', 'No trophies or Moon Points: just bragging rights and the champion screen.'],
   ].filter(Boolean);
   return `<div class="card"><h2 style="font-size:17px">How it works</h2><div class="stack" style="gap:10px;margin-top:10px">${lines.map(([ic, t]) => `<div class="row small" style="gap:10px;flex-wrap:nowrap;align-items:flex-start">${K.icon(ic, 18, '#0F766E')}<span>${esc(t)}</span></div>`).join('')}</div></div>`;
@@ -416,6 +481,15 @@ function handlers(v) {
     ...K.handlersFor(v),
     ...resultHandlers(v, (mid) => `/cups/${v.id}/matches/${mid}/report`, refresh),
     ...viewHandlers(v, () => renderOpenCup(v, { force: true })),
+    ...bowlerHandler(v),
+    obAddBowler: async (f, form) => {
+      await C.api('POST', `/cups/${v.id}/entries`, { bowlers: [{ name: f.name, avg: f.avg, hcp: f.hcp }] }).then((r) => { if (!r.added) throw new Error(`${f.name} is already in.`); });
+      form.reset();
+      renderOpenCup(await C.api('GET', `/cups/${v.id}`), { force: true });
+      document.getElementById('obBName')?.focus(); // ready for the next one
+    },
+    obAddFam: async (el) => { await post(`/cups/${v.id}/entries`, { bowlers: [{ userId: Number(el.dataset.id) }] }); },
+    obHcpRule: async (f) => { await post(`/cups/${v.id}/handicap`, { base: f.hcpBase, pct: f.hcpPct }); C.toast('Handicaps updated.'); },
     obVote: async (el) => { await post(`/cups/${v.id}/matches/${el.dataset.id}/vote`, { side: el.dataset.s }); },
     obClose: async (el) => { if (K.confirmLike(el, 'Tap again to close it')) await post(`/cups/${v.id}/matches/${el.dataset.id}/close`); },
     obAdd: async (f, form) => { const r = await post(`/cups/${v.id}/entries`, { names: f.names }); form.reset(); document.getElementById('obAddNames').value = ''; C.toast(`Added ${r.added}.`); },
@@ -461,8 +535,9 @@ function viewHandlers(v, redraw) {
       if (!file) return;
       const rd = new FileReader();
       rd.onload = () => {
-        const rows = String(rd.result || '').split(/\r?\n/).map((r) => r.split(/,|\t/)[0].replace(/^"|"$/g, '').trim()).filter(Boolean);
-        if (rows.length && /^(name|team|player|entry)s?$/i.test(rows[0])) rows.shift();
+        const cols = Number(el.dataset.cols) || 1; // bowling reads name, average, handicap
+        const rows = String(rd.result || '').split(/\r?\n/).map((r) => r.split(/,|\t/).slice(0, cols).map((x) => x.replace(/^"|"$/g, '').trim()).join(', ').replace(/(, )+$/, '')).filter(Boolean);
+        if (rows.length && /^(name|team|player|entry|bowler)s?$/i.test(rows[0].split(',')[0])) rows.shift();
         const t = document.getElementById(el.dataset.target);
         if (t) { t.value = (t.value ? `${t.value.trim()}\n` : '') + rows.join('\n'); t.dispatchEvent(new Event('input', { bubbles: true })); }
         C.toast(`Read ${rows.length} names.`);
@@ -475,7 +550,7 @@ function viewHandlers(v, redraw) {
 // ---- Event desk: courts, the queue, disputes, helpers ----
 let familyCache = null;
 export function renderOpenDesk(v) {
-  if (!familyCache) C.api('GET', '/family').then((d) => { familyCache = d.members || []; C.S.cupRefresh?.(); }).catch(() => { familyCache = []; });
+  loadFamily();
   const busy = v.matches.filter((m) => (m.status === 'ready' || m.status === 'dispute') && m.table);
   const waiting = v.matches.filter((m) => m.status === 'ready' && !m.table);
   const disputes = v.matches.filter((m) => m.status === 'dispute');
@@ -494,27 +569,29 @@ export function renderOpenDesk(v) {
   }).join('');
   const per = Math.max(1, v.tables.length); const mins = v.matchMinutes || 15;
   const queue = waiting.slice(0, 60).map((m, i) => `<div class="ob-q"><div style="flex:1;min-width:0"><div class="small">${names(m)}</div><div class="tiny muted">${esc(m.roundName)}${m.group ? ` · ${groupName(m.group)}` : ''}${v.tables.length ? ` · about ${esc(timeOf(K.serverNow() + (Math.floor(i / per) + 1) * mins * 60e3))}` : ''}</div></div>
-    ${v.tables.length ? `<label class="sr-only" for="obc${m.id}">Court for this match</label><select id="obc${m.id}" class="cup-input" data-change="obCourt" data-id="${m.id}" style="width:auto"><option value="">Next free court</option>${v.tables.map((t) => `<option${m.wantCourt === t ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>` : resultForm(v, m)}</div>`).join('');
+    ${v.tables.length ? `<label class="sr-only" for="obc${m.id}">Court for this match</label><select id="obc${m.id}" class="cup-input" data-change="obCourt" data-id="${m.id}" style="width:auto"><option value="">Next free ${courtWord(v)}</option>${v.tables.map((t) => `<option${m.wantCourt === t ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>` : resultForm(v, m)}</div>`).join('');
   const fam = (familyCache || []).filter((u) => u.role !== 'kid' && u.role !== 'guest' && !(v.helpers || []).some((h) => h.userId === u.id) && u.id !== v.organizer?.id);
   const helpers = `<div class="card"><h2 style="font-size:18px">Helpers</h2><p class="small muted" style="margin:4px 0 10px">Co-organizers can do anything here. Scorekeepers only enter scores, from a link, with no account.</p>
-    <div class="stack" style="gap:8px">${(v.helpers || []).map((h) => `<div class="cup-entry" style="padding:6px 0">${K.icon(h.role === 'co' ? 'shield' : 'check', 18, '#0F766E')}<span class="spacer small"><b>${esc(h.name)}</b> · ${h.role === 'co' ? 'co-organizer' : `scores ${h.courts.length ? esc(h.courts.join(', ')) : 'every court'}`}</span>
+    <div class="stack" style="gap:8px">${(v.helpers || []).map((h) => `<div class="cup-entry" style="padding:6px 0">${K.icon(h.role === 'co' ? 'shield' : 'check', 18, '#0F766E')}<span class="spacer small"><b>${esc(h.name)}</b> · ${h.role === 'co' ? 'co-organizer' : `scores ${h.courts.length ? esc(h.courts.join(', ')) : `every ${courtWord(v)}`}`}</span>
       ${h.link ? `<button class="btn sm soft" data-act="obCopy" data-url="${esc(location.origin + h.link)}">Copy link</button>` : ''}<button class="btn sm link danger" data-act="obUnhelp" data-id="${h.id}">Remove</button></div>`).join('') || '<span class="small muted">None yet.</span>'}</div>
     <form data-submit="obScorer" class="stack" style="gap:6px;margin-top:12px"><div class="cup-sub">New scorekeeper link</div><label class="sr-only" for="obScName">Scorekeeper's name</label><input id="obScName" data-keep class="cup-input" name="name" maxlength="30" placeholder="Name, like Coach Kim">
-      ${v.tables.length ? `<div class="row" style="gap:6px">${v.tables.map((t, i) => `<label class="ob-check"><input type="checkbox" name="court${i}" value="${esc(t)}">${esc(t)}</label>`).join('')}</div><span class="tiny muted">No courts ticked: every court.</span>` : ''}
+      ${v.tables.length ? `<div class="row" style="gap:6px">${v.tables.map((t, i) => `<label class="ob-check"><input type="checkbox" name="court${i}" value="${esc(t)}">${esc(t)}</label>`).join('')}</div><span class="tiny muted">No ${courtWord(v, 2)} ticked: every ${courtWord(v)}.</span>` : ''}
       <button class="btn sm soft" type="submit">Make link</button><p class="form-error" role="alert"></p></form>
     ${fam.length ? `<form data-submit="obCo" class="row" style="gap:6px;margin-top:12px"><label class="sr-only" for="obCoPick">Co-organizer</label><select id="obCoPick" name="userId" class="cup-input" style="flex:1">${fam.map((u) => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select><button class="btn sm soft" type="submit">Add co-organizer</button></form>` : ''}</div>`;
+  const bowlers = isBowl(v) && v.status === 'running' ? `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="font-size:18px">Handicaps</h2><button class="btn sm soft" data-act="obHcps" aria-expanded="${!!ui.hcps}">${ui.hcps ? 'Hide' : 'Change'}</button></div>
+    ${ui.hcps ? `<p class="small muted" style="margin:4px 0 6px">Finished games keep the handicap they were bowled with.</p>${v.entries.filter((e) => e.status === 'in').map((e) => `<div class="cup-entry"><b class="spacer">${esc(e.name)}</b>${bowlerFields(e)}</div>`).join('')}` : ''}</div>` : '';
   const html = `<div class="cup-head-row">${openTile(v, 54)}<div class="spacer"><div class="row" style="gap:10px"><h1 style="font-size:28px">Event desk</h1>${K.statusChip(v)}${v.paused ? K.chip('Paused', 'warn', 'pause') : ''}</div>
       <div class="small muted" style="font-weight:700">${esc(v.name)} · ${v.matches.filter((m) => m.status === 'done' && m.note !== 'Bye').length} of ${v.matches.filter((m) => m.note !== 'Bye').length} matches played</div></div>
       <a class="btn sm dark" href="/cups/${v.id}/tv">${K.icon('tv', 16)}TV mode</a><a class="btn sm soft" href="/cups/${v.id}">Bracket</a></div>
     ${announceHtml(v)}
     <div class="ob-desk"><div class="stack" style="min-width:0">
-      ${v.status === 'signup' ? `<div class="card row" style="justify-content:space-between"><div><b>${K.fmtN(v.count)} ${entryWord(v, v.count)} in</b><div class="small muted">Courts fill up as soon as you start.</div></div><button class="btn amber" data-act="start">${K.icon('play', 18)}Start the bracket</button></div>` : ''}
+      ${v.status === 'signup' ? `<div class="card row" style="justify-content:space-between"><div><b>${K.fmtN(v.count)} ${entryWord(v, v.count)} in</b><div class="small muted">${isBowl(v) ? 'Lanes' : 'Courts'} fill up as soon as you start.</div></div><button class="btn amber" data-act="start">${K.icon('play', 18)}Start the bracket</button></div>` : ''}
       ${v.tables.length ? `<div class="cup-tbls">${courts}</div>` : ''}
-      <div class="card"><div class="row" style="justify-content:space-between"><h2 style="font-size:18px">${v.tables.length ? 'Waiting for a court' : 'Ready to play'} · ${waiting.length}</h2>${v.tables.length ? '<span class="small muted">Pick a court to move one. Only that match moves.</span>' : ''}</div>${queue || '<p class="small muted">Nothing waiting.</p>'}</div>
+      <div class="card"><div class="row" style="justify-content:space-between"><h2 style="font-size:18px">${v.tables.length ? `Waiting for a ${courtWord(v)}` : 'Ready to play'} · ${waiting.length}</h2>${v.tables.length ? `<span class="small muted">Pick a ${courtWord(v)} to move one. Only that match moves.</span>` : ''}</div>${queue || '<p class="small muted">Nothing waiting.</p>'}</div>
     </div><aside class="stack">
       ${disputes.length ? `<div class="card ob-needs"><h2 style="font-size:18px">Needs you</h2>${disputes.map((m) => `<div class="ob-q" style="display:block"><div class="small"><b>Results don't match</b> · ${names(m)}</div><div class="tiny muted">${said(m)}</div>${resultForm(v, m)}</div>`).join('')}</div>` : ''}
-      <form class="card stack" data-submit="obAnnounce" style="gap:8px"><h2 style="font-size:18px">Message everyone</h2><label class="sr-only" for="obAnn">Message</label><input id="obAnn" data-keep class="cup-input" name="text" maxlength="200" placeholder="Final starts at 6:30 on Court 1"><div class="row" style="gap:6px"><button class="btn sm soft" type="submit">Show it</button>${v.announce ? '<button class="btn sm link" type="button" data-act="obUnannounce">Clear</button>' : ''}</div><span class="tiny muted">Shows on the bracket, the public page and phones.</span></form>
-      ${helpers}
+      <form class="card stack" data-submit="obAnnounce" style="gap:8px"><h2 style="font-size:18px">Message everyone</h2><label class="sr-only" for="obAnn">Message</label><input id="obAnn" data-keep class="cup-input" name="text" maxlength="200" placeholder="Final starts at 6:30 on ${isBowl(v) ? 'Lane 1' : 'Court 1'}"><div class="row" style="gap:6px"><button class="btn sm soft" type="submit">Show it</button>${v.announce ? '<button class="btn sm link" type="button" data-act="obUnannounce">Clear</button>' : ''}</div><span class="tiny muted">Shows on the bracket, the public page and phones.</span></form>
+      ${bowlers}${helpers}
       <div class="card stack" style="gap:8px">${v.status === 'running' && v.tables.length && v.matchMinutes ? `<button class="btn soft" data-act="pause">${K.icon(v.paused ? 'play' : 'pause', 16)}${v.paused ? 'Resume timers' : 'Pause all timers'}</button>` : ''}${v.status === 'running' && v.format === 'score' ? '<button class="btn amber" data-act="finish">Finish now</button>' : ''}${v.status !== 'done' ? '<button class="btn link danger" data-act="cancel">Cancel bracket</button>' : ''}</div>
     </aside></div>`;
   const refresh = () => C.S.cupRefresh?.();
@@ -523,6 +600,8 @@ export function renderOpenDesk(v) {
     ...K.handlersFor(v),
     ...resultHandlers(v, (mid) => `/cups/${v.id}/matches/${mid}/report`, refresh),
     ...viewHandlers(v, refresh),
+    ...bowlerHandler(v),
+    obHcps: () => { ui.hcps = !ui.hcps; renderOpenDesk(v); },
     obClose: async (el) => { if (K.confirmLike(el, 'Tap again to close it')) await post(`/cups/${v.id}/matches/${el.dataset.id}/close`); },
     obCourt: async (el) => { await post(`/cups/${v.id}/matches/${el.dataset.id}/court`, { court: el.value || null }); },
     obAnnounce: async (f, form) => { await post(`/cups/${v.id}/announce`, { text: f.text }); form.reset(); C.toast('Everyone can see it.'); },
@@ -586,22 +665,24 @@ export async function pageOpenNew() {
         <div class="cup-grid4" data-hide-for="heats score">${Object.entries(WIN).map(([k, l]) => opt('winMode', k, l, WIN_HELP[k], k === t.winMode)).join('')}</div>
         <div class="cup-grid3" style="margin-top:10px"><span data-win="score">${fld('FIRST TO (OPTIONAL)', `<input class="cup-input" type="number" name="pointsTo" min="1" max="10000" value="${t.pointsTo || ''}" placeholder="21">`)}</span>
           <span data-win="sets">${fld('SETS', `<select class="cup-input" name="setsBestOf">${[3, 5, 7].map((n) => `<option value="${n}"${n === (t.setsBestOf || 3) ? ' selected' : ''}>Best of ${n}</option>`).join('')}</select>`)}</span>
+          <span data-win="bowl" style="grid-column:1/-1">${hcpRuleFields(90, 220)}<p class="small muted" id="obHcpEg" style="margin:8px 0 0"></p></span>
           <span data-win="vote">${fld('EACH ROUND IS OPEN FOR', `<select class="cup-input" name="matchHours">${[[2, '2 hours'], [12, '12 hours'], [24, '1 day'], [48, '2 days'], [72, '3 days']].map(([h, l]) => `<option value="${h}"${h === 24 ? ' selected' : ''}>${l}</option>`).join('')}</select>`)}</span></div>`)}
       ${sec(2, 'Who is playing?', 'No limit. Family members show with their picture; anyone else plays by name, no account needed.', `<div class="ob-who">
-        <div class="stack" style="gap:8px;flex:1;min-width:260px">${fld('PLAYERS OR TEAMS', `<select class="cup-input" name="teamSize"><option value="1"${(t.teamSize || 1) === 1 ? ' selected' : ''}>Players</option>${[2, 3, 4].map((n) => `<option value="${n}"${t.teamSize === n ? ' selected' : ''}>Teams of ${n}</option>`).join('')}<option value="10">Teams, any size</option></select>`)}
-          ${fld('PASTE NAMES, ONE PER LINE. TEAMS: "Porch Pounders: Ray, Mia"', '<textarea id="obNames" class="cup-input" name="names" rows="9" placeholder="Cade + Jenna&#10;Porch Pounders: Ray, Mia&#10;Bags of Fury"></textarea>')}</div>
+        <div class="stack" style="gap:8px;flex:1;min-width:260px"><div data-only="bowl" class="stack" style="gap:8px"><div class="cup-sub">Bowlers</div><div id="obRows" class="stack" style="gap:8px"></div><div><button class="btn sm soft" type="button" data-act="obRowAdd">Add another bowler</button></div></div>
+          <div data-only="other">${fld('PLAYERS OR TEAMS', `<select class="cup-input" name="teamSize"><option value="1"${(t.teamSize || 1) === 1 ? ' selected' : ''}>Players</option>${[2, 3, 4].map((n) => `<option value="${n}"${t.teamSize === n ? ' selected' : ''}>Teams of ${n}</option>`).join('')}<option value="10">Teams, any size</option></select>`)}</div>
+          ${fld('<span id="obNamesL"></span>', '<textarea id="obNames" class="cup-input" name="names" rows="9" placeholder="Cade + Jenna&#10;Porch Pounders: Ray, Mia&#10;Bags of Fury"></textarea>')}</div>
         <div class="stack" style="gap:8px;width:280px;max-width:100%">
           ${members.length ? `<div class="cup-sub">Add from the family</div><div class="ob-fam">${members.map((u) => `<label class="ob-check">${C.av(u, 24)}<input type="checkbox" name="family" value="${u.id}">${esc(u.name)}</label>`).join('')}</div>` : ''}
           <label class="btn sm soft">Import a spreadsheet<input type="file" accept=".csv,.txt,text/csv,text/plain" data-change="obImport" data-target="obNames" hidden></label>
           <label class="ob-check"><input type="checkbox" name="signupOpen" value="1">Let people add their name from the public link</label>
-          ${fld('SEEDING', '<select class="cup-input" name="seeding"><option value="manual">As typed (first is the top seed)</option><option value="random">Random</option></select>')}</div></div>`)}
+          ${fld('SEEDING', `<select class="cup-input" name="seeding"><option value="manual">As typed (first is the top seed)</option><option value="random"${t.seeding === 'random' ? ' selected' : ''}>Random</option><option value="average" data-only="bowl">By average (highest first)</option></select>`)}</div></div>`)}
       ${sec(3, 'Pick a format', 'The numbers on the right change as you pick.', `<div class="cup-grid3">${Object.entries(OPEN_FORMAT).map(([k, l]) => opt('format', k, l, FORMAT_HELP[k], k === t.format)).join('')}</div>
         <div class="cup-grid4" style="margin-top:10px"><span data-fmt="groups">${fld('GROUP SIZE', `<select class="cup-input" name="groupSize">${[3, 4, 5, 6, 8].map((n) => `<option${n === 4 ? ' selected' : ''}>${n}</option>`).join('')}</select>`)}</span>
           <span data-fmt="heats">${fld('IN EACH HEAT', `<select class="cup-input" name="heatSize">${[3, 4, 5, 6, 8, 10, 12].map((n) => `<option${n === 6 ? ' selected' : ''}>${n}</option>`).join('')}</select>`)}</span>
           <span data-fmt="groups heats">${fld('MOVE ON FROM EACH', `<select class="cup-input" name="advance">${[1, 2, 3, 4].map((n) => `<option${n === 2 ? ' selected' : ''}>${n}</option>`).join('')}</select>`)}</span>
           <span data-fmt="score">${fld('ROUNDS', `<select class="cup-input" name="scoreRounds">${[1, 2, 3, 4, 5, 6, 8, 10].map((n) => `<option${n === (t.scoreRounds || 3) ? ' selected' : ''}>${n}</option>`).join('')}</select>`)}</span></div>`)}
-      ${sec(4, 'Courts or tables', 'Optional. With courts, each free one gets the next match and its timer, and the event desk shows the queue.', `<div class="cup-grid3" data-not-vote>
-        <label class="cup-field" style="grid-column: span 2">COURTS (ONE PER LINE OR COMMA)<input class="cup-input" name="courts" maxlength="800" placeholder="Court 1, Court 2, Court 3"></label>
+      ${sec(4, '<span id="obCourtT"></span>', 'Optional. Each free one gets the next match and its timer, and the event desk shows the queue.', `<div class="cup-grid3" data-not-vote>
+        <label class="cup-field" style="grid-column: span 2"><span id="obCourtL"></span><input class="cup-input" name="courts" maxlength="800" placeholder="Court 1, Court 2, Court 3"></label>
         ${fld('MINUTES A MATCH', `<select class="cup-input" name="matchMinutes">${[[0, 'No timer'], [5, '5'], [10, '10'], [15, '15'], [20, '20'], [30, '30'], [45, '45'], [60, '60']].map(([n, l]) => `<option value="${n}"${n === 15 ? ' selected' : ''}>${l}</option>`).join('')}</select>`)}</div><p class="small muted" data-vote-only hidden>A family vote happens on phones, so it has no courts.</p>`)}
     </div>
     <aside class="cup-create-side"><div class="ob-est">
@@ -617,13 +698,22 @@ export async function pageOpenNew() {
       <p class="tiny" style="margin:0;color:#C9CCE3">You can add names, helpers and scorekeeper links before it starts. Open brackets give no trophies or Moon Points.</p></div></aside>
   </form>`, {
     obImport: viewHandlers({ id: 0, matches: [] }, () => {}).obImport,
+    obRowAdd: () => { addRow().querySelector('input').focus(); sync(); },
+    obRowDel: (el) => {
+      const row = el.closest('.ob-br');
+      const box = row.dataset.uid && form.querySelector(`input[name=family][value="${row.dataset.uid}"]`);
+      if (box) box.checked = false;
+      row.remove(); sync();
+    },
     obCreate: async (f, form) => {
+      const bowl = f.winMode === 'bowl';
       const body = {
         mode: 'open', name: f.name, subject: f.subject, placeName: f.placeName, icon: f.icon, winMode: f.winMode, format: f.format,
         pointsTo: f.pointsTo ? Number(f.pointsTo) : null, setsBestOf: Number(f.setsBestOf), matchHours: Number(f.matchHours), teamSize: Number(f.teamSize),
-        names: f.names, family: [...form.querySelectorAll('input[name=family]:checked')].map((i) => Number(i.value)), signupOpen: !!f.signupOpen, seeding: f.seeding,
+        names: f.names, family: bowl ? [] : [...form.querySelectorAll('input[name=family]:checked')].map((i) => Number(i.value)), signupOpen: !!f.signupOpen, seeding: f.seeding,
         groupSize: Number(f.groupSize), heatSize: Number(f.heatSize), advance: Number(f.advance), scoreRounds: Number(f.scoreRounds),
         courts: f.courts, matchMinutes: Number(f.matchMinutes),
+        ...(bowl ? { bowlers: rowsNow(), hcpBase: f.hcpBase, hcpPct: f.hcpPct } : {}),
       };
       const r = await C.api('POST', '/cups', body);
       C.toast('Your bracket is ready. Start it when everyone is in.');
@@ -631,10 +721,50 @@ export async function pageOpenNew() {
     },
   });
   const form = document.getElementById('obForm');
+  // Bowling: one row a bowler (family you tick gets a row too).
+  const rowsBox = document.getElementById('obRows');
+  function addRow(u = null) {
+    const div = document.createElement('div');
+    div.className = 'ob-br';
+    if (u) div.dataset.uid = u.id;
+    div.innerHTML = `<input class="cup-input" data-r="name" maxlength="60" placeholder="Name" aria-label="Bowler's name" autocomplete="off" value="${u ? esc(u.name) : ''}"${u ? ' readonly' : ''}><input class="cup-input" data-r="avg" type="number" min="0" max="300" inputmode="numeric" placeholder="Average" aria-label="Average"><input class="cup-input" data-r="hcp" type="number" min="0" max="300" inputmode="numeric" placeholder="Handicap" aria-label="Handicap, empty to work it out"><button class="btn sm link danger" type="button" data-act="obRowDel" aria-label="Remove this bowler">Remove</button>`;
+    const blank = u && [...rowsBox.children].find((x) => !x.dataset.uid && !x.querySelector('[data-r=name]').value.trim());
+    if (blank) blank.replaceWith(div); else rowsBox.append(div);
+    return div;
+  }
+  function rowsNow() {
+    return [...rowsBox.children].map((x) => ({ userId: x.dataset.uid ? Number(x.dataset.uid) : null, ...Object.fromEntries([...x.querySelectorAll('[data-r]')].map((i) => [i.dataset.r, i.value.trim()])) })).filter((x) => x.name);
+  }
+  for (let i = 0; i < 4; i++) addRow();
+  rowsBox.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
+    e.preventDefault(); // Enter goes to the next bowler, it doesn't make the bracket
+    const next = e.target.closest('.ob-br').nextElementSibling || addRow();
+    next.querySelector('input').focus();
+  });
   const sync = () => {
-    const fmt = form.format.value; const win = form.winMode.value;
+    const win = form.winMode.value; const bowl = win === 'bowl';
+    // Bowling is one against another, so heats and the leaderboard go away.
+    form.querySelectorAll('input[name=format]').forEach((i) => { i.closest('.cup-opt').hidden = bowl && ['heats', 'score'].includes(i.value); });
+    if (bowl && ['heats', 'score'].includes(form.format.value)) form.format.value = 'single';
+    const fmt = form.format.value;
+    form.querySelectorAll('[data-only]').forEach((el) => { el.hidden = (el.dataset.only === 'bowl') !== bowl; });
+    if (!bowl && form.seeding.value === 'average') form.seeding.value = 'manual';
+    document.getElementById('obNamesL').textContent = bowl ? 'OR PASTE A LIST: NAME, AVERAGE, HANDICAP' : 'PASTE NAMES, ONE PER LINE. TEAMS: "Porch Pounders: Ray, Mia"';
+    form.names.placeholder = bowl ? 'Ray, 165\nMia, 142\nGrandpa Joe, 120, 80' : 'Cade + Jenna\nPorch Pounders: Ray, Mia\nBags of Fury';
+    form.names.rows = bowl ? 4 : 9;
+    form.querySelector('[data-target=obNames]').dataset.cols = bowl ? 3 : 1;
+    document.getElementById('obCourtT').textContent = bowl ? 'Lanes' : 'Courts or tables';
+    document.getElementById('obCourtL').textContent = `${bowl ? 'LANES' : 'COURTS'} (ONE PER LINE OR COMMA)`;
+    form.courts.placeholder = bowl ? 'Lane 1, Lane 2' : 'Court 1, Court 2, Court 3';
+    const picked = [...form.querySelectorAll('input[name=family]:checked')].map((i) => Number(i.value));
+    for (const x of [...rowsBox.children]) if (x.dataset.uid && !picked.includes(Number(x.dataset.uid))) x.remove();
+    for (const id of picked) if (!rowsBox.querySelector(`[data-uid="${id}"]`)) addRow(members.find((u) => u.id === id));
+    const base = Number(form.hcpBase.value) || 0; const pct = Number(form.hcpPct.value);
+    document.getElementById('obHcpEg').textContent = pct ? `A 160 bowler gets ${autoHandicap(160, base, pct)} extra pins a game. You can type a different handicap for anyone.` : 'Type each bowler’s handicap yourself, or leave it empty for none.';
+    for (const x of rowsBox.children) { const a = x.querySelector('[data-r=avg]').value; x.querySelector('[data-r=hcp]').placeholder = a === '' ? 'Handicap' : `auto +${autoHandicap(a, base, pct)}`; }
     const lines = String(form.names.value || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
-    const n = new Set(lines.map((x) => x.split(':')[0].trim().toLowerCase())).size + form.querySelectorAll('input[name=family]:checked').length;
+    const n = new Set([...lines.map((x) => x.split(bowl ? /[,\t]/ : ':')[0]), ...(bowl ? rowsNow().filter((x) => !x.userId).map((x) => x.name) : [])].map((x) => x.trim().toLowerCase())).size + picked.length;
     form.querySelectorAll('[data-fmt]').forEach((el) => { el.hidden = !el.dataset.fmt.split(' ').includes(fmt); });
     form.querySelectorAll('[data-hide-for]').forEach((el) => { el.hidden = el.dataset.hideFor.split(' ').includes(fmt); });
     form.querySelectorAll('[data-win]').forEach((el) => { el.hidden = el.dataset.win !== win || ['heats', 'score'].includes(fmt); });
@@ -643,14 +773,14 @@ export async function pageOpenNew() {
     form.querySelector('[data-vote-only]').hidden = !vote;
     const courts = vote ? 1 : Math.max(1, String(form.courts.value || '').split(/[\n,]/).map((x) => x.trim()).filter(Boolean).length);
     const e = estimate(fmt, n, courts, { groupSize: Number(form.groupSize.value), heatSize: Number(form.heatSize.value), advance: Number(form.advance.value), minutes: Number(form.matchMinutes.value) || 15 });
-    const teams = Number(form.teamSize.value) > 1;
+    const teams = !bowl && Number(form.teamSize.value) > 1;
     document.getElementById('obCount').textContent = K.fmtN(n);
-    document.getElementById('obCountWord').textContent = teams ? (n === 1 ? 'team' : 'teams') : (n === 1 ? 'entry' : 'entries');
+    document.getElementById('obCountWord').textContent = bowl ? (n === 1 ? 'bowler' : 'bowlers') : teams ? (n === 1 ? 'team' : 'teams') : (n === 1 ? 'entry' : 'entries');
     document.getElementById('obFmt').textContent = OPEN_FORMAT[fmt];
     document.getElementById('obM').textContent = K.fmtN(e.matches);
     document.getElementById('obR').textContent = K.fmtN(e.rounds);
     document.getElementById('obExtra').textContent = n < 2 ? e.text : e.extra;
-    document.getElementById('obTime').textContent = n < 2 || vote || fmt === 'score' ? '' : `About ${e.time} with ${courts} court${courts === 1 ? '' : 's'}${Number(form.matchMinutes.value) ? ` at ${form.matchMinutes.value} minutes a match` : ''}.`;
+    document.getElementById('obTime').textContent = n < 2 || vote || fmt === 'score' ? '' : `About ${e.time} with ${courts} ${courtWord({ winMode: win }, courts)}${Number(form.matchMinutes.value) ? ` at ${form.matchMinutes.value} minutes a match` : ''}.`;
     const w = document.getElementById('obWarn'); w.hidden = !e.warn; w.textContent = e.warn;
   };
   form.addEventListener('input', sync);
@@ -665,27 +795,30 @@ export async function pageKeeper(token) {
   let v;
   try { v = await load(); } catch (e) { C.show(`<div class="cup-phone-wrap"><div class="card"><h2>Scorekeeper link</h2><p class="muted">${esc(e.message)}</p></div></div>`); return; }
   document.body.classList.add('cup-guest');
-  const draw = (x) => { v = x; K.setOffset(v.serverNow - Date.now()); renderKeeper(v, token); };
+  const draw = (x, opts) => { v = x; K.setOffset(v.serverNow - Date.now()); renderKeeper(v, token, opts); };
   draw(v);
-  K.live(v.id, async () => { try { draw(await load()); } catch { /* keep */ } }, 4000);
+  // A refresh waits while someone is typing a score.
+  K.live(v.id, async () => { try { draw(await load(), { force: false }); } catch { /* keep */ } }, 4000);
 }
-function renderKeeper(v, token) {
+function renderKeeper(v, token, { force = true } = {}) {
   const k = ui.keeper;
   const courts = v.keeper.courts;
   const mineM = v.matches.filter((m) => (m.status === 'ready' || m.status === 'dispute') && (!courts.length || courts.includes(m.table)) && (!v.tables.length || m.table || !courts.length));
   let m = mineM.find((x) => x.id === k.sel);
   if (!m && k.sel) { k.sel = null; k.a = 0; k.b = 0; k.order = []; }
-  const head = `<header class="ob-khead">${openTile(v, 36)}<div style="flex:1;min-width:0"><b>Scoring ${courts.length ? esc(courts.join(', ')) : 'every court'}</b><div class="tiny">${esc(v.name)} · no account needed</div></div></header>`;
+  const head = `<header class="ob-khead">${openTile(v, 36)}<div style="flex:1;min-width:0"><b>Scoring ${courts.length ? esc(courts.join(', ')) : `every ${courtWord(v)}`}</b><div class="tiny">${esc(v.name)} · no account needed</div></div></header>`;
   let body;
   if (v.status !== 'running') body = `<div class="card"><b>${v.status === 'done' ? `${esc(v.champion?.name || '')} won. Thanks for keeping score!` : 'It hasn’t started yet.'}</b><p class="small muted">This page updates by itself.</p></div>`;
   else if (!m) {
-    body = mineM.length ? `<div class="cup-sub">Pick a match to score</div>${mineM.map((x) => `<button class="ob-kpick" data-act="kSel" data-id="${x.id}"><span class="cup-chip ${x.table ? 'live' : ''}">${esc(x.table || 'No court')}</span><b>${x.heat ? esc(x.heat.map((p) => p.name).join(', ')) : `${esc(sideName(x.a))} vs ${esc(sideName(x.b))}`}</b><span class="tiny muted">${esc(x.roundName)}${x.status === 'dispute' ? ' · the organizer is settling it' : ''}</span></button>`).join('')}`
-      : '<div class="card"><b>Nothing to score right now.</b><p class="small muted">When a match starts on your court it shows up here.</p></div>';
+    body = mineM.length ? `<div class="cup-sub">Pick a match to score</div>${mineM.map((x) => `<button class="ob-kpick" data-act="kSel" data-id="${x.id}"><span class="cup-chip ${x.table ? 'live' : ''}">${esc(x.table || `No ${courtWord(v)}`)}</span><b>${x.heat ? esc(x.heat.map((p) => p.name).join(', ')) : `${esc(sideName(x.a))} vs ${esc(sideName(x.b))}`}</b><span class="tiny muted">${esc(x.roundName)}${x.status === 'dispute' ? ' · the organizer is settling it' : ''}</span></button>`).join('')}`
+      : `<div class="card"><b>Nothing to score right now.</b><p class="small muted">When a match starts on your ${courtWord(v)} it shows up here.</p></div>`;
   } else if (m.heat) {
     const left = m.heat.filter((p) => !k.order.includes(p.entryId));
     body = `<div class="cup-sub">${esc(m.roundName)} · ${esc(m.table || '')} · tap them in finishing order</div><ol class="ob-korder">${k.order.map((id) => `<li>${esc(m.heat.find((p) => p.entryId === id)?.name)}</li>`).join('')}</ol>
       <div class="ob-kgrid">${left.map((p) => `<button class="ob-kbig" data-act="kPlace" data-id="${p.entryId}">${K.person(p, 28)}${esc(p.name)}</button>`).join('')}</div>
       <div class="row" style="gap:8px;margin-top:10px"><button class="btn soft" data-act="kUndo"${k.order.length ? '' : ' disabled'}>Undo</button><button class="btn amber spacer" data-act="kSend"${left.length ? ' disabled' : ''}>Send places</button></div>`;
+  } else if (isBowl(v)) {
+    body = `<div class="small" style="font-weight:800">${esc(m.roundName)}${m.table ? ` · ${esc(m.table)}` : ''}</div><div class="card">${bowlForm(v, m, 'kBowl', 'Send final score')}<p class="tiny muted" style="margin:10px 0 0">Type the pins knocked down. The handicap is added for you.</p></div>`;
   } else if (v.winMode === 'score') {
     const side = (s, key) => `<div class="ob-kside">${K.person(s, 44)}<b>${esc(s?.name)}</b><div class="ob-kscore">${k[key]}</div><div class="ob-kbtns">${[1, 2, 3].map((n) => `<button data-act="kAdd" data-k="${key}" data-n="${n}">+${n}</button>`).join('')}</div><button class="btn soft" data-act="kAdd" data-k="${key}" data-n="-1" style="width:100%">Take 1 back</button></div>`;
     const reached = v.pointsTo && (k.a >= v.pointsTo || k.b >= v.pointsTo);
@@ -712,8 +845,9 @@ function renderKeeper(v, token) {
     kUndo: () => { k.order.pop(); renderKeeper(v, token); },
     kWin: (el) => send({ winner: Number(el.dataset.w) }),
     kSets: (f) => send({ sets: Array.from({ length: v.setsBestOf }, (_, i) => [f[`a${i}`], f[`b${i}`]]).filter(([a, b]) => a !== '' && b !== '').map(([a, b]) => [Number(a), Number(b)]) }),
+    kBowl: (f) => send(bodyFrom(v, f)),
     kSend: () => (m.heat ? send({ places: k.order }) : send({ scores: { a: k.a, b: k.b } })),
-  }, { force: true });
+  }, { force });
 }
 
 // ---- /b/<code>: the public page ----
@@ -759,15 +893,16 @@ function renderPublic(v, code) {
   const liveM = v.matches.filter((m) => (m.status === 'ready' || m.status === 'dispute') && m.table);
   const nextM = v.matches.filter((m) => m.status === 'ready' && !m.table).slice(0, 8);
   const doneM = v.matches.filter((m) => m.status === 'done' && m.note !== 'Bye').sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)).slice(0, 8);
-  const mrow = (m, extra = '') => `<div class="ob-prow"><span class="ob-pcourt">${esc(m.table || '')}</span><div style="flex:1;min-width:0">${m.heat ? `<div>${esc((m.result || m.heat.map((p) => p.entryId)).map((id) => m.heat.find((p) => p.entryId === id)?.name).join(', '))}</div>` : `<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><span class="${m.winner && m.winner === m.a?.entryId ? 'won' : ''}">${esc(sideName(m.a))}</span><b>${m.aScore ?? ''}</b></div><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><span class="${m.winner && m.winner === m.b?.entryId ? 'won' : ''}">${esc(sideName(m.b))}</span><b>${m.bScore ?? ''}</b></div>`}<div class="tiny muted">${esc(m.roundName)}${extra}</div></div></div>`;
-  const live = `${liveM.length ? `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="font-size:17px">On the courts now</h2>${K.chip('Live', 'live', 'play')}</div>${liveM.map((m) => mrow(m)).join('')}</div>` : ''}
+  const pinsText = (m, k) => (m[`${k}Pins`] != null ? `<span class="tiny muted">${m[`${k}Pins`]}+${m[`${k}Score`] - m[`${k}Pins`]} </span>` : isBowl(v) && m[k]?.handicap ? `<span class="tiny muted">+${m[k].handicap}</span>` : '');
+  const mrow = (m, extra = '') => `<div class="ob-prow"><span class="ob-pcourt">${esc(m.table || '')}</span><div style="flex:1;min-width:0">${m.heat ? `<div>${esc((m.result || m.heat.map((p) => p.entryId)).map((id) => m.heat.find((p) => p.entryId === id)?.name).join(', '))}</div>` : `<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><span class="${m.winner && m.winner === m.a?.entryId ? 'won' : ''}">${esc(sideName(m.a))}</span><b>${pinsText(m, 'a')}${m.aScore ?? ''}</b></div><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><span class="${m.winner && m.winner === m.b?.entryId ? 'won' : ''}">${esc(sideName(m.b))}</span><b>${pinsText(m, 'b')}${m.bScore ?? ''}</b></div>`}<div class="tiny muted">${esc(m.roundName)}${extra}</div></div></div>`;
+  const live = `${liveM.length ? `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="font-size:17px">On the ${courtWord(v, 2)} now</h2>${K.chip('Live', 'live', 'play')}</div>${liveM.map((m) => mrow(m)).join('')}</div>` : ''}
     ${nextM.length ? `<div class="card"><h2 style="font-size:17px">Up next</h2>${nextM.map((m) => mrow(m, m.wantCourt ? ` · ${esc(m.wantCourt)}` : '')).join('')}</div>` : ''}
     ${doneM.length ? `<div class="card"><h2 style="font-size:17px">Latest results</h2>${doneM.map((m) => mrow(m)).join('')}</div>` : ''}
     ${!liveM.length && !nextM.length && !doneM.length ? `<div class="card"><p class="muted" style="margin:0">${v.status === 'signup' ? 'It hasn’t started yet.' : 'Nothing on right now.'}</p></div>` : ''}`;
   const teams = `<div class="card"><h2 style="font-size:17px">${v.teamSize > 1 ? 'Teams' : 'Everyone'} · ${K.fmtN(v.count)}</h2><p class="small muted" style="margin:4px 0 8px">Tap the star to follow. It shows at the top and can ping this phone.</p>
-    ${v.entries.filter((e) => e.status === 'in').slice(0, 500).map((e) => `<div class="cup-entry">${K.person(e, 28)}<span class="spacer" style="min-width:0"><b>${esc(e.name)}</b>${e.members ? `<span class="tiny muted"> · ${esc(e.members)}</span>` : ''}</span><button class="btn sm ${follow.includes(e.entryId) ? 'amber' : 'soft'}" data-act="pFollow" data-id="${e.entryId}" aria-pressed="${follow.includes(e.entryId)}">${K.icon('star', 14)}${follow.includes(e.entryId) ? 'Following' : 'Follow'}</button></div>`).join('')}</div>`;
+    ${v.entries.filter((e) => e.status === 'in').slice(0, 500).map((e) => `<div class="cup-entry">${K.person(e, 28)}<span class="spacer" style="min-width:0"><b>${esc(e.name)}</b>${e.members ? `<span class="tiny muted"> · ${esc(e.members)}</span>` : ''}${isBowl(v) ? ` ${bowlerText(e)}` : ''}</span><button class="btn sm ${follow.includes(e.entryId) ? 'amber' : 'soft'}" data-act="pFollow" data-id="${e.entryId}" aria-pressed="${follow.includes(e.entryId)}">${K.icon('star', 14)}${follow.includes(e.entryId) ? 'Following' : 'Follow'}</button></div>`).join('')}</div>`;
   const signup = v.status === 'signup' && v.signupOpen ? `<form class="card stack" data-submit="pSignup"><h2 style="font-size:18px">Sign up</h2><p class="small muted" style="margin:0">The organizer lets each name in.</p>
-    <label class="cup-field">${v.teamSize > 1 ? 'TEAM NAME' : 'YOUR NAME'}<input class="cup-input" name="name" maxlength="60" required data-keep id="pName"></label>${v.teamSize > 1 ? '<label class="cup-field">WHO IS ON IT<input class="cup-input" name="members" maxlength="200" data-keep id="pMembers"></label>' : ''}<button class="btn primary" type="submit">Sign up</button><p class="form-error" role="alert"></p></form>` : '';
+    <label class="cup-field">${v.teamSize > 1 ? 'TEAM NAME' : 'YOUR NAME'}<input class="cup-input" name="name" maxlength="60" required data-keep id="pName"></label>${v.teamSize > 1 ? '<label class="cup-field">WHO IS ON IT<input class="cup-input" name="members" maxlength="200" data-keep id="pMembers"></label>' : ''}${isBowl(v) ? '<label class="cup-field">YOUR AVERAGE (IF YOU KNOW IT)<input class="cup-input" name="avg" type="number" min="0" max="300" inputmode="numeric" data-keep id="pAvg"></label>' : ''}<button class="btn primary" type="submit">Sign up</button><p class="form-error" role="alert"></p></form>` : '';
   const tabs = `<nav class="ob-ptabs" aria-label="Sections">${[['live', 'Live'], ['bracket', v.format === 'groups' ? 'Groups' : v.format === 'heats' ? 'Heats' : v.format === 'robin' || v.format === 'swiss' || v.format === 'score' ? 'Standings' : 'Bracket'], ['teams', v.teamSize > 1 ? 'Teams' : 'Everyone']].map(([k, l]) => `<button data-act="pTab" data-t="${k}" class="${k === tab ? 'on' : ''}" aria-pressed="${k === tab}">${l}</button>`).join('')}</nav>`;
   const main = tab === 'live' ? live : tab === 'teams' ? teams : `<div class="card cup-bracket-card">${v.status === 'signup' ? '<p class="muted">The bracket appears when it starts.</p>' : mainHtml(v, { readonly: true })}</div>`;
   const redraw = () => renderPublic(v, code);
@@ -782,6 +917,6 @@ function renderPublic(v, code) {
       redraw();
     },
     pPing: async () => { const p = await Notification.requestPermission(); C.toast(p === 'granted' ? 'This phone will buzz when they’re up. Keep this page open.' : 'Pings are off for this browser.'); redraw(); },
-    pSignup: async (f, form) => { await C.api('POST', `/cups/public/${encodeURIComponent(code)}/signup`, { name: f.name, members: f.members }); form.reset(); C.toast('Thanks! The organizer will let you in.'); },
+    pSignup: async (f, form) => { await C.api('POST', `/cups/public/${encodeURIComponent(code)}/signup`, { name: f.name, members: f.members, avg: f.avg }); form.reset(); C.toast('Thanks! The organizer will let you in.'); },
   });
 }

@@ -661,7 +661,7 @@ function renderTv(v) {
       ${v.code && v.status !== 'done' ? `<div class="tv-join"><img src="/api/cups/${v.id}/qr.svg" alt="" width="92" height="92"><div><div class="tv-tbl" style="color:#F5C46B">${v.mode === 'open' ? 'FOLLOW ALONG ON YOUR PHONE' : 'JOIN ON YOUR PHONE'}</div><div class="tv-code">${esc(v.code)}</div><div class="tv-sub">${esc(location.host)}/${v.mode === 'open' ? 'b' : 'e'}</div></div></div>` : ''}
       <a class="btn sm ghost-light" href="/cups/${v.id}/desk" aria-label="Leave TV mode">Exit</a></div>
     <div class="tv-body"><div class="tv-bracket">${v.mode === 'open' && v.status !== 'signup' ? K.openTvBody(v) : v.status === 'signup' ? `<div class="tv-wait"><div class="tv-tbl" style="color:#F5C46B">${v.mode === 'open' ? 'IN THE BRACKET' : 'CHECKED IN'}</div><div class="cup-avs big">${v.entries.filter((e) => e.status === 'in' && e.checkedIn).map((e) => `<span>${person(e, 64)}<b>${esc(e.name)}</b></span>`).join('')}</div></div>` : bracketHtml(v, { dark: true })}</div>
-      <div class="tv-side">${ch}<div class="tv-tbl">${v.mode === 'open' ? 'ON THE COURTS' : 'AT THE TABLES'}</div>${live.map(row).join('')}${doneRows}${!live.length && !doneRows && v.status !== 'done' ? '<div class="tv-sub">Tables fill up when the cup starts.</div>' : ''}
+      <div class="tv-side">${ch}<div class="tv-tbl">${v.winMode === 'bowl' ? 'ON THE LANES' : v.mode === 'open' ? 'ON THE COURTS' : 'AT THE TABLES'}</div>${live.map(row).join('')}${doneRows}${!live.length && !doneRows && v.status !== 'done' ? '<div class="tv-sub">Tables fill up when the cup starts.</div>' : ''}
         ${v.mode === 'open' ? '' : `<div class="tv-prize">${cupSvg(3, 40)}Champion wins the Gold Cup and ${fmtN(v.prizes.first)} Moon Points</div>`}</div></div></div>`, {});
 }
 

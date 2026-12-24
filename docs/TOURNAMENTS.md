@@ -64,3 +64,14 @@ Parents and admins can make a bracket for anything (cornhole, a chili cook-off, 
 - **Big brackets:** the viewer folds early rounds, has round chips, search, zoom and a mini-map. Print and CSV export are on the bracket page.
 
 Code: `server/bracket.js` (Swiss pairing, groups, heats), `server/tournaments.js` (`mode = 'open'`), `public/open.js` (pages), tests in `test/open-brackets.test.js`.
+
+## Bowling brackets
+
+An open bracket where the match is won on pins plus handicap (`winMode: 'bowl'`). Start from the **Bowling** tile on Cups.
+
+- **Bowlers:** add them one at a time (name, average, handicap), tap family members, or paste/import `Name, average, handicap`. One bowler per entry, no teams.
+- **Handicap:** left empty, it is worked out as 90% of (220 - average), rounded down and never below 0. The organizer can change the percent and base until the start, and type a handicap for anyone at any time. Finished games keep the handicap they were bowled with.
+- **Scoring:** people type the pins knocked down (0 to 300). The handicap is added and the higher total wins. A tie asks who won the roll-off; in round robin, Swiss and groups it is a draw.
+- **Formats:** every open format except heats and the leaderboard. Seeding can be random, as typed, or by average.
+
+Code: `parseBowlers`, `handicapOf`, `setBowler` and the `bowl` branch of `resultFrom` in `server/tournaments.js`; `bowlForm` in `public/open.js`. Columns: `cups.hcp_base/hcp_pct`, `cup_entries.avg/hcp`, `cup_matches.a_pins/b_pins` (`a_score/b_score` hold the totals).

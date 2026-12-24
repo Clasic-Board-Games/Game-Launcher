@@ -231,3 +231,62 @@ test('co-organizers manage, the public page shows it without an account, and the
   assert.match(csv, /Final/);
   void db;
 });
+
+test('bowling: averages make handicaps, pins plus handicap decide it, ties go to a roll-off', () => {
+  const { T, user, cup, v } = setup();
+  assert.throws(() => T.create(user(1), { mode: 'open', name: 'X', winMode: 'bowl', format: 'score' }), /one bowler against another/);
+  assert.throws(() => T.create(user(1), { mode: 'open', name: 'X', winMode: 'bowl', names: 'Ray, 400' }), /average/);
+  const id = T.create(user(1), {
+    mode: 'open', name: 'Bowling Night', format: 'single', winMode: 'bowl', seeding: 'average', teamSize: 2,
+    bowlers: [{ userId: 2, avg: '200' }, { name: 'Mia', avg: 120, hcp: '' }, { name: '' }], names: 'Name, Average, Handicap\nRay 165\nJoe, 100, 40',
+  });
+  let view = v(id, user(1));
+  const by = (n) => v(id).entries.find((e) => e.name === n);
+  assert.deepEqual(view.entries.map((e) => [e.name, e.avg, e.handicap]).sort(), [['Bo', 200, 18], ['Joe', 100, 40], ['Mia', 120, 90], ['Ray', 165, 49]]);
+  assert.equal(view.teamSize, 1);
+  T.setBowler(id, by('Joe').entryId, { hcp: '' });
+  assert.equal(by('Joe').handicap, 108, 'an empty handicap goes back to the average');
+  T.start(cup(id));
+  assert.deepEqual(['Bo', 'Ray', 'Mia', 'Joe'].map((n) => by(n).seed), [1, 2, 3, 4], 'seeded by average');
+  const matchOf = (n) => v(id).matches.find((m) => m.round === 1 && [m.a.name, m.b.name].includes(n));
+  const scores = (m, pins) => ({ scores: { a: pins[m.a.name], b: pins[m.b.name] } });
+  // Bo bowls more pins, Joe wins with handicap.
+  let m = matchOf('Bo');
+  assert.throws(() => T.reportOpen(id, m.id, 'manager', { scores: { a: 301, b: 100 } }), /0 to 300/);
+  assert.throws(() => T.reportOpen(id, m.id, 'manager', { scores: { a: null, b: 100 } }), /both games/);
+  T.reportOpen(id, m.id, 'manager', scores(m, { Bo: 190, Joe: 101 }));
+  m = matchOf('Bo');
+  assert.equal(m.winner, by('Joe').entryId);
+  assert.deepEqual([m.aPins, m.aScore, m.bPins, m.bScore], m.a.name === 'Bo' ? [190, 208, 101, 209] : [101, 209, 190, 208]);
+  // Ray 150+49 = Mia 109+90: a roll-off.
+  m = matchOf('Ray');
+  assert.throws(() => T.reportOpen(id, m.id, 'manager', scores(m, { Ray: 150, Mia: 109 })), /roll-off/);
+  T.reportOpen(id, m.id, 'manager', { ...scores(m, { Ray: 150, Mia: 109 }), winner: by('Mia').entryId });
+  assert.equal(matchOf('Ray').winner, by('Mia').entryId);
+  // A later handicap change leaves finished games alone and counts in the final.
+  T.setBowler(id, by('Mia').entryId, { hcp: 0 });
+  assert.equal(matchOf('Ray').status, 'done');
+  assert.ok([matchOf('Ray').aScore, matchOf('Ray').bScore].every((x) => x === 199));
+  const f = ready(v(id))[0];
+  T.reportOpen(id, f.id, 'manager', scores(f, { Joe: 100, Mia: 207 }));
+  view = v(id);
+  assert.equal(view.status, 'done');
+  assert.equal(view.champion.name, 'Joe', '208 beats 207');
+  assert.match(T.exportCsv(id), /Average,Handicap/);
+});
+
+test('bowling: a handicap change while a player’s score waits is worked out again; round robin ties are draws', () => {
+  const { T, user, cup, v, clock } = setup();
+  const id = T.create(user(1), { mode: 'open', name: 'Pins', format: 'robin', winMode: 'bowl', hcpPct: 0, bowlers: [{ userId: 2 }, { name: 'Ray', hcp: 10 }, { name: 'Mia' }] });
+  T.start(cup(id));
+  const id2 = v(id, user(2)).me.entryId;
+  const m = ready(v(id, user(2))).find((x) => x.mine && [x.a.name, x.b.name].includes('Ray'));
+  T.reportOpen(id, m.id, id2, { scores: m.a.name === 'Bo' ? { a: 150, b: 145 } : { a: 145, b: 150 } });
+  T.setBowler(id, (m.a.name === 'Ray' ? m.a : m.b).entryId, { hcp: 5 });
+  clock.t += 4 * 60e3;
+  T.tick();
+  const done = v(id).matches.find((x) => x.id === m.id);
+  assert.equal(done.status, 'done');
+  assert.equal(done.draw, true);
+  assert.deepEqual([done.aScore, done.bScore], [150, 150]);
+});
