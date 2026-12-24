@@ -270,7 +270,7 @@ whole win as a `table` entry, then a `repay` entry for the 10%. The `settle` rep
 still owes) and `repaid` (what this round paid). Every wallet summary has `loan: { owed, borrowed, paid, since,
 room, limit, rate, autoRepay, min }`, and chip board rows have `owes`. Top-up and rescue work as usual while
 someone owes. The loan board is public to every casino player. Admins can add chips to any wallet from the admin
-panel's Casino chips page (reason required, kept in `casino_grants`).
+panel's Casino chips page (reason required, kept in `casino_grants`); grants are silent and write no `casino_ledger` line.
 
 The casino server keeps one in-memory view of each seated player's bank for all its tables, takes bets against
 it, and settles each finished round with one `settle` call (ref = table id + round number), retrying from its

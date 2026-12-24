@@ -217,7 +217,7 @@ test('Paper Moon Bank: borrow with 5% once, 100K limit, repay, 10% auto-repay, l
   assert.equal(c.summary(2).loan.owed, 105);
   assert.equal(c.grants()[0].reason, 'Birthday bonus');
   assert.equal(c.grants()[0].adminName, 'Ana');
-  assert.equal(c.history(2)[0].note, 'Gift from the admin: Birthday bonus');
+  assert.ok(!c.history(2).some((h) => h.reason === 'gift'), 'grants are silent: not in the player\'s own history');
 });
 
 test('Paper Moon Bank over the signed calls, and admin chip grants', async (t) => {
