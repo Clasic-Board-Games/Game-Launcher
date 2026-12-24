@@ -11,8 +11,8 @@ the after-game moment), `public/ranks/` (pictures).
 - **Points.** 100 points per level, carrying over. A ladder position is one number: Iron 4 starts at 0,
   Gold 4 at 1200, Master at 2800.
 - **What counts.** Ranked games with two or more people. Bots, guests and casual games never count.
-- **Even players:** 2 players +22 / −15; 3 players +25 / +2 / −15; 4 players +25 / +8 / −6 / −15; bigger
-  tables follow the same curve. Ties share. Up to 10 points more or less for how strong the others are.
+- **Only last place loses.** With even players: 2 players +22 / −15; 3 players +25 / +8 / −15; 4 players
+  +25 / +13 / +3 / −15; bigger tables follow the same curve. Ties share. People who left early are last. Up to 10 points more or less for how strong the others are.
 - **Losing** can cost a level, never a tier.
 - **New players** get a badge after 3 ranked games, Gold 4 at most.
 - **Grandmaster and Challenger are seats.** The best 3 Masters on a ladder are Challenger, the next 5
@@ -20,7 +20,25 @@ the after-game moment), `public/ranks/` (pictures).
 - **Before the ladder.** At start, players with 3 or more ranked games are placed from their old rating.
   This only adds people who aren't on the ladder yet. The old numbers stay in `ratings` and `skill_ratings`.
 
-There are no seasons yet.
+## Seasons
+
+A season lasts 3 months: January, April, July and October, on the site's time zone (`CASINO_TIME_ZONE`,
+then `TZ`, then America/Denver). Season 1 is everything up to March 31, 2027.
+
+When a season ends, every ladder position drops one tier at the same level (Gold 2 to Silver 2). Iron stays
+at Iron, and Master or better starts at Diamond 1. This is the one time a tier can be lost. The best badge a
+player had on each ladder they played that season is kept in `rank_seasons` and shown on their profile, and a
+note tells them once per device. `rollSeason` does this at start and every minute, and catches up if the
+server was off. `GET /api/ranks/season` says which season is on.
+
+## Rewards, feed and sound
+
+- The first time a player reaches a tier in any game (or overall), they get its avatar frame and Moon Points: Iron
+  100, Bronze 250, Silver 500, Gold 750, Platinum 1,000, Emerald 1,250, Diamond 1,500, Master 2,000, Grandmaster
+  2,500, Challenger 3,000. Lower tiers are paid with it, and nothing is paid twice, new season or not. Players
+  who were ranked before rewards existed get theirs after their next ranked game.
+- A new tier in a game goes in the family feed, once per game and season. Placement, levels and drops don't.
+- A new level plays a short chime and a new tier a fanfare, at the game volume.
 
 OpenSkill still runs underneath: it places new players and rates each mode on a game's own ladder pages.
 Games ranked by a stat (Sugar Trail, Paper Moon Casino) have no badges, and a co-op game turns them off

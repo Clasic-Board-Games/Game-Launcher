@@ -3,7 +3,7 @@ import { initFriends, attachSocket, reportPresence, topbarButton, bindTopbar, pa
 import { initAv, avRoute, clearAv, pageAudioVideo, openAvPanel, gearSvg } from './av.js';
 import { initParty, attachPartySocket, partyTopbar, bindPartyTop, clearParty } from './party.js';
 import { initRewards, loadProgress, clearProgress, levelChip, attachRewardsSocket, pageRewards, pageLocker, pagePrizes, profileLevelHtml, familyPrizeState } from './rewards.js';
-import { initRanks, attachRanksSocket, rankChip, rankHero } from './ranks.js';
+import { initRanks, attachRanksSocket, rankChip, rankHero, seasonLine, pastSeasonsHtml, seasonNotice } from './ranks.js';
 import { initCouch, attachCouchSocket, couchTopbar, bindCouchTop, setWatching, howToHtml, pageJoinTable, pageTvPair, mountFamilyTvs } from './couch.js';
 import { initCups, attachCupsSocket, pageCups, pageCupNew, pageCup, pageCupDesk, pageCupTv, pageEventCode, leaveCupPages } from './cups.js';
 import { pageOpenPublic, pageKeeper } from './open.js';
@@ -618,9 +618,10 @@ async function pagePlayer(id) {
         ${d.casino ? `<div title="Paper Moon Casino chip bank (play money)"><div class="tiny muted" style="font-weight:800">Casino chips</div><div style="font-size:24px;font-weight:800">${fmt('number', d.casino.chips)}</div>${d.casino.streak ? `<div class="tiny muted" style="font-weight:800">${d.casino.streak}-day streak</div>` : ''}</div>` : ''}
       </div></div>
     <div id="lvProfile"></div>
+    ${pastSeasonsHtml(d.pastSeasons)}
     <div class="card tight">
       <h2 style="padding:12px 14px 0">Ranks by game</h2>
-      <p class="small muted" style="margin:2px 14px 12px">Every ranked game has its own badge, from Iron 4 up to Challenger.</p>
+      <p class="small muted" style="margin:2px 14px 12px">Every ranked game has its own badge, from Iron 4 up to Challenger. ${d.season ? esc(seasonLine(d.season)) : ''}</p>
       <div class="rank-cards">${d.games.map((c) => `<a class="rank-card${c.played ? '' : ' soon'}" href="/game/${c.gameId}" style="text-decoration:none;color:inherit">
         <div class="row" style="justify-content:space-between;align-items:start;gap:8px"><h3 style="font-size:19px">${esc(c.game)}</h3><span class="badge" style="background:${c.played ? '#DDF3EF' : '#F3EADB'};color:${c.played ? '#0A4F49' : '#565B7A'}">${c.played ? `${c.played} played` : 'Not played yet'}</span></div>
         <div class="tiny muted" style="font-weight:700">${esc(c.system)}</div>
@@ -1194,6 +1195,7 @@ async function boot(path) {
     if (!S.games.length) S.games = (await api('GET', '/games').catch(() => ({ games: [] }))).games;
     document.title = brand();
     feedUnread().then(() => renderTop());
+    if (S.me.role !== 'guest') void seasonNotice(S.me.id);
   }
   // Sign-in links can carry ?next=/somewhere (the tournament check-in page uses it).
   const next = new URLSearchParams(location.search).get('next');
@@ -1214,7 +1216,7 @@ if (window.self !== window.top) {
   initFriends({ S, api, emit, esc, av, go, toast, gameById, show, games: () => S.games });
   initAv({ S, api, esc, toast, show });
   initParty({ S, emit, esc, av, go, toast, gameById, games: () => S.games, hostRoom });
-  initRanks({ esc, go, postToGame });
+  initRanks({ api, esc, go, postToGame });
   initRewards({ S, api, esc, go, toast, show, renderTop: () => renderTop(), games: () => S.games });
   initCouch({ S, api, emit, esc, av, go, toast, gameById, show });
   initCups({ S, api, esc, av, go, toast, show, renderTop: () => renderTop() });

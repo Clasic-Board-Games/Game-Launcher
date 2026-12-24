@@ -46,6 +46,15 @@ for (const [lvl, name, color] of [[60, 'Ruby', '#E11D48'], [70, 'Emerald', '#059
   FRAMES.push({ id: `frame:${name.toLowerCase()}`, kind: 'gem', color, name, slot: 'frame', unlock: { level: lvl }, art: { t: 'frame', kind: 'gem', color } });
 }
 
+// Ranked tiers (docs/RANKS.md): the first time you reach one in any game, its frame and these Moon Points.
+const RANK_REWARDS = [['iron', 'Iron', '#6B7079', 100], ['bronze', 'Bronze', '#A9531D', 250], ['silver', 'Silver', '#C6D0DE', 500], ['gold', 'Gold', '#F5B83D', 750],
+  ['platinum', 'Platinum', '#7FD6DB', 1000], ['emerald', 'Emerald', '#13824A', 1250], ['diamond', 'Diamond', '#4460D8', 1500],
+  ['master', 'Master', '#7A2FD0', 2000], ['grandmaster', 'Grandmaster', '#B81025', 2500], ['challenger', 'Challenger', '#2563EB', 3000],
+].map(([tier, name, color, points]) => ({ tier, name, points, item: `frame:rank-${tier}`, color }));
+for (const r of RANK_REWARDS) {
+  FRAMES.push({ id: r.item, kind: 'rank', color: r.color, name: `Ranked ${r.name}`, slot: 'frame', unlock: { rank: r.name }, art: { t: 'frame', kind: 'rank', color: r.color } });
+}
+
 // ---- Badges: three tiers each, earned from what you do ----
 // metric names are counters kept in player_progress.stats (server/progress.js).
 const BADGES = [
@@ -223,5 +232,5 @@ const ITEM = new Map(ALL_ITEMS.map((i) => [i.id, i]));
 
 module.exports = {
   xpToNext, levelPoints, XP, AVATARS, FRAMES, BADGES, EVENT_BADGE, TITLES, EVENTS, DAILY_QUESTS, WEEKLY_QUESTS, DAILY_COUNT, WEEKLY_COUNT,
-  STREAK_MILESTONES, familyGoalTarget, FAMILY_GOAL_REWARD, COSMETICS, CHIP_BUNDLES, ALL_ITEMS, ITEM, GAME_ITEMS,
+  RANK_REWARDS, STREAK_MILESTONES, familyGoalTarget, FAMILY_GOAL_REWARD, COSMETICS, CHIP_BUNDLES, ALL_ITEMS, ITEM, GAME_ITEMS,
 };

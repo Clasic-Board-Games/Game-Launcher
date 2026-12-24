@@ -49,6 +49,11 @@ function createApp({
   const db = openDb(dbFile);
   const games = loadGames(gamesDir, { log });
   ranks.seed(db, games);
+  ranks.rollSeason(db);
+  const seasonTimer = setInterval(() => {
+    try { if (ranks.rollSeason(db)) log.log?.('[ranks] a new season started'); } catch (e) { log.error('[ranks] could not start the season', e); }
+  }, 60e3);
+  seasonTimer.unref();
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
@@ -69,7 +74,7 @@ function createApp({
   // The sync API external games call (player tokens, settings, stats, results). See docs/LAUNCHER_SYNC.md.
   // Couch play (TVs, guest passes, the What's next? vote): docs/COUCH.md. Made once sockets exist, below.
   let couch = null;
-  app.use('/api/v1', createSyncApi({ db, games, tokens, casino, progress, log, getIo: () => io, tvPlayer: (sub) => couch?.tvPlayer(sub) || null }));
+  app.use('/api/v1', createSyncApi({ db, games, tokens, casino, progress, feed, log, getIo: () => io, tvPlayer: (sub) => couch?.tvPlayer(sub) || null }));
   // Auto-update: the updater container asks who is playing and reports updates here
   // (internal network only, UPDATER_SECRET). See docs/AUTO_UPDATE.md.
   let io = null;
@@ -142,7 +147,7 @@ function createApp({
   party = createParty({ io, db, games, rooms: roomManager.rooms, friends, voice: partyVoice, log });
   const load = createLoadMonitor({ dataDir: defaultDataDir(dbFile), games, io, rooms: roomManager.rooms });
   adminApi = createAdmin({ db, games, io, rooms: roomManager.rooms, friends, load, updates, casino, secureCookies, adminPassword });
-  server.on('close', () => { load.stop(); tournaments.stop(); cars.stop(); });
+  server.on('close', () => { clearInterval(seasonTimer); load.stop(); tournaments.stop(); cars.stop(); });
   return { app, server, io, db, games, tokens, roomManager, friends, party, load, hub, updates, progress, casino, couch, feed, tournaments, cars };
 }
 

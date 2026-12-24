@@ -399,6 +399,15 @@ function createApi({ db, games, tokens, casino = createCasino({ db }), secureCoo
       .map((t) => ({ ...t, seats: t.seats.map((s) => ({ ...s, rank: badge(games.get(t.gameId), s.id) })) })) });
   });
 
+  // Rank seasons (docs/RANKS.md): the one running now, and a player's best badges from the ones that ended.
+  const seasonInfo = () => { const n = ranks.currentSeason(db) ?? ranks.seasonAt(); return { number: n, endsOn: ranks.seasonEnds(n) }; };
+  const pastSeasons = (userId) => ranks.pastSeasons(db, userId)
+    .map((s) => ({ ...s, games: s.games.map((x) => ({ ...x, game: games.get(x.gameId)?.manifest.name || x.gameId })) }));
+  api.get('/ranks/season', auth.requireUser, (req, res) => {
+    const season = seasonInfo();
+    res.json({ ...season, last: pastSeasons(req.user.id).find((s) => s.season === season.number - 1) || null });
+  });
+
   api.get('/players/:id', auth.requireUser, (req, res) => {
     const u = db.prepare(`SELECT u.*, f.name AS family_name FROM users u JOIN families f ON f.id = u.family_id WHERE u.id = ?`).get(Number(req.params.id));
     if (!u || u.status !== 'active') return bad(res, 'No such player.', 404);
@@ -419,6 +428,7 @@ function createApi({ db, games, tokens, casino = createCasino({ db }), secureCoo
     res.json({ player: { ...auth.publicUser(u), familyName: u.family_name }, played, wins, winRate: played ? Math.round((wins / played) * 100) : null,
       overall, overallPosition: position || null, overallOf: everyone.length || null,
       sameFamily: u.family_id === req.user.family_id, games: cards,
+      season: seasonInfo(), pastSeasons: pastSeasons(u.id),
       // Paper Moon Casino bank, when both of you can see the casino and they have played.
       casino: casinoAllowed(req.user) && casinoAllowed(u) ? (db.prepare('SELECT chips, streak FROM casino_wallets WHERE user_id = ?').get(u.id) || null) : null,
       recent: stats.recentMatches(db, null, games, 8, { userId: u.id }) });

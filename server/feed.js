@@ -1,6 +1,6 @@
 'use strict';
 // Family feed (docs/TOURNAMENTS.md, "Family feed"). The good news from every game, posted by itself:
-// cup results, level-ups, gold badges, family records, win streaks and first wins in a game.
+// cup results, level-ups, new rank tiers, gold badges, family records, win streaks and first wins in a game.
 // Never losses, never chip counts. People answer with six fixed reactions and nothing else:
 // no comments, no typing. Parents can hide a kid's posts or switch off a kid's reactions.
 const express = require('express');
@@ -8,12 +8,13 @@ const auth = require('./auth');
 const { linkedFamilyIds } = require('./relatives');
 
 const REACTIONS = ['love', 'cheer', 'fire', 'ha', 'wow', 'gg'];
-const KINDS = ['cup', 'table-cup', 'cup-open', 'level', 'badge', 'record', 'streak', 'first-win'];
+const KINDS = ['cup', 'table-cup', 'cup-open', 'level', 'rank', 'badge', 'record', 'streak', 'first-win'];
 // Which kinds each filter shows.
 const FILTERS = {
   all: KINDS,
   cups: ['cup', 'table-cup', 'cup-open'],
   levels: ['level'],
+  ranks: ['rank'],
   badges: ['badge'],
   records: ['record'],
   wins: ['streak', 'first-win'],

@@ -41,6 +41,10 @@ XP comes from `server/rooms.js` (built-in games) and the sync API `POST /matches
 - Family goal: games this week with 2+ of the family (target 8 per member, 10 to 40). Everyone in the family
   gets 2,000 Moon Points, the Hearth Bear avatar and the next "Family goal" cosmetic.
 
+## Ranked tiers
+
+Reaching a new rank tier pays its frame and Moon Points once per player: see [RANKS.md](RANKS.md).
+
 ## Badges and titles
 
 13 badges with bronze/silver/gold tiers (wins, games tried, family games, card games, dice games, streak,

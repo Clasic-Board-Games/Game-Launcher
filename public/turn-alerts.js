@@ -93,6 +93,23 @@ export function playMine(s = turnSettings(), g = 1, pack = s.turnPack) {
   if (pack === 'knock') { knock(s, 0, g, 1400); knock(s, 0.17, g, 1400); tone(s, 0.4, 880, 0.5, 'sine', g * 0.5); }
 }
 
+/**
+ * The rank-up sound (ranks.js): a short chime for a new level, a longer fanfare for a new tier.
+ * It follows the game volume, not the turn sound settings.
+ */
+export function playRankUp(big) {
+  const s = { turnVolume: 100, gameVolume: turnSettings().gameVolume };
+  if (!big) {
+    [523.25, 659.25, 783.99].forEach((f, i) => tone(s, i * 0.09, f, 0.4, 'triangle', 0.5));
+    tone(s, 0.27, 1046.5, 1.1, 'sine', 0.55); tone(s, 0.27, 2093, 0.6, 'sine', 0.12);
+    return;
+  }
+  // Three quick calls, then a held chord with sparkles on top.
+  [[0, 392], [0.15, 392], [0.3, 523.25]].forEach(([at, f]) => { tone(s, at, f, 0.32, 'triangle', 0.55); tone(s, at, f / 2, 0.32, 'sine', 0.35); });
+  [261.63, 523.25, 659.25, 783.99, 1046.5].forEach((f) => tone(s, 0.55, f, 2.2, 'triangle', 0.3));
+  [1318.5, 1568, 2093, 2637].forEach((f, i) => tone(s, 0.8 + i * 0.12, f, 0.7, 'sine', 0.16));
+}
+
 /** The soft cue for someone else's turn. */
 export function playOther(s = turnSettings()) {
   const p = s.turnPack;
