@@ -5,6 +5,7 @@ const stats = require('./stats');
 const { publicManifest, showcaseEntry } = require('./games');
 const { tx, ensureAdmin } = require('./db');
 const skill = require('./skill');
+const library = require('./library');
 const { SHARED_DEFAULTS } = require('./sync');
 const { createCasino, casinoAllowed, isCasinoGame } = require('./casino');
 
@@ -284,11 +285,46 @@ function createApi({ db, games, tokens, casino = createCasino({ db }), secureCoo
   // ---- Games, stats, leaderboards ------------------------------------------
   // Kid accounts without the parent switch don't see the casino at all.
   const visible = (user, g) => !isCasinoGame(g.manifest) || casinoAllowed(user);
-  api.get('/games', auth.requireUser, (req, res) => {
-    const list = [...games.values()].filter((g) => visible(req.user, g)).map((g) => ({ ...publicManifest(g.manifest), recentUpdate: updates?.recentFor(g.manifest.id) || null }));
+  const gameList = (user) => {
+    const list = [...games.values()].filter((g) => visible(user, g)).map((g) => ({ ...publicManifest(g.manifest), recentUpdate: updates?.recentFor(g.manifest.id) || null }));
     const order = { live: 0, beta: 1, 'coming-soon': 2 };
-    list.sort((a, b) => order[a.status] - order[b.status] || a.name.localeCompare(b.name));
-    res.json({ games: list });
+    return list.sort((a, b) => order[a.status] - order[b.status] || a.name.localeCompare(b.name));
+  };
+  api.get('/games', auth.requireUser, (req, res) => {
+    res.json({ games: gameList(req.user) });
+  });
+
+  // ---- Library: favorites, recently played, family plays and the family pick (server/library.js)
+  api.get('/library', auth.requireUser, (req, res) => {
+    const list = gameList(req.user);
+    const seen = new Set(list.map((g) => g.id));
+    const plays = library.familyPlays(db, req.user.family_id);
+    res.json({
+      favorites: library.favorites(db, req.user.id).filter((id) => seen.has(id)),
+      recent: library.recent(db, req.user.id).filter((r) => seen.has(r.gameId)),
+      plays: Object.fromEntries(Object.entries(plays).filter(([id]) => seen.has(id))),
+      pick: library.familyPick(db, req.user.family_id, list, plays),
+      canPick: req.user.role === 'parent',
+    });
+  });
+
+  api.put('/library/favorites/:id', auth.requireUser, (req, res) => {
+    const g = games.get(req.params.id);
+    if (!g || !visible(req.user, g)) return bad(res, 'No such game.', 404);
+    library.setFavorite(db, req.user.id, g.manifest.id, req.body?.on !== false);
+    res.json({ favorites: library.favorites(db, req.user.id) });
+  });
+
+  // Parents pin the family pick of the week; gameId null goes back to the automatic pick.
+  api.put('/library/pick', auth.requireUser, (req, res) => {
+    if (req.user.role !== 'parent') return bad(res, 'Only a parent can pick the family game of the week.', 403);
+    const id = req.body?.gameId ?? null;
+    if (id !== null) {
+      const g = games.get(String(id));
+      if (!g || !g.manifest.playable || !visible(req.user, g)) return bad(res, 'Pick a game the family can play.', 400);
+    }
+    library.setFamilyPick(db, req.user.family_id, req.user.id, id === null ? null : String(id));
+    res.json({ pick: library.familyPick(db, req.user.family_id, gameList(req.user)) });
   });
 
   api.get('/games/:id', auth.requireUser, (req, res) => {
@@ -301,6 +337,9 @@ function createApi({ db, games, tokens, casino = createCasino({ db }), secureCoo
       // Every player on the site, and the same board for just your family.
       leaderboard: stats.leaderboard(db, g.manifest, null),
       familyLeaderboard: stats.leaderboard(db, g.manifest, req.user.family_id),
+      // Extra boards the manifest asks for (leaderboard.boards), each sorted its own way, everyone on the site.
+      boards: (g.manifest.leaderboard.boards || []).map((b) => ({ key: b.key, label: b.label,
+        board: stats.leaderboard(db, { ...g.manifest, leaderboard: { ...g.manifest.leaderboard, sortBy: b.sortBy || g.manifest.leaderboard.sortBy, columns: b.columns || g.manifest.leaderboard.columns } }, null) })),
       // Families ranked by the average of their best players (stats.familyBoard).
       families: stats.familyBoard(db, g.manifest),
       myFamily: { id: fam.id, name: fam.name },
@@ -395,9 +434,15 @@ function createApi({ db, games, tokens, casino = createCasino({ db }), secureCoo
     const g = games.get(req.params.id);
     if (!g || g.manifest.kind !== 'external' || !visible(req.user, g)) return bad(res, 'No such game.', 404);
     if (!g.manifest.playable) return bad(res, 'That game is not set up yet.', 409);
+    // ?watch: open a friend's table from a spectator seat (Watch button, docs/COUCH.md). Everyone at
+    // the table must allow it (their watch setting); the game then joins as a spectator.
+    const watch = typeof req.body?.watch === 'string' ? req.body.watch.slice(0, 80) : '';
+    if (watch && !(g.manifest.watch && live.friends?.canWatchTable(req.user, g.manifest.id, watch))) {
+      return bad(res, "You can't watch that table. It may have ended, or the players only let family watch.", 403);
+    }
     const token = tokens.issue(req.user, g.manifest.id);
     db.prepare('INSERT INTO game_launches (user_id, game_id, at) VALUES (?, ?, ?)').run(req.user.id, g.manifest.id, Date.now());
-    res.json({ url: `${g.manifest.external.url}/#lt=${encodeURIComponent(token)}`, expiresIn: tokens.ttlSeconds });
+    res.json({ url: `${g.manifest.external.url}/#lt=${encodeURIComponent(token)}${watch ? `&watch=${encodeURIComponent(watch)}` : ''}`, expiresIn: tokens.ttlSeconds });
   });
 
   // Audio & video settings shared by every game (public/av.js; games read them through the sync API

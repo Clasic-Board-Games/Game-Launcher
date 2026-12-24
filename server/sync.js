@@ -39,7 +39,7 @@ function signatureOk(header, rawBody, secret) {
   return crypto.timingSafeEqual(want, Buffer.from(m[2], 'hex'));
 }
 
-function createSyncApi({ db, games, tokens, casino = createCasino({ db }), progress = null, log = console }) {
+function createSyncApi({ db, games, tokens, casino = createCasino({ db }), progress = null, log = console, tvPlayer = () => null }) {
   const api = express.Router();
   const external = () => [...games.values()].filter((g) => g.manifest.kind === 'external');
 
@@ -74,6 +74,9 @@ function createSyncApi({ db, games, tokens, casino = createCasino({ db }), progr
     if (!h.startsWith('Bearer ')) return bad(res, 'Sign in again.', 401);
     let claims;
     try { claims = tokens.verify(h.slice(7)); } catch { return bad(res, 'Sign in again.', 401); }
+    // A paired TV (docs/COUCH.md) watches tables with its own token: no account, nothing saved.
+    const tv = /^tv-\d+$/.test(String(claims.sub)) ? tvPlayer(claims.sub) : null;
+    if (tv && gameOf(claims.aud)) { req.player = tv; req.tokenGame = claims.aud; return next(); }
     const user = db.prepare(`SELECT * FROM users WHERE id = ? AND status = 'active'`).get(Number(claims.sub));
     if (!user || user.disabled || !gameOf(claims.aud)) return bad(res, 'Sign in again.', 401);
     if (isCasinoGame(gameOf(claims.aud).manifest) && !casinoAllowed(user)) return bad(res, 'A parent needs to switch the casino on for you.', 403);
@@ -93,6 +96,21 @@ function createSyncApi({ db, games, tokens, casino = createCasino({ db }), progr
       try { Object.assign(me, progress.gameLook(req.player.id, req.tokenGame)); } catch (e) { log.warn('[sync] progress look', e.message); }
     }
     res.json(me);
+  });
+
+  // What other players at the table have on (levels, titles, avatars, cosmetics), for drawing their pieces.
+  // ?ids=1,2,3 (up to 20). Players the launcher doesn't know are left out. docs/LAUNCHER_SYNC.md "Levels and cosmetics".
+  api.get('/looks', player, (req, res) => {
+    const ids = [...new Set(String(req.query.ids || '').split(',').map((x) => x.trim()).filter((x) => /^\d+$/.test(x)))].slice(0, 20);
+    const looks = {};
+    for (const id of ids) {
+      const u = db.prepare("SELECT * FROM users WHERE id = ? AND status = 'active'").get(Number(id));
+      if (!u) continue;
+      const one = { id: String(u.id), displayName: u.name, color: u.color, avatar: avatarUrl(u) };
+      if (progress) { try { Object.assign(one, progress.gameLook(u.id, req.tokenGame)); } catch (e) { log.warn('[sync] looks', e.message); } }
+      looks[id] = one;
+    }
+    res.json({ looks });
   });
 
   // Settings: `shared` is used by every game (mic, camera, volume); `game` belongs to one game.
@@ -121,6 +139,7 @@ function createSyncApi({ db, games, tokens, casino = createCasino({ db }), progr
     if (!game) return;
     const { shared, game: g } = req.body || {};
     if ((shared !== undefined && !plainObject(shared)) || (g !== undefined && !plainObject(g))) return bad(res, 'shared and game must be objects.');
+    if (req.player.isTv) return res.json(settingsFor(req.player.id, game)); // a TV keeps nothing
     const next = { shared: { ...readScope(req.player.id, 'shared'), ...(shared || {}) }, game: { ...readScope(req.player.id, game), ...(g || {}) } };
     if (JSON.stringify(next).length > MAX_SETTINGS_BYTES) return bad(res, 'Settings are too large.', 413);
     tx(db, () => {
@@ -207,9 +226,10 @@ function createSyncApi({ db, games, tokens, casino = createCasino({ db }), progr
 
     // Rating order: people who left early count as last.
     const lastPlace = Math.max(0, ...humans.map((h) => h.place)) + 1;
-    const rated = humans.map((h) => ({ userId: h.user.id, place: h.seat.leftEarly ? lastPlace : h.place }));
+    // Guest passes (docs/COUCH.md) play, but never count on ladders.
+    const rated = humans.filter((h) => h.user.role !== 'guest').map((h) => ({ userId: h.user.id, place: h.seat.leftEarly ? lastPlace : h.place }));
     const bestPlace = Math.min(...humans.map((h) => h.place));
-    const rateIt = !!r.ranked && humans.length >= 2;
+    const rateIt = !!r.ranked && rated.length >= 2;
     const endedAt = Date.parse(r.endedAt) || Date.now();
     const startedAt = Date.parse(r.startedAt) || endedAt;
 
@@ -271,7 +291,7 @@ function createSyncApi({ db, games, tokens, casino = createCasino({ db }), progr
       try {
         const got = progress.recordMatch({
           gameId: id, ref: key, startedAt, endedAt,
-          players: humans.map((h) => ({ userId: h.user.id, place: h.place, leftEarly: !!h.seat.leftEarly, bots: r.seats.filter((s) => s.bot).length })),
+          players: humans.filter((h) => h.user.role !== 'guest').map((h) => ({ userId: h.user.id, place: h.place, leftEarly: !!h.seat.leftEarly, bots: r.seats.filter((s) => s.bot).length })),
         });
         xp = Object.entries(got).map(([uid, v]) => ({ playerId: String(uid), gained: v.gained, level: v.level, levelsReached: v.levelsReached, breakdown: v.breakdown }));
       } catch (e) { log.error('[sync] could not record XP', e); }

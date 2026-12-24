@@ -3,6 +3,11 @@ import { initFriends, attachSocket, reportPresence, topbarButton, bindTopbar, pa
 import { initAv, avRoute, clearAv, pageAudioVideo, openAvPanel, gearSvg } from './av.js';
 import { initParty, attachPartySocket, partyTopbar, bindPartyTop, clearParty } from './party.js';
 import { initRewards, loadProgress, clearProgress, levelChip, attachRewardsSocket, pageRewards, pageLocker, pagePrizes, profileLevelHtml, familyPrizeState } from './rewards.js';
+import { initCouch, attachCouchSocket, couchTopbar, bindCouchTop, setWatching, howToHtml, pageJoinTable, pageTvPair, mountFamilyTvs } from './couch.js';
+import { initCups, attachCupsSocket, pageCups, pageCupNew, pageCup, pageCupDesk, pageCupTv, pageEventCode, leaveCupPages } from './cups.js';
+import { pageOpenPublic, pageKeeper } from './open.js';
+import { initFeed, pageFeed, feedUnread } from './feed.js';
+import { initLibrary, pageLibrary } from './library.js';
 import { initPeople, pagePlayers, pageRelativeInvite, loadRelatives, relativesMain, relativesForm, relativesHandlers, presetLink, mountLobbies } from './people.js';
 const S = {
   me: null, family: null, colors: [], hasFamilies: true, progress: null, looks: {},
@@ -112,6 +117,10 @@ $view.addEventListener('submit', async (e) => {
     if (btn) btn.disabled = false;
   }
 });
+$view.addEventListener('input', (e) => {
+  const el = e.target.closest('[data-input]');
+  if (el && handlers[el.dataset.input]) handlers[el.dataset.input](el, e);
+});
 $view.addEventListener('change', (e) => {
   const el = e.target.closest('[data-change]');
   if (el && handlers[el.dataset.change]) handlers[el.dataset.change](el, e);
@@ -136,6 +145,9 @@ function go(path, { replace = false } = {}) {
 const routes = [
   [/^\/join\/([^/]+)$/, (m) => pageInvite(m[1]), { public: true }],
   [/^\/join$/, () => pageJoinCode(), { public: true }],
+  [/^\/j$/, () => pageJoinTable(''), { public: true }],
+  [/^\/j\/([A-Za-z0-9]{4,6})$/, (m) => pageJoinTable(m[1]), { public: true }],
+  [/^\/tv\/pair$/, () => pageTvPair()],
   [/^\/relatives\/([^/]+)$/, (m) => pageRelativeInvite(m[1]), { public: true }],
   [/^\/$/, () => pageLibrary()],
   [/^\/game\/([a-z0-9-]+)$/, (m) => pageGame(m[1])],
@@ -151,13 +163,24 @@ const routes = [
   [/^\/settings\/audio-video$/, () => pageAudioVideo()],
   [/^\/friends$/, () => pageFriends()],
   [/^\/room\/([A-Za-z0-9]+)$/, (m) => pageRoom(m[1].toUpperCase())],
+  [/^\/cups$/, () => pageCups()],
+  [/^\/cups\/new$/, () => pageCupNew()],
+  [/^\/cups\/(\d+)$/, (m) => pageCup(Number(m[1])), { public: true }],
+  [/^\/cups\/(\d+)\/desk$/, (m) => pageCupDesk(Number(m[1]))],
+  [/^\/cups\/(\d+)\/tv$/, (m) => pageCupTv(Number(m[1]))],
+  [/^\/b\/([A-Za-z0-9]+)$/, (m) => pageOpenPublic(m[1].toUpperCase()), { public: true }],
+  [/^\/k\/([A-Za-z0-9_-]+)$/, (m) => pageKeeper(m[1]), { public: true }],
+  [/^\/e$/, () => pageEventCode(''), { public: true }],
+  [/^\/e\/([A-Za-z0-9]+)$/, (m) => pageEventCode(m[1].toUpperCase()), { public: true }],
+  [/^\/feed$/, () => pageFeed()],
 ];
 
 async function route() {
   const path = location.pathname;
   // Leaving a game page: drop the playing layout, and close an in-launcher game unless we're on its room.
-  document.body.classList.remove('playing', 'phone-play', 'phone-top');
+  document.body.classList.remove('playing', 'phone-play', 'phone-top', 'cup-guest');
   S.playingGame = null;
+  leaveCupPages();
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   if (S.playOpen && path !== `/room/${S.roomCode}`) { closePlay(); S.autoOpen = false; }
   for (const [re, fn, opts] of routes) {
@@ -186,11 +209,14 @@ function renderTop() {
       <a href="/"${on(p === '/' || p.startsWith('/game/') || p.startsWith('/room/'))}>Library</a>
       <a href="/players"${on(p.startsWith('/players'))}>Players</a>
       <a href="/rankings"${on(p === '/rankings')}>Rankings</a>
+      <a href="/cups"${on(p.startsWith('/cups'))}>Cups</a>
+      <a href="/feed"${on(p === '/feed')}>Feed${S.feedUnread ? `<span class="nav-dot" aria-label="${S.feedUnread} new">${S.feedUnread > 9 ? '9+' : S.feedUnread}</span>` : ''}</a>
       <a href="/family"${on(p === '/family')}>Family</a>
       ${S.me.admin ? '<a href="/admin">Admin</a>' : ''}
     </nav>
     ${S.playingGame ? `<span class="playing-chip">Playing ${esc(S.playingGame.name)}</span>
       <button type="button" class="fs-btn av-top-btn" id="gameAvBtn" aria-label="Audio and video settings" title="Audio and video settings">${gearSvg(18)}<span class="label">Audio &amp; video</span></button>
+      ${couchTopbar()}
       <button type="button" class="fs-btn" id="gameFsBtn">Full screen</button>` : ''}
     ${partyTopbar()}
     ${topbarButton()}
@@ -199,6 +225,7 @@ function renderTop() {
   </div>`;
   bindTopbar();
   bindPartyTop();
+  bindCouchTop();
   const avBtn = document.getElementById('gameAvBtn');
   if (avBtn) avBtn.onclick = () => openAvPanel();
   const fs = document.getElementById('gameFsBtn');
@@ -385,65 +412,7 @@ function pageJoinCode(isKid = false) {
   });
 }
 
-// ---------- library ----------
-async function pageLibrary() {
-  const [{ games }, { matches }, fam] = await Promise.all([api('GET', '/games'), api('GET', '/recent'), api('GET', '/family')]);
-  S.games = games;
-  const featured = games.find((g) => g.playable) || games[0];
-  const live = games.filter((g) => g.playable).length;
-  const winnerOf = (m) => m.players.find((p) => p.winner) || m.players[0];
-  show(`
-    ${featured ? `<section class="hero">
-      <div class="hero-text">
-        <span class="pill">${featured.status === 'live' ? 'Featured' : featured.status === 'beta' ? 'Family beta' : 'Coming soon'}</span>
-        <h1>${esc(featured.name)}</h1>
-        <p>${esc(featured.tagline || featured.description || '')}</p>
-        <div class="row" style="margin-top:6px">
-          ${featured.playable ? `<button class="btn amber" data-act="host" data-game="${featured.id}">${featured.kind === 'external' ? 'Play' : 'Host a game'}</button>` : ''}
-          <a class="btn ghost-light" href="/game/${featured.id}">Stats and leaderboard</a>
-        </div>
-      </div>
-      <div class="hero-art" style="background:${cover(featured)}" aria-hidden="true"></div>
-    </section>` : ''}
-    <div class="two-up">
-      <div class="card">
-        <h2 style="margin-bottom:10px">Recent family games</h2>
-        ${matches.length ? matches.slice(0, 5).map((m) => { const w = winnerOf(m); return `<div class="list-row">${av(w)}
-          <div style="flex:1"><div style="font-weight:800">${esc(w.name)} won ${esc(m.game)}</div><div class="tiny muted">${relDate(m.endedAt)} · ${m.players.length} player${m.players.length === 1 ? '' : 's'}${m.summary?.text ? ' · ' + esc(m.summary.text) : ''}</div></div></div>`; }).join('')
-          : '<p class="muted">No games yet. Host one and the results show up here.</p>'}
-      </div>
-      <div class="card stack">
-        <div class="row" style="justify-content:space-between"><h2>Friends</h2><span class="small" style="font-weight:800;color:#166534" id="friendsCardCount"></span></div>
-        <div id="friendsCard" class="stack" style="gap:4px"></div>
-        <a class="btn sm outline" href="/friends" style="align-self:flex-start">All friends</a>
-      </div>
-      <div class="card stack">
-        <h2>Family</h2>
-        <p class="muted" style="margin:0">${fam.members.length} member${fam.members.length === 1 ? '' : 's'}${fam.invites.length ? ` · ${fam.invites.length} invite${fam.invites.length === 1 ? '' : 's'} pending` : ''}${fam.pending.length ? ` · ${fam.pending.length} waiting for approval` : ''}</p>
-        <div class="row" style="gap:8px">${fam.members.map((m) => `<a href="/players/${m.id}" title="${esc(m.name)}">${av(m)}</a>`).join('')}</div>
-        <form class="join-box" data-submit="joinRoom" style="margin-top:6px">
-          <label class="sr-only" for="joinCode">Room code</label>
-          <input id="joinCode" name="code" placeholder="Room code" maxlength="8" required>
-          <button class="btn sm dark" type="submit">Join a room</button>
-        </form>
-        <a class="btn sm outline" href="/family" style="align-self:flex-start">Invite family</a>
-      </div>
-    </div>
-    <div id="lobbyStrip"></div>
-    <div class="section-head"><div><h2>Game library</h2><p class="muted" style="margin:4px 0 0">${games.length ? `${live} game${live === 1 ? '' : 's'} ready to play. ` : ''}Every game gets stats, ranks and invites automatically.</p></div></div>
-    ${games.length ? '' : '<div class="card"><h3 style="font-size:20px">No games yet</h3><p class="muted" style="margin:6px 0 0">Games show up here once they are added to the launcher. New ones are on the way.</p></div>'}
-    <div class="grid-games">${games.map((g) => `<article class="game-card">
-      <div class="game-cover" style="background:${g.playable ? cover(g) : `${cover(g)}`};${g.playable ? '' : 'filter:saturate(.55)'}"><span class="badge" style="background:${g.playable ? '#FDE7C7' : '#FFFFFF'};color:${g.playable ? '#8A4B05' : '#565B7A'}">${g.status === 'coming-soon' ? 'Coming soon' : g.status === 'beta' ? 'Family beta' : 'Live'}</span>${updateBadge(g)}</div>
-      <div class="game-body"><h3 class="game-title">${gameIcon(g, 32)}${esc(g.name)}</h3><p class="small muted" style="margin:0">${esc(gameMeta(g))}</p>${whatsNew(g)}
-        ${g.playable && !g.casino ? `<div data-lobby-for="${esc(g.id)}"></div>` : ''}
-        <div class="row" style="margin-top:auto;gap:8px">${g.playable ? `<button class="btn sm primary" data-act="host" data-game="${g.id}">Play</button>` : ''}<a class="btn sm soft" href="/game/${g.id}">${g.playable ? 'Stats' : 'Details'}</a></div>
-      </div></article>`).join('')}</div>`, {
-    host: (el) => hostRoom(el.dataset.game),
-    joinRoom: async (f) => go(`/room/${f.code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '')}`),
-  });
-  refreshFriends();
-  mountLobbies();
-}
+// ---------- library: public/library.js ----------
 
 // "New" for a week after a game first goes live, "Updated" for three days after an
 // update (both set by the auto-updater, docs/AUTO_UPDATE.md).
@@ -493,6 +462,7 @@ async function pageGame(id) {
       <a class="btn outline" href="/family">Invite someone to play</a></div></div>
     ${g.description ? `<p style="max-width:760px;margin:-6px 0 22px;line-height:1.5">${esc(g.description)}</p>` : ''}
     <div class="stat-tiles">${tiles.map((t) => `<div class="stat-tile"><div class="k">${esc(t.k)}</div><div class="v">${t.v}</div></div>`).join('')}</div>
+    ${g.howToPlay?.steps?.length ? `<details class="card stack couch-howto"${d.me?.played ? '' : ' open'}><summary><h2 style="display:inline">How to play</h2></summary>${howToHtml(g)}</details>` : ''}
     ${g.playable ? `<section class="card stack game-lobby" id="gameLobby" data-game="${esc(g.id)}" style="margin-bottom:20px"></section>` : ''}
     <div class="split">
       <div class="main stack">
@@ -502,10 +472,12 @@ async function pageGame(id) {
             <button class="tab" role="tab" data-act="lbTab" data-tab="all" aria-selected="true">Everyone</button>
             <button class="tab" role="tab" data-act="lbTab" data-tab="family" aria-selected="false">${esc(d.myFamily.name)}</button>
             <button class="tab" role="tab" data-act="lbTab" data-tab="families" aria-selected="false">Families</button>
+            ${(d.boards || []).map((b) => `<button class="tab" role="tab" data-act="lbTab" data-tab="board-${esc(b.key)}" aria-selected="false">${esc(b.label)}</button>`).join('')}
           </div>
           <div data-lb="all">${playerBoard(d.leaderboard, g, true)}</div>
           <div data-lb="family" hidden>${playerBoard(d.familyLeaderboard, g, false)}</div>
           <div data-lb="families" hidden>${familyBoardTable(d.families, g.ranking.label, d.myFamily.id)}</div>
+          ${(d.boards || []).map((b) => `<div data-lb="board-${esc(b.key)}" hidden>${playerBoard(b.board, g, true)}</div>`).join('')}
         </div>
         ${d.ladders ? `<div class="card tight"><h2 style="padding:12px 14px 0">Ladders</h2>
           <p class="small muted" style="margin:2px 14px 8px">Ranked games with two or more people move these ratings. Each ladder is rated separately. Everyone on the site, top 20.</p>
@@ -693,6 +665,7 @@ async function pageFamily(lastInvite) {
   // Only offer the kids' casino switch when this launcher has a casino.
   if (parent && S.casinoTile === undefined) S.casinoTile = (await api('GET', '/games').catch(() => ({ games: [] }))).games.some((g) => g.casino);
   const hub = parent ? await api('GET', '/hub/link').catch(() => null) : null;
+  const cars = parent ? await api('GET', '/cars').catch(() => null) : null;
   const memberRow = (m) => `<div class="member">${av(m)}
     <div style="flex:1 1 160px"><div style="font-weight:800;font-size:17px">${esc(m.name)}${m.id === S.me.id ? ' (you)' : ''}</div><div class="small muted">${esc(roleLabel[m.role])}</div></div>
     <a class="btn sm soft" href="/players/${m.id}">Stats</a>
@@ -740,7 +713,9 @@ async function pageFamily(lastInvite) {
           <p class="form-error" role="alert"></p>
           <button class="btn primary" type="submit">Add kid</button>
         </form>` : ''}
+        <div id="familyTvs"></div>
         ${parent ? hubCard(hub) : ''}
+        ${parent ? carsCard(cars) : ''}
         ${fam.family.code ? `<div class="code-box">Family code <span class="code">${esc(fam.family.code)}</span><br>Kids use it to sign in. New people can use it at <a href="/join">/join</a> to sign up, then a parent approves them.</div>` : ''}
       </aside>
     </div>`, {
@@ -768,7 +743,28 @@ async function pageFamily(lastInvite) {
     copyText: (el) => copy(el.dataset.text),
     hubConnect: async (f) => { const r = await api('POST', '/hub/link', f); toast(`Connected to Family Hub. Key ${esc(r.fingerprint)}`); await pageFamily(); },
     hubDisconnect: async () => { await api('DELETE', '/hub/link'); toast('Family Hub disconnected.'); await pageFamily(); },
+    carCode: async () => { S.carCode = await api('POST', '/cars/code'); await pageFamily(); },
+    carRemove: async (el) => {
+      if (!confirm(`Disconnect ${el.dataset.name}? Games finished in it after now won’t count until it’s paired again.`)) return;
+      await api('DELETE', `/cars/${el.dataset.id}`); toast('Car disconnected.'); await pageFamily();
+    },
   });
+  mountFamilyTvs();
+}
+
+// Car screens: offline games on the family's car player (docs/CAR_GAMES.md).
+function carsCard(c) {
+  if (!c) return '';
+  const code = S.carCode && S.carCode.expiresAt > Date.now() ? S.carCode : null;
+  const ago = (t) => (t ? relDate(t) : 'never');
+  return `<div class="card stack">
+    <h2>🚗 Car screens</h2>
+    <p class="small muted" style="margin:0">Kids play ${c.games.length ? esc(c.games.map((g) => g.name).join(', ')) : 'games'} on the car’s touch screen with no internet, passing it around. Finished games come here the next time the car is online: they count for XP, badges and history, never ranks.</p>
+    ${c.cars.map((x) => `<div class="row" style="align-items:center;gap:10px"><div style="flex:1"><b>${esc(x.name)}</b><div class="tiny muted">Last online ${ago(x.lastSeen)} · ${x.games} game${x.games === 1 ? '' : 's'} sent</div></div>
+      <button class="btn sm soft" type="button" data-act="carRemove" data-id="${x.id}" data-name="${esc(x.name)}">Disconnect</button></div>`).join('')}
+    ${code ? `<div class="code-box" style="margin:0">On the car: Grown-ups → Car games → Connect. Game site <b>${esc(code.address)}</b>, code<br><span class="code">${esc(code.code)}</span><br><span class="tiny">Works once, for 10 minutes.</span></div>`
+      : `<button class="btn sm primary" type="button" data-act="carCode">${c.cars.length ? 'Add another car' : 'Add a car'}</button>`}
+  </div>`;
 }
 
 // Family Hub (the family's organizer) signs kids in on their computers: docs/FAMILY_HUB.md.
@@ -873,7 +869,9 @@ function socket() {
   });
   attachSocket(s);
   attachPartySocket(s);
+  attachCouchSocket(s);
   attachRewardsSocket(s);
+  attachCupsSocket(s);
   return s;
 }
 
@@ -904,10 +902,12 @@ async function pagePlayExternal(id) {
   show('<p class="muted">Opening the game…</p>');
   // ?join=<table> (from a friend's invite or the Join button): the game opens straight at that table.
   const join = new URLSearchParams(location.search).get('join');
-  if (join) history.replaceState(history.state, '', location.pathname);
+  // ?watch=<table> (Watch button): open a friend's table from a spectator seat, if they allow it.
+  const watch = join ? null : new URLSearchParams(location.search).get('watch');
+  if (join || watch) history.replaceState(history.state, '', location.pathname);
   let url;
   try {
-    ({ url } = await api('POST', `/games/${g.id}/launch`));
+    ({ url } = await api('POST', `/games/${g.id}/launch`, watch ? { watch } : undefined));
     if (join) url += `&join=${encodeURIComponent(join)}`;
   } catch (e) {
     show(`<div class="card stack" style="max-width:520px"><h2>Can't open ${esc(g.name)}</h2><p class="muted" style="margin:0">${esc(e.message)}</p><a class="btn primary" href="/game/${esc(g.id)}" style="align-self:flex-start">Back</a></div>`);
@@ -926,6 +926,8 @@ async function pagePlayExternal(id) {
       <button type="button" class="corner-menu" id="cornerMenu" aria-label="Show the launcher menu" aria-pressed="false">☰</button>` : ''}
   </div>`);
   document.getElementById('gameFrame').focus();
+  setWatching(watch ? { gameId: g.id, tableId: watch } : null);
+  renderTop();
   if (phone) setupPhonePlay();
 }
 
@@ -1182,7 +1184,11 @@ async function boot(path) {
     await Promise.all([refreshFamilyCache(), loadProgress()]);
     if (!S.games.length) S.games = (await api('GET', '/games').catch(() => ({ games: [] }))).games;
     document.title = brand();
+    feedUnread().then(() => renderTop());
   }
+  // Sign-in links can carry ?next=/somewhere (the tournament check-in page uses it).
+  const next = new URLSearchParams(location.search).get('next');
+  if (!path && S.me && next && /^\/[A-Za-z0-9/_-]*$/.test(next)) path = next;
   if (path) go(path, { replace: true }); else route();
 }
 
@@ -1200,6 +1206,10 @@ if (window.self !== window.top) {
   initAv({ S, api, esc, toast, show });
   initParty({ S, emit, esc, av, go, toast, gameById, games: () => S.games, hostRoom });
   initRewards({ S, api, esc, go, toast, show, renderTop: () => renderTop(), games: () => S.games });
+  initCouch({ S, api, emit, esc, av, go, toast, gameById, show });
+  initCups({ S, api, esc, av, go, toast, show, renderTop: () => renderTop() });
+  initFeed({ S, api, esc, av, go, toast, show, renderTop: () => renderTop() });
+  initLibrary({ S, api, esc, av, show, toast, go, cover, gameIcon, updateBadge, whatsNew, hostRoom, relDate, refreshFriends });
   initPeople({ S, api, emit, esc, av, go, toast, show, copy, swatches, pickColor, relDate, boot, addFriendSlot, refreshFriends });
   boot().catch((e) => show(`<div class="card"><h2>Can't reach the server</h2><p class="muted">${esc(e.message)}</p></div>`));
 }

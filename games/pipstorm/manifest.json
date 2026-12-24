@@ -7,6 +7,8 @@
   "playsLike": "the classic Yahtzee",
   "description": "A 3D five-dice scoring game with the standard rules: roll up to three times a turn, hold what you like, then fill one of thirteen boxes. Four ways to play: Classic, Triple Storm (three columns scored x1, x2, x3), Blitz with a 20 second turn clock, and Pip Pals for kids with the best box shown. Up to six players, bots at four levels, on phones and computers. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
   "category": "Dice game",
+  "shelf": "dice-tile",
+  "tags": ["kid-friendly"],
   "players": {
     "min": 2,
     "max": 6
@@ -149,5 +151,26 @@
       "label": "Top bonus points"
     }
   ],
-  "banner": "assets/banner-wide.jpg"
+  "banner": "assets/banner-wide.jpg",
+  "howToPlay": {
+    "goal": "Score the most points in thirteen rounds.",
+    "steps": [
+      {
+        "title": "Roll",
+        "text": "Roll five dice up to three times. Tap dice to keep them."
+      },
+      {
+        "title": "Score a box",
+        "text": "Pick one empty box on your card for each turn."
+      },
+      {
+        "title": "Bonus",
+        "text": "Score 63 or more in the top section for a bonus."
+      },
+      {
+        "title": "Five of a kind",
+        "text": "The best roll in the game. Big points."
+      }
+    ]
+  }
 }

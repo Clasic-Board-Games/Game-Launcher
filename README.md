@@ -42,6 +42,7 @@ contract is in [docs/GAME_PLUGINS.md](docs/GAME_PLUGINS.md#each-game-in-its-own-
 | Full-screen play | The game's own page opens full screen inside the launcher, with a thin bar for whose turn it is, End game (host) and Back to launcher. You can leave and come back to a running game. |
 | Admin panel | `/admin` for site admins: who's online and what they're playing, every family and player (add, edit, move, switch off), game usage, and live server load. See [docs/ADMIN.md](docs/ADMIN.md). |
 | Auto-update | Merging to `main` in the launcher or any game repo puts it live by itself: built beside the running version, applied once nobody is mid-game, checked, rolled back if it doesn't answer. New games set themselves up. See [docs/AUTO_UPDATE.md](docs/AUTO_UPDATE.md). |
+| Car screens | Kids play Kingdom Keys, Sugar Trail, Pipstorm, Last Card, Warcrown, Tessera, Low Tide and Rebound Rush offline on the family's car touch screen (BackseatCinema), passing the screen around; results come back when the car is online (XP, badges, history, no ranks). Pair a car on the Family page. See [docs/CAR_GAMES.md](docs/CAR_GAMES.md). |
 | Results and stats | When a game ends it reports a result. The launcher stores it, updates that game's ranking, and shows results, leaderboards, family totals and per-player profiles. |
 
 chain names in the UI. The same goes for Low Tide: it is an original card game, so
@@ -133,6 +134,8 @@ server/
   sync.js      /api/v1 sync API for external games (tokens, settings, results)
   tokens.js    signs player tokens (ES256) and publishes /api/v1/jwks.json
   hub.js       Family Hub sign-in for the kids' computers (docs/FAMILY_HUB.md)
+  cars.js      car screens: pairing, car game downloads, offline results (docs/CAR_GAMES.md)
+  car-builds.js  fetches each game's car/ build (car-games.json)
   auth.js      passwords, PINs, sessions
   db.js        SQLite schema
 public/        the launcher's web pages (plain JavaScript, no build step)
@@ -145,6 +148,7 @@ docs/GAME_PLUGINS.md    how to write a game plug-in
 docs/FRIENDS.md         friends: who's online, invites, watching
 docs/PARTY.md           party voice: a call that stays on across pages and games
 docs/PROGRESS.md        player levels, XP, quests, badges, Locker and Prize Counter
+docs/TOURNAMENTS.md     tournaments (online cups, cups at the table, TV mode) and the family feed
 docs/AUTO_UPDATE.md     the updater: follows main, waits for empty tables, rolls back
 updater/       the updater container (core.js has the update steps)
 test/          node:test suites

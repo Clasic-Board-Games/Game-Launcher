@@ -7,6 +7,8 @@
   "playsLike": "classic casino games: craps, baccarat, blackjack and hold'em",
   "description": "A play-money casino with five 3D tables under one roof. Domeroll dome dice and Rollhouse craps (classic or crapless, with the Climb), Velvet Nine baccarat, Velvet Ace blackjack and Showdown Hold'em against the house. One chip bank works at every table: 10,000 chips to start, a daily streak bonus, a free daily top-up to 5,000, a rescue grant at zero, and bonus chips for wins in every other game. Quick Seat drops you at your family's table or starts one with bots, rooms come in Low, Mid and High limits, and friends' tables sit at the top with a Join button. Dealer bots run every table and voice chat is built in. Chips are for fun only: they are never sold, bought or cashed out. Kid accounts see the casino only after a parent switches it on.",
   "category": "Casino",
+  "shelf": "casino",
+  "tags": [],
   "players": {
     "min": 1,
     "max": 7
@@ -47,5 +49,26 @@
   },
   "leaderboard": {
     "columns": ["rank", "score", "played"]
+  },
+  "howToPlay": {
+    "goal": "Grow your play-chip bank at the casino tables.",
+    "steps": [
+      {
+        "title": "Pick a table",
+        "text": "Pick any table in the casino hub."
+      },
+      {
+        "title": "Place bets",
+        "text": "Use play chips from your one bank."
+      },
+      {
+        "title": "Play the round",
+        "text": "Follow the dealer's lead on each table."
+      },
+      {
+        "title": "Play chips only",
+        "text": "Chips are play money. They can never be bought or cashed out."
+      }
+    ]
   }
 }

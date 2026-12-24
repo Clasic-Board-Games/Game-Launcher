@@ -135,13 +135,15 @@ The launcher learns about a game from `games/<id>/manifest.json` in the game-lau
 | `showcase` | no | `false` keeps a family-only game off the public sign-in page; signed-in players still see it. Only for a game Cade has approved as family only (Spellwake, which uses real Magic cards). Default `true` |
 | `description` | yes | A paragraph for the game page |
 | `category`, `players {min,max}`, `durationMinutes`, `ages` | yes (`ages` optional) | Library filters and game page facts |
+| `shelf` | yes | The library type tab: `board`, `card`, `dice-tile`, `two-player`, `party`, `kids` or `casino`. A test enforces it |
+| `tags` | yes | Library filters: `co-op`, `kid-friendly`, or an empty list `[]` |
 | `cover` | yes | `image` (`assets/cover.jpg`), `position` (CSS crop, cards are about 2:1), `colors` (3 stripes shown while loading) |
 | `banner` | yes | `assets/banner-wide.jpg`, across the top of the game page |
 | `icon` | yes | `assets/icon.svg` (keep `icon-512.png` beside it) |
 | `external.url` | yes | `/play/<id>`. `GAME_URL_<ID>` overrides it |
 | `stats` | yes | Every stat you show: `key`, `label`, `aggregate` (`sum`, `max`, `min`, `avg`, `last`, `count`), optional `format` (`number`, `money`, `percent`, `duration`) |
 | `ranking` | yes | See below |
-| `leaderboard` | yes | `columns` from `rank`, `score`, `played`, `wins`, `winRate`, `lastPlayed`, `stat:<key>`; `sortBy` |
+| `leaderboard` | yes | `columns` from `rank`, `score`, `played`, `wins`, `winRate`, `lastPlayed`, `stat:<key>`; `sortBy`; optional `boards`: extra tabs, each `{ key, label, sortBy, columns? }` (Hyperscale uses one for its Best run board) |
 | `profileStats` | recommended | Up to 4 entries shown on a player's profile card for this game |
 | `familyTotals` | recommended | Totals across the family on the game page: `stat`, `aggregate`, `label` |
 
@@ -438,6 +440,14 @@ Commit `package-lock.json` so `npm ci` works.
 
 The game-launcher repo has no CI. Run `npm test` there yourself before opening the launcher PR.
 
+## Car screens (optional)
+
+A turn-based game can also have a **car build**: a small offline version for families' car touch screens, where
+kids pass the screen around and the result comes back here when the car is online (XP, badges and history, never
+ranks). It is a `car/` folder in the game repo that bundles the game's own rules package with the car kit, plus a
+line in the launcher's `car-games.json`. See [CAR_GAMES.md](CAR_GAMES.md); any of the existing `car/` folders
+(Pipstorm, Tessera, Low Tide...) is a good one to copy.
+
 ## The launcher PR and going live
 
 A game ships as two pull requests, both into `main`: the game repo PR, then a game-launcher PR that adds it to the library. Merge the game PR first, so the launcher's checkout of `main` already has the game.
@@ -543,7 +553,7 @@ Most of these have broken a real game before; the rest are launcher rules that f
 
 ### Launcher PR
 
-- [ ] `npm run new-game` run, `games/<id>/manifest.json` filled in with `playsLike`, stats, ranking, ladders, tiers, leaderboard
+- [ ] `npm run new-game` run, `games/<id>/manifest.json` filled in with `playsLike`, `shelf`, `tags`, stats, ranking, ladders, tiers, leaderboard
 - [ ] `compose.yml` with the exact `# source: <repo>.git main` line and `VITE_BASE: /play/<id>/`
 - [ ] `route.caddy`, art in `assets/` (cover 1600 × 900, banner 2400 × 700, icon 512 and SVG)
 - [ ] `.env.example`, `games/README.md`, `test/plugins.test.js` updated; `npm test` passes

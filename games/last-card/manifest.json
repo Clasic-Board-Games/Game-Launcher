@@ -7,6 +7,8 @@
   "playsLike": "the classic Uno",
   "description": "A colour-matching shed-your-hand card game on a 3D table. Official rules for ranked play (one round, first out wins) on three ladders: Duel, Table and Party. Casual tables add race to 250 or 500 and house rules: stacking, Seven-O, jump-in, draw until you can play and the modern 112-card deck. 2 to 10 players with bots at four levels. Plays on phones held sideways and on computers. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
   "category": "Card game",
+  "shelf": "card",
+  "tags": ["kid-friendly"],
   "players": { "min": 2, "max": 10 },
   "durationMinutes": 15,
   "cover": { "image": "assets/cover.jpg", "position": "left center", "colors": ["#FF5A36", "#E8A91C", "#14161B"] },
@@ -54,5 +56,29 @@
     { "stat": "caughtOthers", "aggregate": "sum", "label": "Players caught" },
     { "stat": "calls", "aggregate": "sum", "label": "LAST CARD calls" }
   ],
-  "banner": "assets/banner-wide.jpg"
+  "banner": "assets/banner-wide.jpg",
+  "howToPlay": {
+    "goal": "Be the first to play every card in your hand.",
+    "steps": [
+      {
+        "title": "Match",
+        "text": "Play a card that matches the top card's colour, number or symbol. Wilds go on anything."
+      },
+      {
+        "title": "Can't play? Draw",
+        "text": "Draw a card. If it fits, you can play it right away."
+      },
+      {
+        "title": "Action cards",
+        "text": "Skip, Reverse and Draw cards change the turn. Stack draws if the table allows it."
+      },
+      {
+        "title": "Call LAST CARD",
+        "text": "Down to one card? Tap LAST CARD before your turn ends, or draw two."
+      }
+    ],
+    "tip": "Your hand stays on your phone. The TV only shows the pile and whose turn it is."
+  },
+  "tv": true,
+  "watch": true
 }

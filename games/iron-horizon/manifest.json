@@ -7,6 +7,8 @@
   "playsLike": "the modern classic Ticket to Ride",
   "description": "A route-building train game with five ways to play: Classic across 78 US cities, Old World with tunnels, ferries and stations, Iron & Anchor with trains and ships around the world, and two kids modes, Junior Express and Haunted Hollow. Plays on phones (sideways or upright) and computers, with bots at four levels. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
   "category": "Board game",
+  "shelf": "board",
+  "tags": [],
   "players": {
     "min": 2,
     "max": 5
@@ -152,5 +154,26 @@
       "label": "Longest line"
     }
   ],
-  "banner": "assets/banner-wide.jpg"
+  "banner": "assets/banner-wide.jpg",
+  "howToPlay": {
+    "goal": "Score the most points with routes and tickets.",
+    "steps": [
+      {
+        "title": "Draw cards",
+        "text": "Take two colour cards, from the face-up row or the deck."
+      },
+      {
+        "title": "Claim a route",
+        "text": "Play cards matching a route's colour and length to place your trains."
+      },
+      {
+        "title": "Tickets",
+        "text": "Finish your destination tickets for points. Unfinished ones cost you."
+      },
+      {
+        "title": "Game end",
+        "text": "When someone has two or fewer trains, everyone gets one last turn."
+      }
+    ]
+  }
 }

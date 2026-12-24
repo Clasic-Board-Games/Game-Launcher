@@ -1,0 +1,145 @@
+{
+  "id": "fourfall",
+  "name": "Fourfall",
+  "version": "0.1.0",
+  "status": "beta",
+  "tagline": "Drop a disc. Block their line. Get four in a row first.",
+  "playsLike": "Connect Four",
+  "description": "Drop discs into a standing grid and get four in a row before your opponent does. Official rules (7 by 6, one game) are ranked on the Duel ladder. Casual tables add the wide 9 by 7 grid, Pop Out (take a disc out from the bottom) and best of 3 or 5. Bots at four levels, from a beginner to a deep thinker. Plays on phones and computers. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
+  "category": "Strategy game",
+  "shelf": "two-player",
+  "tags": ["kid-friendly"],
+  "players": {
+    "min": 2,
+    "max": 2
+  },
+  "durationMinutes": 5,
+  "cover": {
+    "image": "assets/cover.jpg",
+    "position": "center",
+    "colors": [
+      "#F59E0B",
+      "#DC2626",
+      "#1A1430"
+    ]
+  },
+  "external": {
+    "url": "/play/fourfall",
+    "$comment": "The game runs on the same server: Caddy sends this path to the fourfall container. GAME_URL_FOURFALL overrides it (a path or a full address)."
+  },
+  "stats": [
+    {
+      "key": "gamesWon",
+      "label": "Games won",
+      "aggregate": "sum"
+    },
+    {
+      "key": "discs",
+      "label": "Discs dropped",
+      "aggregate": "sum"
+    },
+    {
+      "key": "pops",
+      "label": "Discs popped out",
+      "aggregate": "sum"
+    },
+    {
+      "key": "blocks",
+      "label": "Lines blocked",
+      "aggregate": "sum"
+    }
+  ],
+  "ranking": {
+    "type": "openskill",
+    "label": "Duel rating",
+    "description": "OpenSkill rating from official one-on-one games (7 by 6, one game). Casual tables are never ranked.",
+    "ladders": [
+      {
+        "key": "duel",
+        "label": "Duel"
+      }
+    ],
+    "primaryLadder": "duel",
+    "tiers": [
+      {
+        "min": 0,
+        "name": "Dropper",
+        "color": "#E0E7FF",
+        "textColor": "#3730A3"
+      },
+      {
+        "min": 1300,
+        "name": "Stacker",
+        "color": "#CCFBF1",
+        "textColor": "#115E59"
+      },
+      {
+        "min": 1450,
+        "name": "Line Maker",
+        "color": "#FEF3C7",
+        "textColor": "#92400E"
+      },
+      {
+        "min": 1600,
+        "name": "Fourfall Master",
+        "color": "#1F2340",
+        "textColor": "#FBBF24"
+      }
+    ]
+  },
+  "leaderboard": {
+    "columns": [
+      "rank",
+      "score",
+      "played",
+      "wins",
+      "winRate",
+      "stat:blocks",
+      "stat:discs"
+    ],
+    "sortBy": "score"
+  },
+  "icon": "assets/icon.svg",
+  "profileStats": [
+    "stat:blocks",
+    "stat:discs",
+    "winRate"
+  ],
+  "familyTotals": [
+    {
+      "stat": "discs",
+      "aggregate": "sum",
+      "label": "Discs dropped"
+    },
+    {
+      "stat": "blocks",
+      "aggregate": "sum",
+      "label": "Lines blocked"
+    }
+  ],
+  "banner": "assets/banner-wide.jpg",
+  "howToPlay": {
+    "goal": "Get four of your discs in a line.",
+    "steps": [
+      {
+        "title": "Drop",
+        "text": "Tap a column. Your disc falls to the lowest empty space."
+      },
+      {
+        "title": "Line up four",
+        "text": "Across, up and down, or diagonal: four in a row wins."
+      },
+      {
+        "title": "Block",
+        "text": "Watch their lines and drop a disc in the way."
+      },
+      {
+        "title": "Pop Out (casual)",
+        "text": "At Pop Out tables you can take one of your discs out from the bottom instead."
+      }
+    ],
+    "tip": "The TV shows the grid big; each player drops from their own phone."
+  },
+  "tv": true,
+  "watch": true
+}

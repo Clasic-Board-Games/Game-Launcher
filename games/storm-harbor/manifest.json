@@ -1,0 +1,149 @@
+{
+  "id": "storm-harbor",
+  "name": "Storm Harbor",
+  "version": "0.1.0",
+  "status": "beta",
+  "tagline": "A storm is coming. Raise the four seawalls together before the town goes under.",
+  "playsLike": "Forbidden Island",
+  "description": "A storm rolls toward a little harbor town and everyone plays together. Each player is a different helper (Skipper, Builder, Lifeguard, Lookout, Quartermaster). Move, bail water, hand supplies to each other, and raise the four seawalls before the town takes too much damage or the supplies run out. Calm, Rough and Gale storms. Co-op, so tables are never ranked: the whole crew wins or loses together. Bot crewmates at four levels. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
+  "category": "Co-op game",
+  "shelf": "party",
+  "tags": ["co-op", "kid-friendly"],
+  "players": {
+    "min": 2,
+    "max": 5
+  },
+  "durationMinutes": 25,
+  "cover": {
+    "image": "assets/cover.jpg",
+    "position": "center",
+    "colors": [
+      "#0891B2",
+      "#FBBF24",
+      "#071A26"
+    ]
+  },
+  "external": {
+    "url": "/play/storm-harbor",
+    "$comment": "The game runs on the same server: Caddy sends this path to the storm-harbor container. GAME_URL_STORM_HARBOR overrides it (a path or a full address)."
+  },
+  "stats": [
+    {
+      "key": "crewWon",
+      "label": "Harbors saved",
+      "aggregate": "sum"
+    },
+    {
+      "key": "wallsRaised",
+      "label": "Seawalls raised",
+      "aggregate": "sum"
+    },
+    {
+      "key": "waterBailed",
+      "label": "Water bailed",
+      "aggregate": "sum"
+    },
+    {
+      "key": "suppliesGiven",
+      "label": "Supplies handed over",
+      "aggregate": "sum"
+    },
+    {
+      "key": "wallsUp",
+      "label": "Most walls up",
+      "aggregate": "max"
+    }
+  ],
+  "ranking": {
+    "type": "openskill",
+    "label": "Crew record",
+    "description": "Co-op: everyone at the table wins or loses together, so Storm Harbor has no ratings. Harbors saved and walls raised still count on your profile.",
+    "ladders": [
+      {
+        "key": "crew",
+        "label": "Crew"
+      }
+    ],
+    "primaryLadder": "crew",
+    "tiers": [
+      {
+        "min": 0,
+        "name": "Deckhand",
+        "color": "#E0E7FF",
+        "textColor": "#3730A3"
+      },
+      {
+        "min": 1300,
+        "name": "Bailer",
+        "color": "#CCFBF1",
+        "textColor": "#115E59"
+      },
+      {
+        "min": 1450,
+        "name": "Wall Builder",
+        "color": "#FEF3C7",
+        "textColor": "#92400E"
+      },
+      {
+        "min": 1600,
+        "name": "Harbor Hero",
+        "color": "#1F2340",
+        "textColor": "#FBBF24"
+      }
+    ]
+  },
+  "leaderboard": {
+    "columns": [
+      "rank",
+      "played",
+      "wins",
+      "winRate",
+      "stat:crewWon",
+      "stat:wallsRaised"
+    ],
+    "sortBy": "wins"
+  },
+  "icon": "assets/icon.svg",
+  "profileStats": [
+    "stat:crewWon",
+    "stat:wallsRaised",
+    "winRate"
+  ],
+  "familyTotals": [
+    {
+      "stat": "crewWon",
+      "aggregate": "sum",
+      "label": "Harbors saved"
+    },
+    {
+      "stat": "waterBailed",
+      "aggregate": "sum",
+      "label": "Water bailed"
+    }
+  ],
+  "banner": "assets/banner-wide.jpg",
+  "howToPlay": {
+    "goal": "Raise all four seawalls together before the storm wins.",
+    "steps": [
+      {
+        "title": "Three actions",
+        "text": "Move, bail water, hand a supply to a crewmate, or raise a wall."
+      },
+      {
+        "title": "Raise a wall",
+        "text": "Stand at a side's middle place with 4 matching supplies. That side stays dry for good."
+      },
+      {
+        "title": "The storm",
+        "text": "After your turn, draw 2 supplies and the storm hits places. A full place damages the town."
+      },
+      {
+        "title": "Big Waves",
+        "text": "Hidden in the supplies: the storm speeds up and the wettest side floods more."
+      }
+    ],
+    "tip": "Co-op with open hands: the TV shows the whole town for everyone to plan."
+  },
+  "tv": true,
+  "watch": true
+}

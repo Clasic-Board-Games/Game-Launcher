@@ -46,7 +46,7 @@ test('friends see each other online, get invites and can hide', async (t) => {
   assert.equal(got.friends.length, 1);
   assert.equal(got.friends[0].id, dadUser.id);
   assert.equal(got.friends[0].presence.status, 'online');
-  assert.deepEqual(got.privacy, { visible: true, showGame: true, invites: true });
+  assert.deepEqual(got.privacy, { visible: true, showGame: true, invites: true, watch: 'friends' });
 
   // Going idle shows as away.
   let p = next(ms, 'friends:presence', (x) => x.userId === dadUser.id && x.status === 'away');

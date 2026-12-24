@@ -66,12 +66,12 @@ function createCasino({ db, timeZone = process.env.CASINO_TIME_ZONE || process.e
     return w;
   }
 
-  function move(userId, delta, reason, note, ref) {
+  function move(userId, delta, reason, note, ref, { silent = false } = {}) {
     const w = ensure(userId);
     const chips = Math.max(0, w.chips + delta);
     const real = chips - w.chips;
     db.prepare('UPDATE casino_wallets SET chips = ?, updated_at = ? WHERE user_id = ?').run(chips, now(), userId);
-    if (real !== 0) addLedger(userId, real, chips, reason, note, ref);
+    if (real !== 0 && !silent) addLedger(userId, real, chips, reason, note, ref);
     return { chips, delta: real };
   }
 
@@ -179,7 +179,10 @@ function createCasino({ db, timeZone = process.env.CASINO_TIME_ZONE || process.e
     return out;
   }
 
-  /** A site admin adds chips to a wallet. Reason required; kept in casino_grants. */
+  /**
+   * A site admin adds chips to a wallet. Reason required; kept in casino_grants. Silent: no chip history
+   * line, toast or board entry for anyone, the player included. Only admins see it (audit log).
+   */
   function grant(adminId, userId, amount, reason) {
     const a = Math.trunc(Number(amount));
     const why = String(reason ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 200);
@@ -188,7 +191,7 @@ function createCasino({ db, timeZone = process.env.CASINO_TIME_ZONE || process.e
     if (!why) return { ok: false, error: 'Add a reason. It goes in the audit log.' };
     return tx(db, () => {
       const before = ensure(userId).chips;
-      const r = move(userId, a, 'gift', `Gift from the admin: ${why}`.slice(0, 120));
+      const r = move(userId, a, 'gift', null, null, { silent: true });
       db.prepare('INSERT INTO casino_grants (user_id, admin_id, amount, reason, before_chips, after_chips, at) VALUES (?, ?, ?, ?, ?, ?, ?)')
         .run(userId, adminId, a, why, before, r.chips, now());
       return { ok: true, amount: a, before, after: r.chips };

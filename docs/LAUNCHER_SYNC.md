@@ -68,7 +68,7 @@ doesn't call any new endpoint. Each game repo has the same `packages/client/src/
 | Message | From | What it means |
 | --- | --- | --- |
 | `{ fgl: 1, type: 'hello' }` | game | The game page started |
-| `{ fgl: 1, type: 'table', table }` | game | `table = { id, name, status: 'waiting' \| 'playing', openSeats }` the player sits at, or `null` |
+| `{ fgl: 1, type: 'table', table }` | game | `table = { id, name, status: 'waiting' \| 'playing' \| 'over', openSeats, host? }` the player sits at, or `null`. Send `'over'` when a game ends and the player is still at the table (starts the "What's next?" vote), and `host: true` for the table's host |
 | `{ fgl: 1, type: 'invite' }` | game | Open the launcher's Friends drawer (the game's **Invite friends** button) |
 | `{ fgl: 1, type: 'lobby', tableId, members, invites }` | launcher | The family's avatars, and who's invited to this table |
 
@@ -81,6 +81,18 @@ The launcher passes the table on as presence (`presence:update` with `table`), s
 table id. Accepting opens `/game/<id>/play?join=<table>`, which opens the game at
 `<game url>/#lt=<token>&join=<table>`; the game joins that table as soon as its lobby connects.
 Once the invited friend sits down, their invite turns `seated` and drops off the list.
+
+## Couch play: TV, watching and saved seats
+
+See [COUCH.md](COUCH.md). Two more hash values can arrive with `#lt=<token>`:
+
+- `&watch=<table>`: join that table as a **spectator** (never a seat, never anyone's hand). A friend's
+  **Watch** button opens this, and so does a paired TV. Games opt in with `"watch": true` in the manifest.
+- `&tv=1`: this is a TV across the room. Show the shared board big (add a `tv-mode` class to `<body>`),
+  hide controls, and leave hands on the phones. Games opt in with `"tv": true`. The TV's token has
+  `sub` = `tv-<n>` and no account; `GET /api/v1/me` answers for it with `role: 'tv'`.
+
+A dropped player's seat waits **5 minutes** (Cade, 2026-12-17) before a bot covers it.
 
 ## Audio & video (one settings page for every game)
 
@@ -179,6 +191,8 @@ want to show it; the launcher shows its own XP toast and level-up either way. Ca
 }
 ```
 
+- `GET /looks?ids=1,2,3` (player token, up to 20 ids) returns the same fields for other players, keyed by id, so a
+  game can draw everyone's card backs, dice and pieces. A shared client helper, `cosmetics.ts`, is in every game repo.
 - `avatar` is now the animated avatar (with frame) when the player picked one. It's still a data URL for `<img>`.
 - `cosmetics.game` is this game's own item (see `GAME_ITEMS` in `server/rewards-catalog.js`), present only for
   games that have one. The table theme and casino felt are the host's / first seat's pick; the rest are each
@@ -280,7 +294,7 @@ whole win as a `table` entry, then a `repay` entry for the 10%. The `settle` rep
 still owes) and `repaid` (what this round paid). Every wallet summary has `loan: { owed, borrowed, paid, since,
 room, limit, rate, autoRepay, min }`, and chip board rows have `owes`. Top-up and rescue work as usual while
 someone owes. The loan board is public to every casino player. Admins can add chips to any wallet from the admin
-panel's Casino chips page (reason required, kept in `casino_grants`).
+panel's Casino chips page (reason required, kept in `casino_grants`); grants are silent and write no `casino_ledger` line.
 
 The casino server keeps one in-memory view of each seated player's bank for all its tables, takes bets against
 it, and settles each finished round with one `settle` call (ref = table id + round number), retrying from its

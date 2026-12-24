@@ -1,0 +1,150 @@
+{
+  "id": "face-finder",
+  "name": "Face Finder",
+  "version": "0.1.0",
+  "status": "beta",
+  "tagline": "Ask yes or no. Flip the faces down. Find their secret face first.",
+  "playsLike": "Guess Who?",
+  "description": "Each player has a secret face. Ask yes or no questions (glasses? hat? curly hair?), flip down the faces that don't fit, and guess theirs first. Official rules (24 faces, a wrong guess loses) are ranked on the Duel ladder. Casual tables offer an easier 16-face board, no-penalty guesses and best of 3. Questions answer themselves, so nobody can fib by mistake. Bots at four levels. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
+  "category": "Guessing game",
+  "shelf": "two-player",
+  "tags": ["kid-friendly"],
+  "players": {
+    "min": 2,
+    "max": 2
+  },
+  "durationMinutes": 8,
+  "cover": {
+    "image": "assets/cover.jpg",
+    "position": "center",
+    "colors": [
+      "#A855F7",
+      "#EC4899",
+      "#1E1033"
+    ]
+  },
+  "external": {
+    "url": "/play/face-finder",
+    "$comment": "The game runs on the same server: Caddy sends this path to the face-finder container. GAME_URL_FACE_FINDER overrides it (a path or a full address)."
+  },
+  "stats": [
+    {
+      "key": "gamesWon",
+      "label": "Games won",
+      "aggregate": "sum"
+    },
+    {
+      "key": "questions",
+      "label": "Questions asked",
+      "aggregate": "sum"
+    },
+    {
+      "key": "rightGuesses",
+      "label": "Right guesses",
+      "aggregate": "sum"
+    },
+    {
+      "key": "wrongGuesses",
+      "label": "Wrong guesses",
+      "aggregate": "sum"
+    },
+    {
+      "key": "guesses",
+      "label": "Guesses made",
+      "aggregate": "sum"
+    }
+  ],
+  "ranking": {
+    "type": "openskill",
+    "label": "Duel rating",
+    "description": "OpenSkill rating from official games (24 faces, a wrong guess loses). Casual tables are never ranked.",
+    "ladders": [
+      {
+        "key": "duel",
+        "label": "Duel"
+      }
+    ],
+    "primaryLadder": "duel",
+    "tiers": [
+      {
+        "min": 0,
+        "name": "Looker",
+        "color": "#E0E7FF",
+        "textColor": "#3730A3"
+      },
+      {
+        "min": 1300,
+        "name": "Spotter",
+        "color": "#CCFBF1",
+        "textColor": "#115E59"
+      },
+      {
+        "min": 1450,
+        "name": "Sharp Eye",
+        "color": "#FEF3C7",
+        "textColor": "#92400E"
+      },
+      {
+        "min": 1600,
+        "name": "Face Finder Ace",
+        "color": "#1F2340",
+        "textColor": "#FBBF24"
+      }
+    ]
+  },
+  "leaderboard": {
+    "columns": [
+      "rank",
+      "score",
+      "played",
+      "wins",
+      "winRate",
+      "stat:rightGuesses",
+      "stat:questions"
+    ],
+    "sortBy": "score"
+  },
+  "icon": "assets/icon.svg",
+  "profileStats": [
+    "stat:rightGuesses",
+    "stat:questions",
+    "winRate"
+  ],
+  "familyTotals": [
+    {
+      "stat": "questions",
+      "aggregate": "sum",
+      "label": "Questions asked"
+    },
+    {
+      "stat": "rightGuesses",
+      "aggregate": "sum",
+      "label": "Faces found"
+    }
+  ],
+  "banner": "assets/banner-wide.jpg",
+  "howToPlay": {
+    "goal": "Find your opponent's secret face before they find yours.",
+    "steps": [
+      {
+        "title": "Ask",
+        "text": "Pick a yes or no question. The game answers it from their secret face."
+      },
+      {
+        "title": "Flip",
+        "text": "Faces that don't fit flip down by themselves (or flip them yourself)."
+      },
+      {
+        "title": "Guess",
+        "text": "Think you know? Guess. Wrong, and you lose at official tables."
+      },
+      {
+        "title": "Win the match",
+        "text": "Casual tables can play best of 3."
+      }
+    ],
+    "tip": "Your secret face stays on your phone. The TV shows both boards face down."
+  },
+  "tv": true,
+  "watch": true
+}

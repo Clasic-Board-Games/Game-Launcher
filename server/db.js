@@ -229,6 +229,21 @@ CREATE TABLE IF NOT EXISTS casino_grants (
 );
 CREATE INDEX IF NOT EXISTS idx_casino_ledger_user ON casino_ledger(user_id, id);
 CREATE INDEX IF NOT EXISTS idx_casino_ledger_at ON casino_ledger(reason, at);
+-- Library (server/library.js): games a player starred, and the game a parent pinned as the
+-- family pick of the week.
+CREATE TABLE IF NOT EXISTS favorites (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  game_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, game_id)
+);
+CREATE TABLE IF NOT EXISTS family_picks (
+  family_id INTEGER PRIMARY KEY REFERENCES families(id) ON DELETE CASCADE,
+  game_id TEXT NOT NULL,
+  set_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  set_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_launch_user ON game_launches(user_id, at);
 CREATE INDEX IF NOT EXISTS idx_friend_b ON friendships(user_b);
 CREATE INDEX IF NOT EXISTS idx_launch_at ON game_launches(at);
 CREATE INDEX IF NOT EXISTS idx_mp_user ON match_players(user_id);
