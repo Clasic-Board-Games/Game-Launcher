@@ -1,11 +1,11 @@
 {
   "id": "living-room-live",
   "name": "Living Room Live",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "status": "beta",
-  "tagline": "Party games on camera: quips, fakes, doodles, charades, odd words, family polls, team word clues and buzzer trivia.",
+  "tagline": "Party games on camera: quips, fakes, doodles, charades, odd words, family polls, team word clues, buzzer trivia and a push-your-luck dice game.",
   "playsLike": "Jackbox-style party games",
-  "description": "A party game show for the whole family, online with cameras and voice. Pick a game in the hub: Quip Clash (two answers go head to head and everyone votes), Fake Out (write fake answers to a true fact and find the truth), Doodle Dupe (draw a secret prompt, then find the real title among the fakes), Camera Charades (act it out on camera, fast guesses score more), Odd One Out (one player has a different word: give clues and catch them), Family Poll (guess how many said yes), Codeword Crew (two crews, one-word clues, dodge the trap), Buzz Off! (trivia with your phone as the buzzer) or the Full show (Quip Clash and Fake Out plus a finale). Everyone writes on their own phone or computer while the whole table watches the stage. Kids, Family and Teen prompts; a kid at the table switches it to Kids prompts. 2 to 20 players plus an audience that votes; groups over 8 get shorter rounds. Ranked tables need 4 or more people; Camera Charades, Codeword Crew and Buzz Off! are always casual. It runs on its own game server; the launcher signs you in, keeps your settings and ranks, and records every result.",
+  "description": "A party game show for the whole family, online with cameras and voice. Pick a game in the hub: Quip Clash (two answers go head to head and everyone votes), Fake Out (write fake answers to a true fact and find the truth), Doodle Dupe (draw a secret prompt, then find the real title among the fakes), Camera Charades (act it out on camera, fast guesses score more), Odd One Out (one player has a different word: give clues and catch them), Family Poll (guess how many said yes), Codeword Crew (two crews, one-word clues, dodge the trap), Buzz Off! (trivia with your phone as the buzzer), Piggy Panic (feed the pig with two dice and bank the pot before a 7 smashes it) or the Full show (Quip Clash and Fake Out plus a finale). Everyone writes on their own phone or computer while the whole table watches the stage. Kids, Family and Teen prompts; a kid at the table switches it to Kids prompts. 2 to 20 players plus an audience that votes; groups over 8 get shorter rounds. Ranked tables need 4 or more people; Camera Charades, Codeword Crew and Buzz Off! are always casual. It runs on its own game server; the launcher signs you in, keeps your settings and ranks, and records every result.",
   "category": "Party game",
   "shelf": "party",
   "tags": [],
@@ -30,20 +30,24 @@
     { "key": "exact", "label": "Exact poll guesses", "aggregate": "sum" },
     { "key": "got", "label": "Charades guessed", "aggregate": "sum" },
     { "key": "acted", "label": "Charades acted", "aggregate": "sum" },
+    { "key": "banks", "label": "Pigs banked", "aggregate": "sum" },
+    { "key": "bestBank", "label": "Biggest pig banked", "aggregate": "max" },
+    { "key": "sevens", "label": "Pigs smashed", "aggregate": "sum" },
     { "key": "won", "label": "Shows won", "aggregate": "sum" },
     { "key": "finalCash", "label": "Best show", "aggregate": "max" }
   ],
   "ranking": {
     "type": "openskill",
     "label": "Full show rating",
-    "description": "OpenSkill rating from ranked Full shows (4 or more people). Each single game (Quip Clash, Fake Out, Doodle Dupe, Odd One Out, Family Poll) is ranked on its own ladder; Camera Charades is always casual. Bots never count.",
+    "description": "OpenSkill rating from ranked Full shows (4 or more people). Each single game (Quip Clash, Fake Out, Doodle Dupe, Odd One Out, Family Poll, Piggy Panic) is ranked on its own ladder; Camera Charades, Codeword Crew and Buzz Off! are always casual. Bots never count.",
     "ladders": [
       { "key": "night", "label": "Full show" },
       { "key": "quip-clash", "label": "Quip Clash" },
       { "key": "fake-out", "label": "Fake Out" },
       { "key": "doodle-dupe", "label": "Doodle Dupe" },
       { "key": "odd-one-out", "label": "Odd One Out" },
-      { "key": "family-poll", "label": "Family Poll" }
+      { "key": "family-poll", "label": "Family Poll" },
+      { "key": "piggy-panic", "label": "Piggy Panic" }
     ],
     "primaryLadder": "night",
     "tiers": [
