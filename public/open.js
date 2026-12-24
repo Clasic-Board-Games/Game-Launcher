@@ -54,7 +54,7 @@ export function openTile(c, size = 54) {
 }
 
 export const OPEN_TEMPLATES = [
-  { key: 'bowling', label: 'Bowling', icon: 'pin', subject: 'Bowling', winMode: 'bowl', format: 'score', scoreRounds: 1 },
+  { key: 'bowling', label: 'Bowling', icon: 'pin', subject: 'Bowling', winMode: 'bowl', format: 'score', scoreRounds: 1, seeding: 'random' },
   { key: 'cornhole', label: 'Cornhole', icon: 'bag', subject: 'Cornhole', winMode: 'score', pointsTo: 21, teamSize: 2, format: 'groups' },
   { key: 'pingpong', label: 'Ping pong', icon: 'paddle', subject: 'Ping pong', winMode: 'sets', setsBestOf: 3, format: 'double' },
   { key: 'cookoff', label: 'Cook-off', icon: 'pot', subject: 'Cook-off', winMode: 'pick', format: 'score', scoreRounds: 1 },
@@ -108,15 +108,34 @@ const bowlerHandler = (v) => ({
   },
 });
 
-// ---- Everyone bowls: no pairs, all the bowlers in round one, ranked by score ----
+// ---- Everyone bowls: all the bowlers in round one on one score sheet, paired up or ranked ----
 const EVERYONE = 'Everyone bowls';
-const EVERYONE_HELP = 'Every bowler is in round one. No matchups: the scores decide.';
+const EVERYONE_HELP = 'Every bowler is in round one, nobody sits out. Type the pins and the scores decide.';
 const formatName = (v) => (v.everyone ? EVERYONE : OPEN_FORMAT[v.format]);
-const isCut = (v) => v.bowlKeep === 'half';
+const isPairs = (v) => v.everyone && v.bowlKeep === 'pairs';
+const isCut = (v) => v.bowlKeep === 'half' || v.bowlKeep === 'pairs';
 const cutPlan = (n) => { let left = n; let games = 0; let rounds = 0; while (left > 1) { games += left; left = Math.ceil(left / 2); rounds++; } return { games, rounds }; };
-function everyonePlan(n, cut, rounds) {
+/** How many groups each round has when everyone is paired up: 7 -> [3, 1]. An odd one makes a group of 3. */
+function pairShape(n) { const out = []; let left = n; do { left = Math.max(1, Math.floor(left / 2)); out.push(left); } while (left > 1); return out; }
+/** The same with a losers bracket: every round both sides bowl one game, then the last two meet. */
+function losersPlan(n) {
+  let w = n; let l = 0; let games = 0; let rounds = 0;
+  while (w + l > 2 || rounds === 0) {
+    games += (w > 1 ? w : 0) + (l > 1 ? l : 0); rounds++;
+    const nw = Math.max(1, Math.floor(w / 2)); const nl = l > 1 ? Math.floor(l / 2) : l;
+    l = nl + (w - nw); w = nw;
+  }
+  return { games: games + 2, rounds: rounds + 1 };
+}
+function everyonePlan(n, keep, rounds, losers) {
   if (n < 2) return { games: 0, rounds: 0, text: 'Add at least 2 bowlers.' };
-  if (!cut) return { games: n * rounds, rounds, text: `Everyone bowls ${rounds === 1 ? 'one game. The highest score wins.' : `${rounds} games. The highest total wins.`}` };
+  if (keep === 'pairs') {
+    const odd = n % 2 ? ' One group has 3 bowlers, so nobody sits out.' : '';
+    if (losers) return { ...losersPlan(n), text: `Everyone has an opponent in round one. Lose and you drop to the losers bracket; lose again and you are out.${odd}` };
+    const shape = pairShape(n);
+    return { games: n + shape.slice(0, -1).reduce((a, b) => a + b, 0), rounds: shape.length, text: `Everyone has an opponent in round one and the higher score moves on.${odd}` };
+  }
+  if (keep === 'all') return { games: n * rounds, rounds, text: `Everyone bowls ${rounds === 1 ? 'one game. The highest score wins.' : `${rounds} games. The highest total wins.`}` };
   const p = cutPlan(n);
   return { ...p, text: `Everyone bowls round one, then the top half moves on until one is left: ${p.rounds} round${p.rounds === 1 ? '' : 's'}.` };
 }
@@ -128,7 +147,13 @@ function sheetRound(v) {
   for (let i = 1; i <= v.scoreRounds; i++) if (v.standings.some((s) => s.pins[i] == null)) return i;
   return v.scoreRounds;
 }
-const inRound = (v) => v.standings.filter((s) => !s.out);
+/** Who bowls in the open round: not out, and (paired up) with an opponent this round. */
+const inRound = (v) => {
+  const on = isPairs(v) && v.status === 'running' ? new Set(v.matches.filter((m) => m.pair && m.round === v.bowlRound).flatMap((m) => m.pair.rows.map((x) => x.player.entryId))) : null;
+  return v.standings.filter((s) => !s.out && (!on || on.has(s.entryId)));
+};
+const SIDES = ['Winners bracket', 'Losers bracket', 'Final'];
+const byGroup = (a, b) => a.group - b.group || a.slot - b.slot;
 function bowlProgress(v) {
   const rd = sheetRound(v); const list = inRound(v);
   return `Round ${rd}: ${list.filter((s) => s.pins[rd] != null).length} of ${list.length} scores in`;
@@ -139,18 +164,119 @@ function bowlSheet(v) {
   const rd = sheetRound(v);
   const all = v.canManage || v.keeper;
   const list = inRound(v).filter((s) => all || v.me?.entryId === s.entryId).sort((a, b) => (a.seed ?? 1e9) - (b.seed ?? 1e9) || a.entryId - b.entryId);
-  if (!list.length) return '';
+  if (!list.length && !(isPairs(v) && all)) return '';
   const chips = !isCut(v) && v.scoreRounds > 1 ? `<div class="ob-chips">${Array.from({ length: v.scoreRounds }, (_, i) => i + 1).map((n) => `<button class="ob-chip${n === rd ? ' on' : ''}" type="button" data-act="obRound" data-r="${n}" aria-pressed="${n === rd}">Round ${n}</button>`).join('')}</div>` : '';
-  const rows = list.map((s) => `<div class="ob-pinrow">${K.person(s.player, 28)}<label for="pi${s.entryId}"><b>${esc(s.player?.name)}</b> <span class="ob-hc">+${s.player?.handicap ?? 0}</span></label>
-    <input id="pi${s.entryId}" class="cup-input" type="number" min="0" max="300" step="1" inputmode="numeric" placeholder="Pins" value="${s.pins[rd] ?? ''}" data-change="obPins" data-id="${s.entryId}" data-r="${rd}" data-hcp="${s.player?.handicap ?? 0}"><output id="pt${s.entryId}">${s.rounds[rd] ?? ''}</output></div>`).join('');
+  const line = (s) => `<div class="ob-pinrow">${K.person(s.player, 28)}<label for="pi${s.entryId}"><b>${esc(s.player?.name)}</b> <span class="ob-hc">+${s.player?.handicap ?? 0}</span></label>
+    <input id="pi${s.entryId}" class="cup-input" type="number" min="0" max="300" step="1" inputmode="numeric" placeholder="Pins" value="${s.pins[rd] ?? ''}" data-change="obPins" data-id="${s.entryId}" data-r="${rd}" data-hcp="${s.player?.handicap ?? 0}"><output id="pt${s.entryId}">${s.rounds[rd] ?? ''}</output></div>`;
+  const pairs = isPairs(v) ? v.matches.filter((m) => m.pair && m.round === rd).sort(byGroup) : [];
+  const off = isPairs(v) ? v.standings.filter((s) => !s.out && !pairs.some((m) => m.pair.rows.some((x) => x.player.entryId === s.entryId))) : [];
+  const wait = off.map((s) => `<p class="small muted" style="margin:10px 0 0"><b>${esc(s.player?.name)}</b> won the ${s.lost ? 'losers' : 'winners'} side and waits for the final.</p>`).join('');
+  const rows = !isPairs(v) ? list.map(line).join('') : pairs.map((m, i) => {
+    const mine = m.pair.rows.map((x) => list.find((s) => s.entryId === x.player.entryId)).filter(Boolean);
+    if (!mine.length) return '';
+    const others = mine.length < m.pair.rows.length ? `<div class="small muted">Against ${m.pair.rows.filter((x) => !mine.some((s) => s.entryId === x.player.entryId)).map((x) => `${esc(x.player.name)} (+${x.player.handicap})${x.score == null ? '' : `, ${x.score}`}`).join(' and ')}</div>` : '';
+    const head = v.losers && (i === 0 || pairs[i - 1].group !== m.group) ? `<h3 class="ob-side s${m.group}">${SIDES[m.group]}</h3>` : '';
+    return `${head}<section class="ob-pair"><div class="cup-sub">${pairTitle(v, m)}</div>${mine.map(line).join('')}${others}<div id="pg${m.id}">${pairStatus(v, m)}</div></section>`;
+  }).join('') + wait;
   const missing = inRound(v).filter((s) => s.pins[rd] == null).length;
   const n = inRound(v).length;
   const manage = !v.canManage ? '' : isCut(v)
-    ? `<div class="row" style="gap:8px;justify-content:flex-end;margin-top:12px">${v.bowlRound > 1 ? `<button class="btn sm link" data-act="obReopen">Back to round ${v.bowlRound - 1}</button>` : ''}<button class="btn amber" data-act="obCloseRound">${n === 2 ? 'Crown the winner' : `Close round ${rd}, top ${Math.ceil(n / 2)} move on`}</button></div>`
+    ? `<div class="row" style="gap:8px;justify-content:flex-end;margin-top:12px">${v.bowlRound > 1 ? `<button class="btn sm link" data-act="obReopen">Back to round ${v.bowlRound - 1}</button>` : ''}<button class="btn amber" data-act="obCloseRound">${(isPairs(v) ? pairs.length === 1 && (!v.losers || pairs[0].group === 2) : n === 2) ? 'Crown the winner' : isPairs(v) ? (v.losers ? 'Next round' : 'Next round, winners move on') : `Close round ${rd}, top ${Math.ceil(n / 2)} move on`}</button></div>`
     : `<div class="row" style="gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn soft" data-act="obAddRound">Add a round</button><button class="btn amber" data-act="obFinish">Finish and crown the winner</button></div>`;
   return `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="font-size:20px">Round ${rd} scores</h2><span class="small muted" id="bsLeft">${missing ? `${missing} to go` : 'All in'}</span></div>
     <p class="small muted" style="margin:4px 0 8px">Type the pins knocked down. The handicap is added and it saves by itself.</p>${chips}<div class="ob-sheet">${rows}</div>${manage}</div>`;
 }
+/** "Match 2", or the name of the last match on a side. */
+function pairTitle(v, m) {
+  const side = v.matches.filter((x) => x.pair && x.round === m.round && x.group === m.group);
+  if (m.group === 2 || (!v.losers && side.length === 1)) return 'Final';
+  if (m.group === 0 && side.length === 1) return 'Winners final';
+  return `Match ${m.slot + 1}`;
+}
+/** Under a pair on the sheet: who won, or who won the roll-off. */
+function pairStatus(v, m) {
+  const p = m.pair; const name = (id) => esc(p.rows.find((x) => x.player.entryId === id)?.player.name);
+  if (p.tied) {
+    return `<div class="ob-tied"><b>Tied at ${p.rows.find((x) => x.player.entryId === p.tied[0]).score}. Have a roll-off.</b>${v.canManage || v.keeper ? `<div class="row" style="gap:6px;margin-top:6px">${p.tied.map((id) => `<button class="btn sm soft" type="button" data-act="obRolloff" data-id="${m.id}" data-w="${id}">${name(id)} won it</button>`).join('')}</div>` : ''}</div>`;
+  }
+  if (!p.winner) return '';
+  const s = p.rows.map((x) => x.score ?? 0).sort((a, b) => b - a);
+  return `<div class="ob-pwin">${K.icon('check', 15, '#166534', 3)}${name(p.winner)} wins ${p.rolloff ? 'the roll-off' : `by ${s[0] - s[1]}`}</div>`;
+}
+const PRH = 38; const PGAP = 26; const PTOP = 34;
+const pairH = (k) => k * PRH + 4;
+/** One box in the bracket: 2 or 3 bowlers with their totals. m is null for a match still to come. */
+function pairBox(v, m, x, cy, k, slot, opts) {
+  const p = m?.pair;
+  const rows = Array.from({ length: k }, (_, j) => {
+    const row = p?.rows[j]; const t = j < k - 1 ? ' top' : '';
+    if (!row) return `<div class="cup-m-row tbd${t}">Winner of match ${slot * 2 + j + 1}</div>`;
+    const won = p.winner === row.player.entryId; const me = !opts.dark && v.me?.entryId === row.player.entryId;
+    return `<div class="cup-m-row${t}${won ? ' won' : ''}${me ? ' me' : ''}">${K.person(row.player, 24)}<span class="nm" title="${esc(row.player.name)}">${esc(row.player.name)}</span><span class="sc">${row.score ?? ''}<small>${row.pins == null ? `+${row.player.handicap}` : `${row.pins}+${row.score - row.pins}`}</small></span>${won ? K.icon('check', 14, opts.dark ? '#22C55E' : '#166534', 3) : '<span style="width:14px"></span>'}</div>`;
+  }).join('');
+  const st = !p ? '' : p.tied ? '<span class="cup-m-st bad">Roll-off</span>' : `<span class="cup-m-st">${pairTitle(v, m)}${p.rolloff ? ' · roll-off' : ''}</span>`;
+  const live = p && m.status !== 'done' && v.status === 'running';
+  return `<div class="cup-m ob-pbox${live ? ' live' : ''}" style="left:${x}px;top:${Math.round(cy - pairH(k) / 2)}px;width:${MW}px;height:${pairH(k)}px">${st}${rows}</div>`;
+}
+const pairCanvas = (key, cols, h, inner, opts) => `<div class="ob-scroll" data-scroll="${key}"><div class="cup-bracket${opts.dark ? ' dark' : ''}" style="width:${(cols - 1) * COL + MW + 8}px;height:${Math.ceil(h)}px">${inner}</div></div>`;
+/** Winners side: a tree, with the rounds still to come drawn in. A group of 3 is a taller box. */
+function winnersTree(v, opts) {
+  const all = v.matches.filter((m) => m.pair && m.group === 0);
+  const cols = [all.filter((m) => m.round === 1).map((m) => m.pair.rows.length)];
+  while (cols[cols.length - 1].length > 1) {
+    const real = all.filter((m) => m.round === cols.length + 1);
+    const left = cols[cols.length - 1].length; const n = Math.max(1, Math.floor(left / 2));
+    cols.push(real.length ? real.map((m) => m.pair.rows.length) : Array.from({ length: n }, (_, i) => (i === n - 1 ? left - 2 * (n - 1) : 2)));
+  }
+  let y = PTOP; let out = ''; let bottom = 0;
+  const pos = [cols[0].map((k) => { const c = y + pairH(k) / 2; y += pairH(k) + PGAP; return c; })];
+  cols.forEach((sizes, ci) => {
+    const x = ci * COL;
+    out += `<div class="cup-head" style="left:${x}px">${ci === cols.length - 1 && !v.losers ? 'Final' : `Round ${ci + 1}`}</div>`;
+    if (ci) {
+      // Boxes sit between the ones that feed them; the last one takes what is left over.
+      const prev = pos[ci - 1];
+      pos[ci] = sizes.map((_, i) => { const from = prev.slice(i * 2, i === sizes.length - 1 ? undefined : i * 2 + 2); return ((from[0] ?? prev[0]) + (from[from.length - 1] ?? prev[0])) / 2; });
+      prev.forEach((c, i) => { out += elbow(x - COL + MW, Math.round(c), x, Math.round(pos[ci][Math.min(i >> 1, sizes.length - 1)])); });
+    }
+    sizes.forEach((k, i) => { bottom = Math.max(bottom, pos[ci][i] + pairH(k) / 2 + 8); out += pairBox(v, all.find((z) => z.round === ci + 1 && z.slot === i), x, pos[ci][i], k, i, opts); });
+  });
+  return pairCanvas(`p${v.id}`, cols.length, bottom, out, opts);
+}
+/** Losers side: who drops in depends on the scores, so it is drawn a round at a time. Lines follow the winners. */
+function losersBoard(v, opts) {
+  const all = v.matches.filter((m) => m.pair && m.group === 1).sort((a, b) => a.round - b.round || a.slot - b.slot);
+  if (!all.length) return '<p class="muted" style="margin:0">Bowlers who lose a match show up here next round.</p>';
+  const rds = [...new Set(all.map((m) => m.round))];
+  const at = new Map(); let out = ''; let bottom = 0;
+  rds.forEach((rd, ci) => {
+    let y = PTOP;
+    out += `<div class="cup-head" style="left:${ci * COL}px">Round ${rd}</div>`;
+    for (const m of all.filter((z) => z.round === rd)) {
+      const h = pairH(m.pair.rows.length); const c = y + h / 2; y += h + PGAP;
+      for (const row of m.pair.rows) { const from = at.get(row.player.entryId); if (from?.ci === ci - 1) out += elbow(from.ci * COL + MW, Math.round(from.c), ci * COL, Math.round(c)); }
+      if (m.pair.winner) at.set(m.pair.winner, { ci, c });
+      out += pairBox(v, m, ci * COL, c, m.pair.rows.length, m.slot, opts);
+    }
+    bottom = Math.max(bottom, y);
+  });
+  return pairCanvas(`l${v.id}`, rds.length, bottom, out, opts);
+}
+/** Paired up: the whole bracket, with the losers side and the final under it when there is one. */
+function pairBracket(v, opts = {}) {
+  if (!v.matches.some((m) => m.pair)) return '<p class="muted">The bracket appears here once it starts.</p>';
+  const note = opts.dark ? '' : `<p class="tiny muted" style="margin:10px 0 0">Pins plus handicap: the higher score moves on. A tie goes to a roll-off.${v.losers ? ' Lose once and you drop to the losers bracket. Lose again and you are out. The last bowler on each side meets in one final game.' : ''}</p>`;
+  if (!v.losers) return winnersTree(v, opts) + note;
+  const f = v.matches.find((m) => m.pair && m.group === 2);
+  const side = (i, inner) => `<section class="ob-sidebox"><h3 class="ob-side s${i}${opts.dark ? ' dark' : ''}">${SIDES[i]}</h3>${inner}</section>`;
+  const final = f ? pairCanvas(`f${v.id}`, 1, pairH(2) + 24, pairBox(v, f, 0, pairH(2) / 2 + 14, 2, 0, opts), opts) : '';
+  // On the TV the final goes first, since only the top may fit.
+  const parts = [side(0, winnersTree(v, opts)), side(1, losersBoard(v, opts))];
+  if (f) parts[opts.dark ? 'unshift' : 'push'](side(2, final));
+  return opts.dark ? `<div style="zoom:.68">${parts.join('')}</div>` : parts.join('') + note; // smaller on the TV so both sides show
+}
+const bowlBoard = (v, opts) => (isPairs(v) ? pairBracket(v, opts) : bowlStandings(v, opts));
+const boardTitle = (v) => (isPairs(v) ? 'Bracket' : 'Standings');
 function bowlStandings(v, opts = {}) {
   const cut = isCut(v); const last = cut ? v.bowlRound : v.scoreRounds;
   const rds = Array.from({ length: last }, (_, i) => i + 1);
@@ -174,10 +300,14 @@ function bowlHandlers(v, scoreUrl, reload) {
       // The next box may have the cursor, which holds back a full redraw: update the standings alone.
       try {
         const x = await reload();
-        const box = document.getElementById('bsStand'); if (box) box.innerHTML = bowlStandings(x);
+        const box = document.getElementById('bsStand'); if (box) { const at = new Map([...box.querySelectorAll('[data-scroll]')].map((q) => [q.dataset.scroll, q.scrollLeft])); box.innerHTML = bowlBoard(x); box.querySelectorAll('[data-scroll]').forEach((q) => { q.scrollLeft = at.get(q.dataset.scroll) || 0; }); }
+        for (const m of x.matches) { const g = m.pair && document.getElementById(`pg${m.id}`); if (g) g.innerHTML = pairStatus(x, m); }
         const miss = inRound(x).filter((s) => s.pins[Number(el.dataset.r)] == null).length;
         const left = document.getElementById('bsLeft'); if (left) left.textContent = miss ? `${miss} to go` : 'All in';
       } catch { /* the next refresh gets it */ }
+    },
+    obRolloff: async (el) => {
+      try { await C.api('POST', scoreUrl.replace(/scores$/, 'rolloff'), { matchId: Number(el.dataset.id), winner: Number(el.dataset.w) }); refresh(); } catch (e) { C.toast(esc(e.message), { error: true }); }
     },
     obRound: (el) => { ui.round.set(v.id, Number(el.dataset.r)); refresh(); },
     obAddRound: async () => { ui.round.delete(v.id); await post('add-round'); },
@@ -372,7 +502,7 @@ function mainHtml(v, opts = {}) {
     const tabs = opts.dark ? '' : `<div class="ob-seg" style="margin-bottom:12px">${[['groups', 'Groups'], ['ko', 'Knockout']].map(([k, l]) => `<button data-act="obTab" data-t="${k}" class="${k === tab ? 'on' : ''}" aria-pressed="${k === tab}">${l}</button>`).join('')}</div>`;
     return tabs + (tab === 'ko' ? (v.stage === 'knockout' ? bigBracket(v, opts) : '<p class="muted">The knockout starts when every group match is done.</p>') : groupsHtml(v, opts));
   }
-  if (v.everyone) return bowlStandings(v, opts);
+  if (v.everyone) return bowlBoard(v, opts);
   if (v.format === 'heats') return heatsHtml(v, opts);
   if (v.format === 'robin' || v.format === 'swiss') return standingsHtml(v, opts);
   if (v.format === 'score') return K.bracketHtml(v, opts);
@@ -512,7 +642,7 @@ function signupHtml(v) {
   const list = shown.map((e, i) => `<div class="cup-entry">${manual ? `<span class="seed">${i + 1}</span>` : ''}${K.person(e, 30)}<span class="spacer" style="min-width:0"><b>${esc(e.name)}</b>${e.members ? `<span class="tiny muted"> · ${esc(e.members)}</span>` : ''}</span>${isBowl(v) ? (v.canManage ? bowlerFields(e) : bowlerText(e)) : ''}
     ${manual && i > 0 ? `<button class="btn sm soft" data-act="up" data-id="${e.entryId}" aria-label="Move ${esc(e.name)} up">Up</button>` : ''}${v.canManage ? `<button class="btn sm link danger" data-act="remove" data-id="${e.entryId}">Remove</button>` : ''}</div>`).join('');
   const est = estimate(v.format, ins.length, Math.max(1, v.tables.length), { groupSize: v.groupSize, heatSize: v.heatSize, advance: v.advance, minutes: v.matchMinutes || 15 });
-  if (v.everyone) est.text = everyonePlan(ins.length, isCut(v), v.scoreRounds).text;
+  if (v.everyone) est.text = everyonePlan(ins.length, v.bowlKeep, v.scoreRounds, v.losers).text;
   return `<div class="cup-cols"><div class="cup-main stack">
     <div class="card"><div class="row" style="justify-content:space-between"><h2 style="font-size:21px">In the bracket · ${K.fmtN(ins.length)}</h2>${v.canJoin ? `<button class="btn primary" data-act="join">${K.icon('check', 18, '#fff', 3)}Add me</button>` : ''}</div>
       ${pend.length && v.canManage ? `<div class="cup-sub" style="margin-top:12px">Signed up from the link · let them in?</div>${pend.map((e) => `<div class="cup-entry">${K.person(e, 28)}<b class="spacer">${esc(e.name)}${e.members ? ` <span class="tiny muted">${esc(e.members)}</span>` : ''}${isBowl(v) ? ` ${bowlerText(e)}` : ''}</b><button class="btn sm primary" data-act="approve" data-id="${e.entryId}">Let in</button><button class="btn sm link danger" data-act="reject" data-id="${e.entryId}">No</button></div>`).join('')}` : ''}
@@ -526,7 +656,7 @@ function signupHtml(v) {
 }
 function aboutCard(v) {
   const lines = [
-    ['map', v.everyone ? `${EVERYONE}: ${isCut(v) ? 'all in round one, then the top half moves on each round until one is left.' : `all in round one, ${v.scoreRounds === 1 ? 'one game' : `${v.scoreRounds} games`} each. Highest total wins.`}` : `${OPEN_FORMAT[v.format]}: ${FORMAT_HELP[v.format]}`],
+    ['map', v.everyone ? `${EVERYONE}: ${isPairs(v) ? `all in round one, each with an opponent. The higher score moves on.${v.losers ? ' Lose once and you drop to the losers bracket, lose again and you are out. The last bowler on each side meets in the final.' : ''} An odd bowler makes a group of 3, so nobody sits out.` : isCut(v) ? 'all in round one, then the top half moves on each round until one is left.' : `all in round one, ${v.scoreRounds === 1 ? 'one game' : `${v.scoreRounds} games`} each. Highest total wins.`}` : `${OPEN_FORMAT[v.format]}: ${FORMAT_HELP[v.format]}`],
     v.format === 'heats' || v.format === 'score' ? null : ['check', `${WIN[v.winMode]}${v.pointsTo ? `, first to ${v.pointsTo}` : ''}${v.winMode === 'sets' ? `, best of ${v.setsBestOf}` : ''}. ${v.winMode === 'vote' ? `Each round is open for ${v.matchHours >= 24 ? `${Math.round(v.matchHours / 24)} day${v.matchHours >= 48 ? 's' : ''}` : `${v.matchHours} hours`}; a tie goes to the higher seed.` : 'Both sides, a scorekeeper or the organizer enter it. If they disagree, the organizer settles it.'}`],
     isBowl(v) ? ['trophy', `Handicap: ${hcpRule(v)}. Type the pins knocked down and the handicap is added.${v.everyone ? '' : ' Highest total wins; a tie goes to a roll-off.'}`] : null,
     v.tables?.length && !v.everyone ? ['clock', `${v.tables.length} ${courtWord(v, v.tables.length)}${v.matchMinutes ? `, ${v.matchMinutes} minutes a match` : ''}. A free ${courtWord(v)} gets the next match.`] : null,
@@ -561,7 +691,7 @@ function voteHtml(v) {
   return `<div class="card"><h2 style="font-size:19px">Vote now</h2><p class="small muted" style="margin:4px 0 12px">Tap your pick. You can change it until the round closes.</p><div class="ob-votes">${open.slice(0, 32).map(card).join('')}</div></div>`;
 }
 function runHtml(v) {
-  const main = v.everyone ? `${bowlSheet(v)}<div class="card"><h2 style="font-size:20px;margin-bottom:8px">Standings</h2><div id="bsStand">${mainHtml(v)}</div></div>` : `<div class="card cup-bracket-card">${mainHtml(v)}</div>`;
+  const main = v.everyone ? `${bowlSheet(v)}<div class="card"><h2 style="font-size:20px;margin-bottom:8px">${boardTitle(v)}</h2><div id="bsStand">${mainHtml(v)}</div></div>` : `<div class="card cup-bracket-card">${mainHtml(v)}</div>`;
   const cancel = v.canManage && v.status === 'running' ? '<div class="card row" style="justify-content:space-between"><span class="small muted">Called off?</span><button class="btn sm link danger" data-act="cancel">Cancel bracket</button></div>' : '';
   const late = v.everyone && v.canManage && v.status === 'running' && !(isCut(v) && v.bowlRound > 1);
   if (late) loadFamily();
@@ -682,7 +812,7 @@ export function renderOpenDesk(v) {
     ${announceHtml(v)}
     <div class="ob-desk"><div class="stack" style="min-width:0">
       ${v.status === 'signup' ? `<div class="card row" style="justify-content:space-between"><div><b>${K.fmtN(v.count)} ${entryWord(v, v.count)} in</b><div class="small muted">${v.everyone ? 'Round one opens for everyone when you start.' : `${isBowl(v) ? 'Lanes' : 'Courts'} fill up as soon as you start.`}</div></div><button class="btn amber" data-act="start">${K.icon('play', 18)}Start the bracket</button></div>` : ''}
-      ${v.everyone ? `${bowlSheet(v)}${v.status === 'signup' ? '' : `<div class="card"><h2 style="font-size:20px;margin-bottom:8px">Standings</h2><div id="bsStand">${mainHtml(v)}</div></div>`}` : `${v.tables.length ? `<div class="cup-tbls">${courts}</div>` : ''}
+      ${v.everyone ? `${bowlSheet(v)}${v.status === 'signup' ? '' : `<div class="card"><h2 style="font-size:20px;margin-bottom:8px">${boardTitle(v)}</h2><div id="bsStand">${mainHtml(v)}</div></div>`}` : `${v.tables.length ? `<div class="cup-tbls">${courts}</div>` : ''}
       <div class="card"><div class="row" style="justify-content:space-between"><h2 style="font-size:18px">${v.tables.length ? `Waiting for a ${courtWord(v)}` : 'Ready to play'} · ${waiting.length}</h2>${v.tables.length ? `<span class="small muted">Pick a ${courtWord(v)} to move one. Only that match moves.</span>` : ''}</div>${queue || '<p class="small muted">Nothing waiting.</p>'}</div>`}
     </div><aside class="stack">
       ${disputes.length ? `<div class="card ob-needs"><h2 style="font-size:18px">Needs you</h2>${disputes.map((m) => `<div class="ob-q" style="display:block"><div class="small"><b>Results don't match</b> · ${names(m)}</div><div class="tiny muted">${said(m)}</div>${resultForm(v, m)}</div>`).join('')}</div>` : ''}
@@ -772,12 +902,13 @@ export async function pageOpenNew() {
           ${members.length ? `<div class="cup-sub">Add from the family</div><div class="ob-fam">${members.map((u) => `<label class="ob-check">${C.av(u, 24)}<input type="checkbox" name="family" value="${u.id}">${esc(u.name)}</label>`).join('')}</div>` : ''}
           <label class="btn sm soft">Import a spreadsheet<input type="file" accept=".csv,.txt,text/csv,text/plain" data-change="obImport" data-target="obNames" hidden></label>
           <label class="ob-check"><input type="checkbox" name="signupOpen" value="1">Let people add their name from the public link</label>
-          ${fld('SEEDING', `<select class="cup-input" name="seeding"><option value="manual">As typed (first is the top seed)</option><option value="random"${t.seeding === 'random' ? ' selected' : ''}>Random</option><option value="average" data-only="bowl">By average (highest first)</option></select>`)}</div></div>`)}
+          ${fld('SEEDING', `<select class="cup-input" name="seeding"><option value="manual" id="obSeedM">As typed (first is the top seed)</option><option value="random"${t.seeding === 'random' ? ' selected' : ''}>Random</option><option value="average" data-only="bowl">By average (highest first)</option></select>`)}</div></div>`)}
       ${sec(3, 'Pick a format', 'The numbers on the right change as you pick.', `<div class="cup-grid3">${Object.entries(OPEN_FORMAT).map(([k, l]) => opt('format', k, l, FORMAT_HELP[k], k === t.format)).join('')}</div>
         <div class="cup-grid4" style="margin-top:10px"><span data-fmt="groups">${fld('GROUP SIZE', `<select class="cup-input" name="groupSize">${[3, 4, 5, 6, 8].map((n) => `<option${n === 4 ? ' selected' : ''}>${n}</option>`).join('')}</select>`)}</span>
           <span data-fmt="heats">${fld('IN EACH HEAT', `<select class="cup-input" name="heatSize">${[3, 4, 5, 6, 8, 10, 12].map((n) => `<option${n === 6 ? ' selected' : ''}>${n}</option>`).join('')}</select>`)}</span>
           <span data-fmt="groups heats">${fld('MOVE ON FROM EACH', `<select class="cup-input" name="advance">${[1, 2, 3, 4].map((n) => `<option${n === 2 ? ' selected' : ''}>${n}</option>`).join('')}</select>`)}</span>
-          <span data-only="bowlall">${fld('AFTER ROUND ONE', '<select class="cup-input" name="bowlKeep"><option value="all">Everyone stays in, totals add up</option><option value="half">Top half moves on each round</option></select>')}</span>
+          <span data-only="bowlall">${fld('WHAT THE SCORES DECIDE', '<select class="cup-input" name="bowlKeep"><option value="pairs">Paired up in a bracket</option><option value="all">No pairs, highest total wins</option><option value="half">No pairs, top half moves on</option></select>')}</span>
+          <span data-only="pairs">${fld('LOSERS BRACKET', '<select class="cup-input" name="losers"><option value="1">Yes, a second chance</option><option value="0">No, one loss and out</option></select>')}</span>
           <span data-fmt="score">${fld('ROUNDS', `<select class="cup-input" name="scoreRounds">${[1, 2, 3, 4, 5, 6, 8, 10].map((n) => `<option${n === (t.scoreRounds || 3) ? ' selected' : ''}>${n}</option>`).join('')}</select>`)}</span></div>`)}
       ${sec(4, '<span id="obCourtT"></span>', 'Optional. Each free one gets the next match and its timer, and the event desk shows the queue.', `<div class="cup-grid3" data-not-vote>
         <label class="cup-field" style="grid-column: span 2"><span id="obCourtL"></span><input class="cup-input" name="courts" maxlength="800" placeholder="Court 1, Court 2, Court 3"></label>
@@ -811,7 +942,7 @@ export async function pageOpenNew() {
         names: f.names, family: bowl ? [] : [...form.querySelectorAll('input[name=family]:checked')].map((i) => Number(i.value)), signupOpen: !!f.signupOpen, seeding: f.seeding,
         groupSize: Number(f.groupSize), heatSize: Number(f.heatSize), advance: Number(f.advance), scoreRounds: Number(f.scoreRounds),
         courts: f.courts, matchMinutes: Number(f.matchMinutes),
-        ...(bowl ? { bowlers: rowsNow(), hcpBase: f.hcpBase, hcpPct: f.hcpPct, bowlKeep: f.bowlKeep } : {}),
+        ...(bowl ? { bowlers: rowsNow(), hcpBase: f.hcpBase, hcpPct: f.hcpPct, bowlKeep: f.bowlKeep, losers: f.losers === '1' } : {}),
       };
       const r = await C.api('POST', '/cups', body);
       C.toast('Your bracket is ready. Start it when everyone is in.');
@@ -846,13 +977,15 @@ export async function pageOpenNew() {
     form.querySelectorAll('input[name=format]').forEach((i) => { i.closest('.cup-opt').hidden = bowl && i.value === 'heats'; });
     if (bowl && form.format.value === 'heats') form.format.value = 'score';
     const fmt = form.format.value;
-    const all = bowl && fmt === 'score'; const cut = all && form.bowlKeep.value === 'half';
+    const all = bowl && fmt === 'score'; const cut = all && form.bowlKeep.value !== 'all';
     const lead = form.querySelector('input[name=format][value=score]').closest('.cup-opt');
     lead.style.order = bowl ? -1 : '';
     lead.querySelector('b').textContent = bowl ? EVERYONE : OPEN_FORMAT.score;
     lead.querySelector('span span').textContent = bowl ? EVERYONE_HELP : FORMAT_HELP.score;
+    document.getElementById('obSeedM').textContent = all && form.bowlKeep.value === 'pairs' ? 'As typed (1st plays 2nd, 3rd plays 4th)' : 'As typed (first is the top seed)';
+    form.seeding.closest('label').firstChild.textContent = all && form.bowlKeep.value === 'pairs' ? 'WHO PLAYS WHO' : 'SEEDING';
     document.getElementById('obCourtT').closest('.cup-sec').hidden = all;
-    form.querySelectorAll('[data-only]').forEach((el) => { el.hidden = el.dataset.only === 'bowlall' ? !all : (el.dataset.only === 'bowl') !== bowl; });
+    form.querySelectorAll('[data-only]').forEach((el) => { el.hidden = el.dataset.only === 'pairs' ? !all || form.bowlKeep.value !== 'pairs' : el.dataset.only === 'bowlall' ? !all : (el.dataset.only === 'bowl') !== bowl; });
     if (!bowl && form.seeding.value === 'average') form.seeding.value = 'manual';
     document.getElementById('obNamesL').textContent = bowl ? 'OR PASTE A LIST: NAME, AVERAGE, HANDICAP' : 'PASTE NAMES, ONE PER LINE. TEAMS: "Porch Pounders: Ray, Mia"';
     form.names.placeholder = bowl ? 'Ray, 165\nMia, 142\nGrandpa Joe, 120, 80' : 'Cade + Jenna\nPorch Pounders: Ray, Mia\nBags of Fury';
@@ -877,7 +1010,7 @@ export async function pageOpenNew() {
     form.querySelector('[data-vote-only]').hidden = !vote;
     const courts = vote ? 1 : Math.max(1, String(form.courts.value || '').split(/[\n,]/).map((x) => x.trim()).filter(Boolean).length);
     const e = estimate(fmt, n, courts, { groupSize: Number(form.groupSize.value), heatSize: Number(form.heatSize.value), advance: Number(form.advance.value), minutes: Number(form.matchMinutes.value) || 15 });
-    if (all) { const p = everyonePlan(n, cut, Number(form.scoreRounds.value)); e.matches = p.games; e.rounds = p.rounds; e.extra = p.text; }
+    if (all) { const p = everyonePlan(n, form.bowlKeep.value, Number(form.scoreRounds.value), form.losers.value === '1'); e.matches = p.games; e.rounds = p.rounds; e.extra = p.text; }
     document.getElementById('obMWord').textContent = all ? 'games' : 'matches';
     const teams = !bowl && Number(form.teamSize.value) > 1;
     document.getElementById('obCount').textContent = K.fmtN(n);
@@ -915,7 +1048,7 @@ function renderKeeper(v, token, { force = true } = {}) {
   const head = `<header class="ob-khead">${openTile(v, 36)}<div style="flex:1;min-width:0"><b>Scoring ${v.everyone ? 'everyone' : courts.length ? esc(courts.join(', ')) : `every ${courtWord(v)}`}</b><div class="tiny">${esc(v.name)} · no account needed</div></div></header>`;
   let body;
   if (v.status !== 'running') body = `<div class="card"><b>${v.status === 'done' ? `${esc(v.champion?.name || '')} won. Thanks for keeping score!` : 'It hasn’t started yet.'}</b><p class="small muted">This page updates by itself.</p></div>`;
-  else if (v.everyone) body = `${bowlSheet(v)}<div class="card"><h2 style="font-size:18px;margin-bottom:8px">Standings</h2><div id="bsStand">${bowlStandings(v)}</div></div>`;
+  else if (v.everyone) body = `${bowlSheet(v)}<div class="card"><h2 style="font-size:18px;margin-bottom:8px">${boardTitle(v)}</h2><div id="bsStand">${bowlBoard(v)}</div></div>`;
   else if (!m) {
     body = mineM.length ? `<div class="cup-sub">Pick a match to score</div>${mineM.map((x) => `<button class="ob-kpick" data-act="kSel" data-id="${x.id}"><span class="cup-chip ${x.table ? 'live' : ''}">${esc(x.table || `No ${courtWord(v)}`)}</span><b>${x.heat ? esc(x.heat.map((p) => p.name).join(', ')) : `${esc(sideName(x.a))} vs ${esc(sideName(x.b))}`}</b><span class="tiny muted">${esc(x.roundName)}${x.status === 'dispute' ? ' · the organizer is settling it' : ''}</span></button>`).join('')}`
       : `<div class="card"><b>Nothing to score right now.</b><p class="small muted">When a match starts on your ${courtWord(v)} it shows up here.</p></div>`;
@@ -989,6 +1122,11 @@ function bowlFollow(v, e) {
   if (!s) return 'Not in this one';
   if (s.out) return `Out in round ${s.out}`;
   const rd = sheetRound(v);
+  if (isPairs(v)) {
+    const m = v.matches.find((x) => x.pair && x.round === v.bowlRound && x.pair.rows.some((y) => y.player.entryId === e.entryId));
+    const own = m?.pair.rows.find((y) => y.player.entryId === e.entryId);
+    return m ? `${m.group === 2 ? 'In the final' : `${m.group ? 'Losers bracket, round' : 'Round'} ${v.bowlRound}`} vs ${m.pair.rows.filter((y) => y !== own).map((y) => esc(y.player.name)).join(' and ')}${own.score == null ? '' : ` · ${own.score}`}` : 'Waiting for the final';
+  }
   return s.played ? `Number ${i + 1} right now with ${isCut(v) ? (s.rounds[rd] ?? 'no score yet this round') : s.total}` : 'No score yet';
 }
 function renderPublic(v, code) {
@@ -1010,7 +1148,7 @@ function renderPublic(v, code) {
   const doneM = v.matches.filter((m) => m.status === 'done' && m.note !== 'Bye').sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)).slice(0, 8);
   const pinsText = (m, k) => (m[`${k}Pins`] != null ? `<span class="tiny muted">${m[`${k}Pins`]}+${m[`${k}Score`] - m[`${k}Pins`]} </span>` : isBowl(v) && m[k]?.handicap ? `<span class="tiny muted">+${m[k].handicap}</span>` : '');
   const mrow = (m, extra = '') => `<div class="ob-prow"><span class="ob-pcourt">${esc(m.table || '')}</span><div style="flex:1;min-width:0">${m.heat ? `<div>${esc((m.result || m.heat.map((p) => p.entryId)).map((id) => m.heat.find((p) => p.entryId === id)?.name).join(', '))}</div>` : `<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><span class="${m.winner && m.winner === m.a?.entryId ? 'won' : ''}">${esc(sideName(m.a))}</span><b>${pinsText(m, 'a')}${m.aScore ?? ''}</b></div><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><span class="${m.winner && m.winner === m.b?.entryId ? 'won' : ''}">${esc(sideName(m.b))}</span><b>${pinsText(m, 'b')}${m.bScore ?? ''}</b></div>`}<div class="tiny muted">${esc(m.roundName)}${extra}</div></div></div>`;
-  const live = v.everyone && v.status !== 'signup' ? `<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="font-size:17px">Standings</h2>${v.status === 'running' ? K.chip(bowlProgress(v), 'live', 'play') : ''}</div>${bowlStandings(v)}</div>` : `${liveM.length ? `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="font-size:17px">On the ${courtWord(v, 2)} now</h2>${K.chip('Live', 'live', 'play')}</div>${liveM.map((m) => mrow(m)).join('')}</div>` : ''}
+  const live = v.everyone && v.status !== 'signup' ? `<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="font-size:17px">${boardTitle(v)}</h2>${v.status === 'running' ? K.chip(bowlProgress(v), 'live', 'play') : ''}</div>${bowlBoard(v)}</div>` : `${liveM.length ? `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="font-size:17px">On the ${courtWord(v, 2)} now</h2>${K.chip('Live', 'live', 'play')}</div>${liveM.map((m) => mrow(m)).join('')}</div>` : ''}
     ${nextM.length ? `<div class="card"><h2 style="font-size:17px">Up next</h2>${nextM.map((m) => mrow(m, m.wantCourt ? ` · ${esc(m.wantCourt)}` : '')).join('')}</div>` : ''}
     ${doneM.length ? `<div class="card"><h2 style="font-size:17px">Latest results</h2>${doneM.map((m) => mrow(m)).join('')}</div>` : ''}
     ${!liveM.length && !nextM.length && !doneM.length ? `<div class="card"><p class="muted" style="margin:0">${v.status === 'signup' ? 'It hasn’t started yet.' : 'Nothing on right now.'}</p></div>` : ''}`;

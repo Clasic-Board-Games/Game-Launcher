@@ -15,8 +15,9 @@
 //           /b/<code> that every open bracket has. Open brackets give no trophies or Moon Points.
 //           Bowling brackets (win_mode 'bowl') are open brackets where each bowler has an average and
 //           a handicap: people type the pins knocked down, the handicap is added, highest total wins.
-//           With format 'score' there are no pairs: everyone bowls round one and the scores rank them.
-//           bowl_keep 'all' adds up every game; 'half' sends the top half to the next round.
+//           With format 'score' everyone bowls round one on one score sheet, no byes. bowl_keep says
+//           what the scores decide: 'pairs' = everyone has an opponent and the higher score moves on
+//           (an odd bowler makes a group of 3), 'all' = totals add up, 'half' = the top half moves on.
 // Prizes: Gold/Silver/Bronze Cup trophies, Moon Points from the family's monthly event budget (admins
 // set it; nobody pays to enter), XP and the Cup Champion title. Only adults and admins create cups.
 const crypto = require('node:crypto');
@@ -152,8 +153,8 @@ CREATE TABLE IF NOT EXISTS cup_votes (
 const OPEN_COLUMNS = {
   cups: ['icon TEXT', "win_mode TEXT NOT NULL DEFAULT 'pick'", 'points_to INTEGER', 'sets_best_of INTEGER NOT NULL DEFAULT 3', 'team_size INTEGER NOT NULL DEFAULT 1',
     'group_size INTEGER NOT NULL DEFAULT 4', 'advance INTEGER NOT NULL DEFAULT 2', 'heat_size INTEGER NOT NULL DEFAULT 6', 'swiss_rounds INTEGER', 'stage TEXT',
-    'signup_open INTEGER NOT NULL DEFAULT 0', 'announce TEXT', 'announce_at INTEGER', 'hcp_base INTEGER', 'hcp_pct INTEGER', "bowl_keep TEXT NOT NULL DEFAULT 'all'", 'bowl_round INTEGER NOT NULL DEFAULT 1'],
-  cup_entries: ['members TEXT', 'grp INTEGER', 'avg INTEGER', 'hcp INTEGER', 'out_round INTEGER'],
+    'signup_open INTEGER NOT NULL DEFAULT 0', 'announce TEXT', 'announce_at INTEGER', 'hcp_base INTEGER', 'hcp_pct INTEGER', "bowl_keep TEXT NOT NULL DEFAULT 'all'", 'bowl_round INTEGER NOT NULL DEFAULT 1', 'losers INTEGER NOT NULL DEFAULT 0'],
+  cup_entries: ['members TEXT', 'grp INTEGER', 'avg INTEGER', 'hcp INTEGER', 'out_round INTEGER', 'lost_round INTEGER'],
   cup_scores: ['pins INTEGER'],
   cup_matches: ['a_score REAL', 'b_score REAL', 'sets TEXT', 'grp INTEGER', 'heat TEXT', 'result TEXT', 'want_court TEXT', 'a_pins INTEGER', 'b_pins INTEGER'],
 };
@@ -355,7 +356,76 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
   }
   const isBowl = (cup) => cup.mode === 'open' && cup.win_mode === 'bowl';
   const isBowlAll = (cup) => isBowl(cup) && cup.format === 'score'; // everyone bowls, no pairs
-  const isCut = (cup) => isBowlAll(cup) && cup.bowl_keep === 'half';
+  const isPairs = (cup) => isBowlAll(cup) && cup.bowl_keep === 'pairs';
+  const isCut = (cup) => isBowlAll(cup) && cup.bowl_keep !== 'all'; // one round at a time, some go out
+  // ---- Paired up: groups are cup_matches with bracket 'B' and the 2 or 3 bowlers in heat ----
+  // With a losers bracket (cups.losers), losing once drops you there (cup_entries.lost_round) and losing
+  // again puts you out. Both brackets bowl in the same rounds; the last one left in each meet in the final.
+  const WINNERS = 0; const LOSERS = 1; const FINAL = 2; // cup_matches.grp
+  const groupsOf = (cup, rd) => matches(cup.id).filter((m) => m.bracket === 'B' && m.round === rd).sort((a, b) => a.grp - b.grp || a.slot - b.slot);
+  /** Neighbours meet; an odd one joins the last pair, so nobody sits out. */
+  const addGroup = (cup, rd, grp, slot, ids) => db.prepare(`INSERT INTO cup_matches (cup_id, key, bracket, round, grp, slot, best_of, heat, status, ready_at) VALUES (?, ?, 'B', ?, ?, ?, 1, ?, 'ready', ?)`)
+    .run(cup.id, `B${rd}-${'WLF'[grp]}${slot}`, rd, grp, slot, JSON.stringify(ids), now());
+  function makePairs(cup, ids, rd, grp = WINNERS) {
+    const n = Math.max(1, Math.floor(ids.length / 2));
+    for (let i = 0; i < n; i++) addGroup(cup, rd, grp, i, ids.slice(i * 2, i === n - 1 ? undefined : i * 2 + 2));
+  }
+  /** Who is winning a group. got: Map of entry id -> score. A tie on top needs a roll-off pick. */
+  function groupResult(m, got) {
+    const ids = J(m.heat, []);
+    const scored = ids.filter((id) => got.has(id));
+    const top = scored.length ? Math.max(...scored.map((id) => got.get(id))) : null;
+    const best = scored.filter((id) => got.get(id) === top);
+    const picked = m.note === 'Roll-off' && best.includes(m.winner) ? m.winner : null;
+    const full = scored.length === ids.length;
+    return { full, top, winner: best.length === 1 ? best[0] : picked, tied: full && best.length > 1 && !picked ? best : null, rolloff: !!picked && best.length > 1 };
+  }
+  const scoresIn = (cup, rd) => new Map(db.prepare('SELECT entry_id, score FROM cup_scores WHERE cup_id = ? AND round = ?').all(cup.id, rd).map((x) => [x.entry_id, x.score]));
+  /** Late bowlers join the last group: a pair becomes 3, and a group of 3 splits into two pairs. */
+  function lateToPairs(cup, ids) {
+    for (const id of ids) {
+      const gs = groupsOf(cup, 1); const last = gs[gs.length - 1];
+      const heat = [...J(last.heat, []), id];
+      db.prepare('UPDATE cup_matches SET heat = ?, winner = NULL, note = NULL WHERE id = ?').run(JSON.stringify(heat.length === 4 ? heat.slice(0, 2) : heat), last.id);
+      if (heat.length === 4) addGroup(cup, 1, WINNERS, last.slot + 1, heat.slice(2));
+    }
+  }
+  function rolloff(cup, m, winner) {
+    if (!isPairs(cup) || cup.status !== 'running' || m.bracket !== 'B' || m.round !== cup.bowl_round) throw httpError(409, 'That matchup isn’t open.');
+    const res = groupResult({ ...m, note: null }, scoresIn(cup, m.round));
+    if (!res.tied?.includes(Number(winner))) throw httpError(422, 'Pick one of the tied bowlers.');
+    db.prepare(`UPDATE cup_matches SET winner = ?, note = 'Roll-off' WHERE id = ?`).run(Number(winner), m.id);
+  }
+  function closePairs(cup, alive, got, rd) {
+    const won = [[], []]; const dropped = []; const out = [];
+    for (const m of groupsOf(cup, rd)) {
+      const ids = J(m.heat, []);
+      const res = groupResult(m, got);
+      if (!res.winner && res.top != null) {
+        const best = ids.filter((id) => got.get(id) === res.top);
+        throw httpError(422, `${andList(best.map((id) => who(entry(id)).name))} are tied at ${res.top}. ${res.full ? 'Have a roll-off, then tap who won it.' : 'Type 0 for whoever didn’t bowl, then pick who won the roll-off.'}`);
+      }
+      const order = ids.slice().sort((a, b) => (b === res.winner) - (a === res.winner) || (got.get(b) ?? -1) - (got.get(a) ?? -1));
+      db.prepare(`UPDATE cup_matches SET winner = ?, result = ?, status = 'done', done_at = ? WHERE id = ?`).run(res.winner, JSON.stringify(order), now(), m.id);
+      if (res.winner) won[m.grp === LOSERS ? 1 : 0].push(res.winner);
+      (cup.losers && m.grp === WINNERS ? dropped : out).push(...order.filter((id) => id !== res.winner));
+    }
+    for (const id of out) db.prepare('UPDATE cup_entries SET out_round = ? WHERE id = ?').run(rd, id);
+    for (const id of dropped) db.prepare('UPDATE cup_entries SET lost_round = ? WHERE id = ?').run(rd, id);
+    // Someone who had this round off (the only one left on their side) is still in.
+    const bowled = new Set([...won[0], ...won[1], ...dropped, ...out]);
+    for (const e of alive) if (!bowled.has(e.id)) won[e.lost_round ? 1 : 0].push(e.id);
+    // Losers side: those already there meet the ones just dropping in, from the far end to avoid quick rematches.
+    const fresh = dropped.reverse(); const losers = [];
+    if (won[1].length) for (let k = 0; k < Math.max(won[1].length, fresh.length); k++) losers.push(...[won[1][k], fresh[k]].filter(Boolean));
+    else losers.push(...fresh.reverse());
+    const winners = won[0];
+    if (winners.length + losers.length === 1) return finalize(cupRow(cup.id));
+    db.prepare('UPDATE cups SET bowl_round = ?, score_rounds = ? WHERE id = ?').run(rd + 1, rd + 1, cup.id);
+    if (winners.length === 1 && losers.length === 1) return addGroup(cup, rd + 1, FINAL, 0, [winners[0], losers[0]]);
+    if (winners.length > 1) makePairs(cup, winners, rd + 1);
+    if (losers.length > 1) makePairs(cup, losers, rd + 1, LOSERS);
+  }
   const andList = (a) => (a.length < 3 ? a.join(' and ') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`);
   /** Everyone bowls: one bowler's pins for one round (empty clears it). */
   function setPins(cup, e, round, pins) {
@@ -364,10 +434,13 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
     const rd = Math.round(Number(round));
     if (isCut(cup) ? rd !== cup.bowl_round : !(rd >= 1 && rd <= cup.score_rounds)) throw httpError(409, 'That round isn’t open.');
     if (e.out_round) throw httpError(409, `${who(e).name} is already out.`);
+    if (isPairs(cup) && !groupsOf(cup, rd).some((m) => J(m.heat, []).includes(e.id))) throw httpError(409, `${who(e).name} has this round off.`);
     const n = optInt(pins, 0, MAX_PINS, 'Pins');
     if (n == null) db.prepare('DELETE FROM cup_scores WHERE cup_id = ? AND entry_id = ? AND round = ?').run(cup.id, e.id, rd);
     else db.prepare(`INSERT INTO cup_scores (cup_id, entry_id, round, score, pins, ref, at) VALUES (?, ?, ?, ?, ?, 'typed', ?)
       ON CONFLICT (cup_id, entry_id, round) DO UPDATE SET score = excluded.score, pins = excluded.pins, at = excluded.at`).run(cup.id, e.id, rd, n + handicapOf(cup, e), n, now());
+    // A changed score undoes a roll-off pick.
+    if (isPairs(cup)) for (const m of groupsOf(cup, rd)) if (m.note && J(m.heat, []).includes(e.id)) db.prepare('UPDATE cup_matches SET winner = NULL, note = NULL WHERE id = ?').run(m.id);
     changed(cup.id);
   }
   /**
@@ -379,9 +452,11 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
     const rd = cup.bowl_round;
     const alive = entries(cup.id).filter((e) => e.status === 'in' && !e.out_round);
     const got = new Map(db.prepare('SELECT entry_id, score FROM cup_scores WHERE cup_id = ? AND round = ?').all(cup.id, rd).map((x) => [x.entry_id, x.score]));
-    const missing = alive.filter((e) => !got.has(e.id));
-    if (missing.length === alive.length) throw httpError(422, 'Type the scores first.');
+    const bowling = isPairs(cup) ? new Set(groupsOf(cup, rd).flatMap((m) => J(m.heat, []))) : null;
+    const missing = alive.filter((e) => !got.has(e.id) && (!bowling || bowling.has(e.id)));
+    if (!got.size) throw httpError(422, 'Type the scores first.');
     if (missing.length && !skipMissing) throw httpError(422, `Still waiting for ${andList(missing.map((e) => who(e).name))}.`);
+    if (isPairs(cup)) return closePairs(cup, alive, got, rd);
     const scores = alive.filter((e) => got.has(e.id)).map((e) => got.get(e.id)).sort((a, b) => b - a);
     const line = scores[Math.min(scores.length, Math.ceil(alive.length / 2)) - 1];
     const through = alive.filter((e) => got.has(e.id) && got.get(e.id) >= line);
@@ -393,7 +468,9 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
   function reopenRound(cup) {
     if (!isCut(cup) || cup.status !== 'running' || cup.bowl_round < 2) throw httpError(409, 'There is no round to go back to.');
     if (db.prepare('SELECT 1 FROM cup_scores WHERE cup_id = ? AND round = ?').get(cup.id, cup.bowl_round)) throw httpError(409, `Round ${cup.bowl_round} already has scores. Clear them first.`);
-    db.prepare('UPDATE cup_entries SET out_round = NULL WHERE cup_id = ? AND out_round = ?').run(cup.id, cup.bowl_round - 1);
+    for (const col of ['out_round', 'lost_round']) db.prepare(`UPDATE cup_entries SET ${col} = NULL WHERE cup_id = ? AND ${col} = ?`).run(cup.id, cup.bowl_round - 1);
+    db.prepare(`DELETE FROM cup_matches WHERE cup_id = ? AND bracket = 'B' AND round = ?`).run(cup.id, cup.bowl_round);
+    db.prepare(`UPDATE cup_matches SET status = 'ready', result = NULL, done_at = NULL, winner = CASE WHEN note IS NULL THEN NULL ELSE winner END WHERE cup_id = ? AND bracket = 'B' AND round = ?`).run(cup.id, cup.bowl_round - 1);
     db.prepare('UPDATE cups SET bowl_round = bowl_round - 1, score_rounds = bowl_round - 1 WHERE id = ?').run(cup.id);
   }
   /** One more game for everyone. It is also how a tie for first is settled: only the tied bowlers need to bowl it. */
@@ -482,7 +559,10 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
       body.swissRounds ? Math.round(num(body.swissRounds, 1, 20, 5)) : null, body.signupOpen ? 1 : 0,
       bowl ? optInt(body.hcpBase, 100, 300, 'The base average') ?? HCP_BASE : null, bowl ? optInt(body.hcpPct, 0, 100, 'The handicap percent') ?? HCP_PCT : null);
     const id = Number(r.lastInsertRowid);
-    if (bowl && format === 'score' && body.bowlKeep === 'half') db.prepare(`UPDATE cups SET bowl_keep = 'half', score_rounds = 1 WHERE id = ?`).run(id);
+    if (bowl && format === 'score') {
+      db.prepare(`UPDATE cups SET tables = '[]' WHERE id = ?`).run(id);
+      if (['half', 'pairs'].includes(body.bowlKeep)) db.prepare('UPDATE cups SET bowl_keep = ?, score_rounds = 1, losers = ? WHERE id = ?').run(body.bowlKeep, body.bowlKeep === 'pairs' && body.losers ? 1 : 0, id);
+    }
     const cup = cupRow(id);
     tx(db, () => {
       const ids = addOpenEntries(cup, list, { userIds: family });
@@ -613,6 +693,11 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
           .run(t, cup.format === 'groups' ? 'groups' : null, cup.format === 'swiss' ? (cup.swiss_rounds || B.swissRounds(list.length)) : cup.swiss_rounds, cup.id);
         const c = cupRow(cup.id);
         if (c.format === 'swiss') pairSwiss(c, 1);
+        else if (isPairs(c)) {
+          // By average, the best meets the lowest; otherwise neighbours in the list meet.
+          const ids = list.map((e) => e.id);
+          makePairs(c, c.seeding === 'average' ? ids.map((_, i) => (i % 2 ? ids[ids.length - 1 - (i >> 1)] : ids[i >> 1])) : ids, 1);
+        }
         else if (c.format === 'heats') makeHeats(c, list.map((e) => e.id), 1);
         else for (const m of matches(cup.id)) check(cupRow(cup.id), m);
       } finally { bulk = false; }
@@ -888,6 +973,7 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
       if (by !== 'manager' && by !== 'scorer') throw httpError(403, 'The organizer or a scorekeeper enters heat results.');
       return placeHeat(cup, m, input.places);
     }
+    if (m.bracket === 'B') throw httpError(409, 'Type the pins on the score sheet.');
     if (!['ready', 'dispute'].includes(m.status)) throw httpError(409, 'That match isn’t being played.');
     if (cup.win_mode === 'vote' && by !== 'manager') throw httpError(409, 'This one is decided by the family vote.');
     const r = resultFrom(cup, m, input);
@@ -1131,7 +1217,7 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
           const mine = rows.filter((x) => x.entry_id === e.id);
           const last = e.out_round || cup.bowl_round;
           return { entryId: e.id, seed: e.seed, total: mine.reduce((a, x) => a + x.score, 0), rounds: Object.fromEntries(mine.map((x) => [x.round, x.score])),
-            pins: Object.fromEntries(mine.map((x) => [x.round, x.pins])), played: mine.length, high: Math.max(0, ...mine.map((x) => x.score)), out: e.out_round,
+            pins: Object.fromEntries(mine.map((x) => [x.round, x.pins])), played: mine.length, high: Math.max(0, ...mine.map((x) => x.score)), out: e.out_round, lost: e.lost_round,
             now: mine.find((x) => x.round === last)?.score ?? -1 };
         }).sort((x, y) => (cut ? (y.out ?? 1e9) - (x.out ?? 1e9) || y.now - x.now : y.total - x.total || y.high - x.high) || (x.seed ?? 1e9) - (y.seed ?? 1e9));
       }
@@ -1274,12 +1360,22 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
     const myVotes = open && cup.win_mode === 'vote' && u
       ? new Map(db.prepare('SELECT v.match_id, v.side FROM cup_votes v JOIN cup_matches m ON m.id = v.match_id WHERE m.cup_id = ? AND v.user_id = ?').all(cup.id, u.id).map((r) => [r.match_id, r.side]))
       : null;
+    const pinsBy = isPairs(cup) ? new Map(db.prepare('SELECT entry_id, round, score, pins FROM cup_scores WHERE cup_id = ?').all(cup.id).map((x) => [`${x.entry_id}:${x.round}`, x])) : null;
+    /** A paired group: its bowlers with their scores, and who is through (or tied) so far. */
+    const pairView = (m) => {
+      const ids = J(m.heat, []);
+      const got = new Map(ids.filter((id) => pinsBy.has(`${id}:${m.round}`)).map((id) => [id, pinsBy.get(`${id}:${m.round}`).score]));
+      const res = groupResult(m, got);
+      return { rows: ids.map((id) => ({ player: whoC(byId.get(id)), score: got.get(id) ?? null, pins: pinsBy.get(`${id}:${m.round}`)?.pins ?? null })),
+        winner: m.status === 'done' ? m.winner : res.full ? res.winner : null, tied: m.status === 'done' ? null : res.tied, rolloff: res.rolloff };
+    };
     const nameOf = (m) => (m.bracket === 'H' ? (heatsIn.get(m.round) === 1 ? 'Final' : `Heats round ${m.round}`)
       : B.roundName(cup.format === 'groups' ? 'single' : cup.format, m.bracket, m.round, totalW));
     const mv = (m) => ({
       id: m.id, key: m.key, bracket: m.bracket, round: m.round, slot: m.slot, roundName: nameOf(m),
       ...(open ? {
         aScore: m.a_score, bScore: m.b_score, ...(bowl ? { aPins: m.a_pins, bPins: m.b_pins } : {}), sets: m.sets ? J(m.sets, null) : null, group: m.grp, wantCourt: m.want_court,
+        ...(m.bracket === 'B' ? { pair: pairView(m) } : {}),
         heat: m.bracket === 'H' ? J(m.heat, []).map((id) => whoC(byId.get(id))) : null,
         result: m.bracket === 'H' && m.result ? J(m.result, []) : null,
         votes: cup.win_mode === 'vote' ? { ...votesOf(m.id), mine: myVotes?.get(m.id) || null } : null,
@@ -1309,7 +1405,7 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
       code: open || canManage(u, cup) || me || (u && u.family_id === cup.family_id) ? showCode(cup.code) : null,
       ...(open ? {
         icon: cup.icon, winMode: cup.win_mode, pointsTo: cup.points_to, setsBestOf: cup.sets_best_of, teamSize: cup.team_size, groupSize: cup.group_size,
-        advance: cup.advance, heatSize: cup.heat_size, swissRounds: cup.swiss_rounds, ...(bowl ? { hcpBase: cup.hcp_base, hcpPct: cup.hcp_pct, everyone: isBowlAll(cup), bowlKeep: cup.bowl_keep, bowlRound: cup.bowl_round } : {}), stage: cup.stage, signupOpen: !!cup.signup_open,
+        advance: cup.advance, heatSize: cup.heat_size, swissRounds: cup.swiss_rounds, ...(bowl ? { hcpBase: cup.hcp_base, hcpPct: cup.hcp_pct, everyone: isBowlAll(cup), bowlKeep: cup.bowl_keep, bowlRound: cup.bowl_round, losers: !!cup.losers } : {}), stage: cup.stage, signupOpen: !!cup.signup_open,
         announce: cup.announce ? { text: cup.announce, at: cup.announce_at } : null, publicPath: cup.code ? `/b/${cup.code}` : null,
         count: es.filter((e) => e.status === 'in').length,
         groups: cup.format === 'groups' && cup.status !== 'signup' ? [...groupTables(cup)].map(([g, rows]) => ({ group: g, rows: rows.map((r) => ({ ...r, player: whoC(byId.get(r.entryId)) })) })) : null,
@@ -1580,7 +1676,11 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
     // Everyone bowls: late arrivals can still join while round one is open.
     const late = isBowlAll(cup) && cup.status === 'running' && !(isCut(cup) && cup.bowl_round > 1);
     if (!isOpen(cup) || (cup.status !== 'signup' && !late)) throw httpError(409, 'Add names before the bracket starts.');
-    const ids = tx(db, () => addOpenEntries(cup, isBowl(cup) ? parseBowlers(req.body?.bowlers || req.body?.names) : parseNames(req.body?.names), { userIds: req.body?.family || [] }));
+    const ids = tx(db, () => {
+      const added = addOpenEntries(cup, isBowl(cup) ? parseBowlers(req.body?.bowlers || req.body?.names) : parseNames(req.body?.names), { userIds: req.body?.family || [] });
+      if (late && isPairs(cup)) lateToPairs(cup, added);
+      return added;
+    });
     if (cup.seeding === 'manual') {
       const max = db.prepare('SELECT COALESCE(MAX(seed), 0) AS n FROM cup_entries WHERE cup_id = ?').get(cup.id).n;
       ids.forEach((eid, i) => db.prepare('UPDATE cup_entries SET seed = ? WHERE id = ?').run(max + i + 1, eid));
@@ -1607,6 +1707,15 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
   roundRoute('close-round', (cup, body) => closeRound(cup, { skipMissing: !!body.skipMissing }));
   roundRoute('reopen-round', reopenRound);
   roundRoute('add-round', addRound);
+  roundRoute('rolloff', (cup, body) => rolloff(cup, loadMatch(cup, body.matchId), body.winner));
+  router.post('/cups/keeper/:token/rolloff', wrap((req) => {
+    const h = helperByToken(req.params.token);
+    const cup = h && cupRow(h.cup_id);
+    if (!cup) throw httpError(404, 'This scorekeeper link has been turned off.');
+    rolloff(cup, loadMatch(cup, req.body?.matchId), req.body?.winner);
+    changed(cup.id);
+    return { ok: true };
+  }));
   router.post('/cups/keeper/:token/scores', wrap((req) => {
     const h = helperByToken(req.params.token);
     const cup = h && cupRow(h.cup_id);
@@ -1671,6 +1780,7 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
     reportOpen: (cupId, matchId, by, input) => { const cup = cupRow(cupId); tx(db, () => reportOpen(cup, matchById(matchId), by, input)); changed(cupId); },
     vote: (u, cupId, matchId, side) => vote(u, cupRow(cupId), matchById(matchId), side), addHelper: (cupId, body) => addHelper(cupRow(cupId), body),
     setPins: (cupId, entryId, round, pins) => setPins(cupRow(cupId), entry(entryId), round, pins), closeRound: (cupId, o) => tx(db, () => closeRound(cupRow(cupId), o)),
+    rolloff: (cupId, matchId, winner) => rolloff(cupRow(cupId), matchById(matchId), winner), lateBowlers: (cupId, names) => tx(db, () => lateToPairs(cupRow(cupId), addOpenEntries(cupRow(cupId), parseBowlers(names)))),
     reopenRound: (cupId) => tx(db, () => reopenRound(cupRow(cupId))), addRound: (cupId) => addRound(cupRow(cupId)), finishBowlAll: (cupId) => finishBowlAll(cupRow(cupId)),
     setBowler: (cupId, entryId, body) => { tx(db, () => setBowler(cupRow(cupId), entry(entryId), body)); changed(cupId); },
     exportCsv: (cupId) => exportCsv(cupRow(cupId)), groupTables: (cupId) => groupTables(cupRow(cupId)),

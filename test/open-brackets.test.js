@@ -351,3 +351,77 @@ test('everyone bowls, top half moves on: round scores decide, ties go through, a
   assert.equal(view.status, 'done');
   assert.deepEqual(view.entries.filter((x) => x.place).sort((x, y) => x.place - y.place).map((x) => x.name), ['C', 'B', 'A']);
 });
+
+test('everyone bowls, paired up: no byes, an odd one makes a group of 3, scores decide, ties need a roll-off', () => {
+  const { T, user, cup, v } = setup();
+  const id = T.create(user(1), { mode: 'open', name: 'Bowling', format: 'score', winMode: 'bowl', bowlKeep: 'pairs', hcpPct: 0, names: 'A\nB\nC\nD\nE\nF\nG' });
+  T.start(cup(id));
+  const e = (n) => v(id).entries.find((x) => x.name === n).entryId;
+  const groups = (r) => v(id).matches.filter((m) => m.round === r).map((m) => m.pair.rows.map((x) => x.player.name).join(''));
+  const pins = (r, o) => Object.entries(o).forEach(([n, p]) => T.setPins(id, e(n), r, p));
+  assert.deepEqual(groups(1), ['AB', 'CD', 'EFG'], 'all seven play in round one');
+  T.lateBowlers(id, 'H');
+  assert.deepEqual(groups(1), ['AB', 'CD', 'EF', 'GH'], 'a late bowler splits the 3 into pairs');
+  T.lateBowlers(id, 'I');
+  assert.deepEqual(groups(1), ['AB', 'CD', 'EF', 'GHI']);
+  T.setBowler(id, e('B'), { hcp: 20 });
+  pins(1, { A: 150, B: 140, C: 200, D: 100, E: 120, F: 120, G: 90, H: 100, I: 130 });
+  const m = (r, i) => v(id).matches.find((x) => x.round === r && x.slot === i);
+  assert.equal(m(1, 0).pair.winner, e('B'), '160 with handicap beats 150');
+  assert.deepEqual(m(1, 2).pair.tied, [e('E'), e('F')]);
+  assert.throws(() => T.closeRound(id), /E and F are tied at 120/);
+  assert.throws(() => T.rolloff(id, m(1, 2).id, e('A')), /tied bowlers/);
+  T.rolloff(id, m(1, 2).id, e('F'));
+  T.setPins(id, e('E'), 1, 120);
+  assert.ok(m(1, 2).pair.tied, 'typing a score again undoes the pick');
+  T.rolloff(id, m(1, 2).id, e('F'));
+  T.closeRound(id);
+  assert.deepEqual(groups(2), ['BC', 'FI']);
+  T.reopenRound(id);
+  assert.deepEqual(groups(2), []);
+  assert.equal(m(1, 2).pair.winner, e('F'), 'the roll-off is remembered');
+  T.closeRound(id);
+  pins(2, { B: 100, C: 121, F: 90 });
+  assert.throws(() => T.closeRound(id), /waiting for I/);
+  T.closeRound(id, { skipMissing: true });
+  assert.deepEqual(groups(3), ['CF']);
+  pins(3, { C: 180, F: 190 });
+  T.closeRound(id);
+  const view = v(id);
+  assert.equal(view.status, 'done');
+  assert.equal(view.champion.name, 'F');
+  assert.equal(view.entries.find((x) => x.place === 2).name, 'C');
+});
+
+test('everyone bowls with a losers bracket: lose once and drop down, lose twice and out, last two meet in the final', () => {
+  for (const n of [2, 3, 5, 7, 8, 13]) {
+    const { T, user, cup, v } = setup();
+    const id = T.create(user(1), { mode: 'open', name: 'Bowling', format: 'score', winMode: 'bowl', bowlKeep: 'pairs', losers: true, hcpPct: 0, names: names(n, 'P') });
+    T.start(cup(id));
+    const losses = new Map(v(id).entries.map((e) => [e.entryId, 0]));
+    let rounds = 0; let last = null;
+    while (v(id).status === 'running' && rounds++ < 20) {
+      const view = v(id);
+      const now = view.matches.filter((m) => m.round === view.bowlRound);
+      const ids = now.flatMap((m) => m.pair.rows.map((x) => x.player.entryId));
+      assert.equal(new Set(ids).size, ids.length, 'nobody bowls twice in a round');
+      if (rounds === 1) assert.equal(ids.length, n, 'everyone is in round one');
+      for (const m of now) {
+        for (const x of m.pair.rows) assert.equal(losses.get(x.player.entryId), m.group === 1 ? 1 : m.group === 0 ? 0 : losses.get(x.player.entryId));
+        // Later seeds bowl better, so P1 loses early and the last one wins.
+        for (const x of m.pair.rows) T.setPins(id, x.player.entryId, m.round, 100 + x.player.seed);
+        const best = Math.max(...m.pair.rows.map((x) => x.player.seed));
+        for (const x of m.pair.rows) if (x.player.seed !== best) losses.set(x.player.entryId, losses.get(x.player.entryId) + 1);
+        if (m.group === 2) last = m;
+      }
+      T.closeRound(id);
+      if (rounds === 1 && v(id).status === 'running') { T.reopenRound(id); assert.ok(v(id).standings.every((s) => !s.lost && !s.out)); T.closeRound(id); }
+    }
+    const view = v(id);
+    assert.equal(view.status, 'done', `${n} bowlers finish`);
+    assert.ok(last, 'there was a final');
+    assert.equal(view.champion.name, `P ${n}`);
+    assert.equal(view.entries.find((e) => e.place === 2).name, `P ${n - 1}`, 'second best comes back through the losers side');
+    assert.ok([...losses].every(([, k]) => k <= 2));
+  }
+});
