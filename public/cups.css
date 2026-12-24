@@ -469,3 +469,16 @@ body.cup-guest .view { padding-top: 20px; }
 .ob-bowlt .ob-tot { font-size: 18px; }
 .ob-bowlt tr.out { opacity: .55; }
 .ob-bowlt tr.cutline td { border-bottom: 3px dashed var(--amber); }
+
+/* Everyone bowls, paired up */
+.ob-pair { border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; margin-top: 10px; }
+.ob-pair .ob-pinrow:first-of-type { border-top: 0; }
+.ob-pwin { display: flex; align-items: center; gap: 6px; color: #166534; font-weight: 800; padding-top: 6px; border-top: 1px solid var(--line-2); }
+.ob-tied { background: #FEF3C7; border-radius: 10px; padding: 8px 10px; margin-top: 4px; }
+.ob-pbox .cup-m-row { height: 38px; }
+.ob-side { font-size: 17px; margin: 16px 0 6px; padding-left: 10px; border-left: 5px solid var(--teal); }
+.ob-side.s1 { border-color: #BE185D; }
+.ob-side.s2 { border-color: var(--amber); }
+.ob-side.dark { color: #fff; }
+.ob-sidebox:first-child .ob-side { margin-top: 0; }
+.ob-scroll:has(> .cup-bracket.dark) { background: transparent; border-color: rgba(255,255,255,.12); }
