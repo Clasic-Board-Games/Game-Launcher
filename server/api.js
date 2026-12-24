@@ -452,6 +452,8 @@ function createApi({ db, games, tokens, casino = createCasino({ db }), secureCoo
     micVolume: 'volume', speakerVolume: 'volume', gameVolume: 'volume',
     noiseSuppression: 'boolean', echoCancellation: 'boolean', autoGainControl: 'boolean',
     pushToTalk: 'boolean', joinMuted: 'boolean', joinCamera: 'boolean', pttKey: 'key',
+    turnSounds: 'boolean', turnVolume: 'volume', turnNames: 'boolean', turnVibrate: 'boolean', turnBlink: 'boolean',
+    turnPack: ['chime', 'marimba', 'arcade', 'knock'], turnOthers: ['off', 'tick', 'name'], turnNudge: [0, 15, 30, 60],
   };
   const sharedSettings = (userId) => {
     const row = db.prepare(`SELECT data FROM user_settings WHERE user_id = ? AND scope = 'shared'`).get(userId);
@@ -464,6 +466,7 @@ function createApi({ db, games, tokens, casino = createCasino({ db }), secureCoo
       const v = req.body?.shared?.[k];
       if (v === undefined) continue;
       if (kind === 'volume') next[k] = Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
+      else if (Array.isArray(kind)) { if (kind.includes(v)) next[k] = v; }
       else if (kind === 'key') { if (typeof v === 'string' && /^[A-Za-z0-9]{1,24}$/.test(v)) next[k] = v; }
       else next[k] = !!v;
     }
