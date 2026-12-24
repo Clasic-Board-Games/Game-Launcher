@@ -582,6 +582,7 @@ button.lk-item[aria-disabled=true] { cursor: default; }
 .couch-tv-row { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; }
 .couch-tv-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--sand); flex: none; }
 .couch-tv-dot.on { background: #16A34A; box-shadow: 0 0 0 4px #DCFCE7; }
+@media (hover: none), (pointer: coarse) { .couch-here { display: none; } } /* only a computer can be plugged into the TV */
 .couch-steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 10px; }
 .couch-steps li b { display: block; }
 .couch-steps li span { color: var(--muted); }

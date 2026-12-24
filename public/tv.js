@@ -129,5 +129,53 @@
     $tv.innerHTML = html;
   }
 
+  // ---------------------------------------------------------------- this computer as the TV
+  // Keep the screen awake wherever the browser can. It lets go when the page is hidden, so ask again.
+  let lock = null;
+  async function stayAwake() {
+    if (document.visibilityState !== 'visible' || (lock && !lock.released)) return;
+    try { lock = await navigator.wakeLock.request('screen'); } catch { lock = null; /* not on this browser, or on battery saver */ }
+  }
+  document.addEventListener('visibilitychange', stayAwake);
+
+  /** "Use this computer as the TV" opens /tv?here=1. This browser then asks for the one click full screen needs. */
+  function setUpHere() {
+    const KEY = 'fgl-tv-here';
+    let here = new URLSearchParams(location.search).has('here');
+    try { if (here) localStorage.setItem(KEY, '1'); else here = localStorage.getItem(KEY) === '1'; } catch { /* private window */ }
+    const root = document.documentElement;
+    if (!here || !root.requestFullscreen) return;
+    root.classList.add('here');
+    const full = () => { stayAwake(); return root.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); };
+
+    const start = document.createElement('div');
+    start.className = 'start';
+    start.innerHTML = `<h1 class="big">Use this computer as the TV</h1>
+      <p class="sub">Plug it into the TV and keep the charger in. Everyone plays on their phones.</p>
+      <button type="button">Start TV mode</button>
+      <p class="sub" style="font-size:2.2vh">Press Esc to leave full screen.</p><a class="leave" href="/">Back to the games</a>`;
+    start.querySelector('button').onclick = async () => { await full(); start.remove(); };
+    document.body.append(start);
+    start.querySelector('button').focus();
+
+    // Out of full screen, moving the mouse brings up the way back in and the way out.
+    const tools = document.createElement('div');
+    tools.className = 'tools';
+    tools.innerHTML = '<button type="button">Full screen</button><a class="leave" href="/">Stop being the TV</a>';
+    tools.querySelector('button').onclick = (e) => { e.currentTarget.blur(); full(); };
+    tools.querySelector('a').onclick = () => { try { localStorage.removeItem(KEY); } catch { /* private window */ } };
+    document.body.append(tools);
+    let hide = null;
+    const reveal = () => {
+      clearTimeout(hide);
+      tools.classList.toggle('on', !document.fullscreenElement);
+      hide = setTimeout(() => tools.classList.remove('on'), 4000);
+    };
+    document.addEventListener('mousemove', reveal);
+    document.addEventListener('fullscreenchange', reveal);
+  }
+
+  stayAwake();
+  setUpHere();
   tick();
 })();

@@ -12,6 +12,12 @@ couch-play mockup (decisions by Cade, 2026-12-17). Server: `server/couch.js`. La
    kids may put their tables on it. Done once: the TV keeps its own cookie (`fgl_tv`, 10 years).
 3. Anyone in the family sits at a table, taps **TV** in the play bar and picks the TV.
 
+**No browser on the TV?** Plug a laptop into it (HDMI) and press **Use this computer as the TV** on the
+Family page or in the TV picker. A signed-in parent skips the code: the browser pairs itself. It opens
+`/tv?here=1`, which asks for one click (browsers only allow full screen and sound after a click), then
+goes full screen, hides the pointer and keeps the screen awake while the page is open. A laptop that
+isn't signed in can use the link on the sign-in page and pair with the code as usual.
+
 The TV shows a waiting room (who's seated, open seats, the join QR and three quick rules), then the
 game itself from a spectator seat (`#watch=<table>&tv=1`), so it never sees a hand. When the game
 ends it shows the "What's next?" vote. A TV has no account: it can't see profiles, chat or the

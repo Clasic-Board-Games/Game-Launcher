@@ -53,6 +53,17 @@
   .bar span { display: block; height: 100%; background: var(--amber); border-radius: 99px; transition: width .4s; }
   .opt .v { font-family: Fredoka, sans-serif; font-size: 4vh; text-align: right; }
   .muted { color: var(--muted); }
+  /* A laptop plugged into the TV (/tv?here=1): one click for full screen, then no mouse pointer. */
+  .start { position: fixed; inset: 0; z-index: 9; background: radial-gradient(1200px 700px at 20% 0%, #2E3358 0%, var(--night) 60%); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh; text-align: center; padding: 4vh 5vw; }
+  .start .sub { max-width: 70vw; margin: 0; }
+  button, .leave { font: 600 4.2vh Fredoka, Nunito, sans-serif; border: 0; border-radius: 99px; padding: 2vh 5vh; background: var(--amber); color: var(--ink); cursor: pointer; text-decoration: none; }
+  .leave { font-size: 2.4vh; padding: 1.2vh 3vh; background: rgba(255,255,255,.12); color: var(--cream); }
+  button:focus-visible, .leave:focus-visible { outline: .5vh solid var(--teal); outline-offset: .5vh; }
+  .tools { position: fixed; left: 50%; bottom: 3vh; transform: translateX(-50%); z-index: 8; display: flex; gap: 1.6vh; opacity: 0; pointer-events: none; transition: opacity .25s; }
+  .tools button { font-size: 2.4vh; padding: 1.2vh 3vh; }
+  .tools.on, .tools:focus-within { opacity: 1; pointer-events: auto; }
+  .here iframe { pointer-events: none; } /* the TV view has nothing to click, and this lets the pointer hide */
+  .here:fullscreen, .here:fullscreen * { cursor: none !important; }
   .err { color: #FCA5A5; }
 </style>
 </head>
