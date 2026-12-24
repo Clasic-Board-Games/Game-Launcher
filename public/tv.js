@@ -68,28 +68,31 @@
       </div></div>`, 'idle');
   }
 
-  const joinText = (show) => (show.door?.locked ? 'The room is locked' : show.door?.entry === 'open' ? 'Scan to join. No account needed.' : 'Scan to join');
+  const joinText = (show) => (show.door?.locked ? '🔒 Locked for new players.<br>Already playing? Scan to get back in.' : show.door?.entry === 'open' ? 'Scan to join. No account needed.' : 'Scan to join');
+
+  /** Their place on the ladder of the game that's up next. */
+  const rank = (p) => (p.rank === undefined ? '' : p.rank ? `<span class="rank"><b>#${p.rank.position}</b> ${esc(p.rank.name)}</span>` : '<span class="rank none">Not ranked yet</span>');
 
   function lobby(s, show) {
     const n = show.people.length;
     // Up to 8 seats the TV shows every open one; bigger tables just show there's room.
     const open = Math.min(Math.max(0, (show.maxPlayers || 0) - n), show.maxPlayers > 8 ? Math.max(2, 8 - n) : 8);
     const locked = !!show.door?.locked;
-    const seats = show.people.map((p) => `<div class="person"><img src="${esc(p.avatar)}" alt="">${esc(p.name)}${p.host ? '<span class="tag">Host</span>' : p.guest ? '<span class="tag guest">Guest</span>' : ''}</div>`).join('')
+    const seats = show.people.map((p) => `<div class="person"><img src="${esc(p.avatar)}" alt="">${esc(p.name)}${p.host ? '<span class="tag">Host</span>' : p.guest ? '<span class="tag guest">Guest</span>' : ''}${rank(p)}</div>`).join('')
       + Array.from({ length: open }, () => '<div class="person"><div class="empty">+</div><span class="muted">Open</span></div>').join('');
     draw(`<div class="top"><span class="dot"></span>${esc(s.tv.name)} TV<span class="spacer"></span>${esc(show.gameName)}${show.watch ? ' · watching' : ''}</div>
       <div class="center" style="justify-content:space-between;align-items:flex-start">
         <div style="display:flex;flex-direction:column;gap:1.6vh;flex:1">
-          <h1 class="big">${esc(show.gameName)}</h1>
+          <h1 class="big">${esc(show.mode ? `Next up: ${show.mode}` : show.gameName)}</h1>
           <p class="sub">${n}${show.maxPlayers > 8 ? ` of ${show.maxPlayers}` : ''} at the table. The host starts when everyone's in.${show.door && !locked ? ' Join now: nobody can join once it starts.' : ''}</p>
           <div class="people${n > 14 ? ' full' : n > 8 ? ' many' : ''}">${seats}</div>
         </div>
-        ${locked ? '<div class="locked"><div class="big">🔒</div><div class="sub">The room is locked</div></div>' : show.joinCode ? `<div style="display:flex;flex-direction:column;gap:1.6vh;align-items:center">
+        ${show.joinCode ? `<div style="display:flex;flex-direction:column;gap:1.6vh;align-items:center">
           <div class="qr" style="${show.door ? 'width:36vh;height:36vh' : 'width:28vh;height:28vh'}"><img src="/api/qr.svg?d=${encodeURIComponent('/j/' + show.joinCode)}" alt=""></div>
           <div class="sub" style="text-align:center">${show.door ? `${joinText(show)}<br>Or go to` : 'Scan to join, or go to'} <b>${esc(location.host)}/j</b></div>
           <div class="code" style="font-size:8vh">${esc(show.joinCode)}</div></div>` : ''}
       </div>
-      ${show.rules.length && n <= 14 ? `<div class="rules">${show.rules.map((r) => `<div><b>${esc(r.title)}</b><span>${esc(r.text)}</span></div>`).join('')}</div>` : ''}`, `lobby:${show.tableId}:${show.people.map((p) => p.id + (p.host ? 'h' : '')).join(',')}:${show.joinCode}:${show.door?.entry}:${locked}`);
+      ${show.rules.length && n <= 14 ? `<div class="rules">${show.rules.map((r) => `<div><b>${esc(r.title)}</b><span>${esc(r.text)}</span></div>`).join('')}</div>` : ''}`, `lobby:${show.tableId}:${show.people.map((p) => p.id + (p.host ? 'h' : '') + (p.rank ? `${p.rank.position}${p.rank.name}` : '')).join(',')}:${show.mode}:${show.joinCode}:${show.door?.entry}:${locked}`);
   }
 
   function playing(s, show) {
@@ -106,22 +109,17 @@
       T.shownKey = key;
     }
     let corner = $tv.querySelector('.corner');
-    // Party games: nobody joins during a game, so the code only comes back when it's over.
-    if (show.joinCode && !(show.door && (show.status === 'playing' || show.door.locked))) {
-      if (!corner) { corner = document.createElement('div'); corner.className = 'corner'; $tv.appendChild(corner); }
-      const html = `<img src="/api/qr.svg?d=${encodeURIComponent('/j/' + show.joinCode)}" alt=""><div>Join next game<div class="c">${esc(show.joinCode)}</div></div>`;
-      if (corner.dataset.code !== show.joinCode) { corner.innerHTML = html; corner.dataset.code = show.joinCode; }
+    // The code is always up. During a party game it's for whoever dropped out; the seat list there leaves room for it.
+    if (show.joinCode) {
+      if (!corner) { corner = document.createElement('div'); $tv.appendChild(corner); }
+      const text = !show.door ? 'Join next game' : show.status === 'playing' || show.door.locked ? 'Dropped out? Scan to get back in' : 'Scan to join or get back in';
+      corner.className = show.door ? 'corner tall' : 'corner';
+      const k = `${show.joinCode}:${text}`;
+      if (corner.dataset.k !== k) {
+        corner.innerHTML = `<img src="/api/qr.svg?d=${encodeURIComponent('/j/' + show.joinCode)}" alt=""><div>${text}<div class="c">${esc(show.joinCode)}</div></div>`;
+        corner.dataset.k = k;
+      }
     } else if (corner) corner.remove();
-    let vote = $tv.querySelector('.vote');
-    if (show.vote) {
-      if (!vote) { vote = document.createElement('div'); vote.className = 'vote'; $tv.appendChild(vote); }
-      const v = show.vote;
-      const max = Math.max(1, ...v.options.map((o) => o.votes));
-      const left = Math.max(0, Math.ceil((v.endsAt - Date.now()) / 1000));
-      vote.innerHTML = `<div class="card"><div class="top" style="font-size:3vh"><h1 class="big" style="color:var(--cream)">What's next?</h1><span class="spacer"></span><span class="code" style="font-size:7vh">${left}</span></div>
-        <p class="sub">Vote on your phone. ${v.voted} of ${v.voters} voted. The host has the final say.</p>
-        ${v.options.map((o) => `<div class="opt"><div><div class="n">${esc(o.name)}</div><div class="s">${esc(o.sub)} · ${esc(o.why)}</div></div><div class="bar"><span style="width:${Math.round((o.votes / max) * 100)}%"></span></div><div class="v">${o.votes}</div></div>`).join('')}</div>`;
-    } else if (vote) vote.remove();
   }
 
   function removeFrame() { if (T.frame) { T.frame.remove(); T.frame = null; T.shownKey = null; } }

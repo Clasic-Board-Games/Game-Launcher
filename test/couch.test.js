@@ -1,10 +1,11 @@
 'use strict';
-// Couch play: TV pairing, TV state, scan-to-join guest passes, "What's next?" vote and watching.
+// Couch play: TV pairing, TV state, scan-to-join guest passes, getting back in and watching.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { io: ioc } = require('socket.io-client');
 const { createApp } = require('../server/index');
 const { guestPassEnd } = require('../server/couch');
+const skill = require('../server/skill');
 
 const quiet = { warn() {}, error() {}, log() {} };
 
@@ -140,33 +141,6 @@ test('guestPassEnd is the next 3 AM at least an hour away', () => {
   assert.equal(guestPassEnd(at(20)), new Date(2026, 11, 18, 3).getTime());
   assert.equal(guestPassEnd(at(1)), new Date(2026, 11, 17, 3).getTime());
   assert.equal(guestPassEnd(at(2, 30)), new Date(2026, 11, 18, 3).getTime());
-});
-
-test("a game ending starts the What's next? vote; the host has the final say", async (t) => {
-  const { ds, ms, dadUser } = await setup(t);
-  const table = (status, host) => ({ id: 'tbl-v', status, openSeats: 0, ...(host ? { host: true } : {}) });
-  await emit(ds, 'presence:update', { where: 'game', gameId: 'warcrown', table: table('playing', true) });
-  await emit(ms, 'presence:update', { where: 'game', gameId: 'warcrown', table: table('playing') });
-  const opened = Promise.all([next(ds, 'vote:open'), next(ms, 'vote:open')]);
-  await emit(ds, 'presence:update', { where: 'game', gameId: 'warcrown', table: table('over', true) });
-  const [v] = await opened;
-  assert.equal(v.hostId, dadUser.id);
-  assert.equal(v.voters, 2);
-  assert.ok(v.options.some((o) => o.id === 'again'));
-  assert.ok(v.options.length >= 2 && v.options.length <= 3);
-  assert.ok(!v.options.some((o) => o.gameId === 'paper-moon'));
-
-  const pick = v.options.find((o) => o.id !== 'again');
-  const upd = next(ds, 'vote:update');
-  await emit(ms, 'vote:cast', { voteId: v.id, option: pick.id });
-  assert.equal((await upd).voted, 1);
-  await assert.rejects(emit(ms, 'vote:go', { voteId: v.id }), /host picks/);
-  await assert.rejects(emit(ms, 'vote:cast', { voteId: v.id, option: 'nope' }), /Not one/);
-  const done = next(ms, 'vote:done');
-  await emit(ds, 'vote:go', { voteId: v.id });
-  const d = await done;
-  assert.equal(d.done.option, pick.id);
-  assert.equal(d.done.again, false);
 });
 
 test('watching a table: family may watch by default, nobody when the players say so', async (t) => {
@@ -319,4 +293,87 @@ test('guessing join codes gets slowed down', async (t) => {
   const p = client(base);
   for (let i = 0; i < 30; i++) await rejects(p.call('GET', '/j/AAAAA'), 404);
   await rejects(p.call('GET', '/j/AAAAB'), 429);
+});
+
+test('the TV always has the code, and whoever dropped out gets their seat back', async (t) => {
+  const { app, base, dad, mom, ds, ms, sockets } = await setup(t);
+  app.games.get('living-room-live').manifest.playable = true;
+  const seat = (s, status, extra) => emit(s, 'presence:update', { where: 'game', gameId: 'living-room-live', table: { id: 'tbl-b', status, openSeats: 9, mode: 'Fake Out', ladder: 'fake-out', ...extra } });
+  await seat(ds, 'waiting', { host: true });
+  await seat(ms, 'waiting');
+  const tv = client(base);
+  const start = await tv.call('POST', '/tv/start');
+  await dad.call('POST', '/tv/pair', { code: start.code, name: 'Den' });
+  await tv.call('GET', `/tv/poll?p=${start.poll}`);
+  const code = (await tv.call('GET', '/tv/state')).show.joinCode;
+  const join = async (name) => {
+    const p = client(base);
+    await p.call('POST', '/guest/ask', { code, name });
+    const s = p.socket(); sockets.push(s); await connected(s);
+    await seat(s, 'waiting');
+    return { ...p, s, id: (await p.call('GET', '/me')).user.id };
+  };
+  const ava = await join('Ava');
+  const gus = await join('Gus');
+  await seat(ds, 'playing', { host: true });
+  assert.equal((await tv.call('GET', '/tv/state')).show.joinCode, code);
+
+  // Ava's phone dies. On another phone she scans and taps her name. Gus is still playing, so his name isn't offered.
+  const drop = async (s) => { s.close(); await new Promise((r) => setTimeout(r, 100)); };
+  await drop(ava.s);
+  const other = client(base);
+  const j = await other.call('GET', `/j/${code}`);
+  assert.equal(j.door, 'playing');
+  assert.deepEqual(j.dropped.map((d) => d.name), ['Ava']);
+  await rejects(other.call('POST', '/guest/back', { code, userId: gus.id }), 409);
+  await rejects(other.call('POST', '/guest/back', { code, userId: 1 }), 409);
+  assert.equal((await other.call('POST', '/guest/back', { code, userId: ava.id })).next, '/game/living-room-live/play?join=tbl-b&scan=1');
+  assert.equal((await other.call('GET', '/me')).user.id, ava.id); // the same player, so the game finds the seat
+  assert.equal((await ava.call('GET', '/me')).user ?? null, null); // and the old phone is signed out
+  const os = other.socket(); sockets.push(os); await connected(os);
+  await seat(os, 'playing');
+  assert.deepEqual((await client(base).call('GET', `/j/${code}`)).dropped, []);
+
+  // Ask me first: the host says yes, also in the middle of a game and with the room locked.
+  await dad.call('POST', '/tables/code/settings', { code, entry: 'ask', locked: true });
+  await drop(os);
+  const third = client(base);
+  const asked = next(ds, 'guest:ask');
+  const ask = await third.call('POST', '/guest/back', { code, userId: ava.id });
+  assert.equal((await asked).back, true);
+  await dad.call('POST', '/guest/answer', { id: ask.id, answer: 'in' });
+  assert.equal((await third.call('GET', `/guest/ask/${ask.id}?s=${ask.secret}`)).status, 'approved');
+  assert.equal((await third.call('GET', '/me')).user.id, ava.id);
+
+  // Family who sat there go straight back; a removed guest doesn't.
+  assert.equal((await mom.call('GET', `/j/${code}`)).back, true);
+  await dad.call('POST', '/guest/remove', { userId: ava.id, gameId: 'living-room-live', tableId: 'tbl-b' });
+  assert.deepEqual((await client(base).call('GET', `/j/${code}`)).dropped, []);
+  await rejects(third.call('POST', '/guest/back', { code, userId: ava.id }), 409);
+});
+
+test("the lobby shows everyone's rank in the game that's up next", async (t) => {
+  const { app, base, dad, ds, ms, dadUser, momUser } = await setup(t);
+  app.games.get('living-room-live').manifest.playable = true;
+  skill.rateMatch(app.db, 'living-room-live:fake-out', [{ userId: momUser.id, place: 1 }, { userId: dadUser.id, place: 2 }]);
+  const seat = (s, mode, ladder, host) => emit(s, 'presence:update', { where: 'game', gameId: 'living-room-live', table: { id: 'tbl-r', status: 'waiting', openSeats: 9, host, mode, ladder } });
+  const tv = client(base);
+  const start = await tv.call('POST', '/tv/start');
+  await dad.call('POST', '/tv/pair', { code: start.code, name: 'Den' });
+  await tv.call('GET', `/tv/poll?p=${start.poll}`);
+  const ranks = async (mode, ladder) => {
+    await seat(ds, mode, ladder, true); await seat(ms, mode, ladder);
+    const { show } = await tv.call('GET', '/tv/state');
+    assert.equal(show.mode, mode);
+    return Object.fromEntries(show.people.map((p) => [p.name, p.rank && p.rank.position]));
+  };
+  assert.deepEqual(await ranks('Fake Out', 'fake-out'), { Dad: 2, Mom: 1 });
+  assert.deepEqual(await ranks('Quip Clash', 'quip-clash'), { Dad: null, Mom: null });
+  assert.deepEqual(await ranks('Buzz Off!'), { Dad: undefined, Mom: undefined }); // no ladder
+
+  // The game asks for just its own table's players.
+  const { url } = await dad.call('POST', '/games/living-room-live/launch');
+  const token = decodeURIComponent(url.match(/#lt=([^&]+)/)[1]);
+  const r = await fetch(`${base}/api/v1/leaderboards/living-room-live/fake-out?ids=${dadUser.id},999`, { headers: { authorization: `Bearer ${token}` } });
+  assert.deepEqual((await r.json()).map((x) => [x.playerId, x.position]), [[String(dadUser.id), 2]]);
 });

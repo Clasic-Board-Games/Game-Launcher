@@ -119,8 +119,8 @@ window.addEventListener('message', (e) => {
   if (msg.type === 'table') {
     const t = msg.table && typeof msg.table.id === 'string' && msg.table.id ? msg.table : null;
     const same = F.table && t && F.table.id === t.id;
-    // status 'over' (the game ended, still at the table) starts the "What's next?" vote; host marks who picks.
-    F.table = t ? { gameId, id: t.id.slice(0, 80), name: String(t.name || '').slice(0, 60), status: ['playing', 'over'].includes(t.status) ? t.status : 'waiting', host: t.host === true, openSeats: Number.isFinite(t.openSeats) ? t.openSeats : undefined } : null;
+    // status 'over': the game ended and they're still at the table. mode and ladder: which of the game's modes is up, for the TV.
+    F.table = t ? { gameId, id: t.id.slice(0, 80), name: String(t.name || '').slice(0, 60), status: ['playing', 'over'].includes(t.status) ? t.status : 'waiting', host: t.host === true, mode: t.mode ? String(t.mode).slice(0, 40) : undefined, ladder: t.ladder ? String(t.ladder).slice(0, 40) : undefined, openSeats: Number.isFinite(t.openSeats) ? t.openSeats : undefined } : null;
     if (!same) F.lobby = null;
     reportPresence();
     tableListeners.forEach((fn) => { try { fn(F.table); } catch { /* ignore */ } });
@@ -221,7 +221,7 @@ export function reportPresence() {
   if (!C?.S.me || !C.S.socket) return;
   const m = location.pathname.match(/^\/game\/([a-z0-9-]+)\/play$/);
   if (!m || (F.table && F.table.gameId !== m[1])) { F.table = null; F.lobby = null; }
-  const table = F.table ? { id: F.table.id, name: F.table.name, status: F.table.status, openSeats: F.table.openSeats, ...(F.table.host ? { host: true } : {}) } : null;
+  const table = F.table ? { id: F.table.id, name: F.table.name, status: F.table.status, openSeats: F.table.openSeats, mode: F.table.mode, ladder: F.table.ladder, ...(F.table.host ? { host: true } : {}) } : null;
   C.S.socket.emit('presence:update', { where: m ? 'game' : 'site', gameId: m ? m[1] : null, idle, table }, () => {});
   updateBubble();
 }

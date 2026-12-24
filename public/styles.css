@@ -593,16 +593,11 @@ button.lk-item[aria-disabled=true] { cursor: default; }
 .couch-howto summary h2::after { content: ' ▾'; font-size: 16px; color: var(--muted); }
 .couch-howto { margin-bottom: 20px; }
 .couch-ask { align-items: center; }
-.couch-vote { position: fixed; inset: 0; z-index: 130; background: rgba(20,23,46,.6); display: flex; align-items: center; justify-content: center; padding: 16px; }
-.couch-vote-card { background: var(--card); border-radius: var(--radius); padding: 20px; width: min(520px, 100%); display: flex; flex-direction: column; gap: 12px; box-shadow: 0 20px 60px rgba(0,0,0,.3); }
-.couch-timer { font-family: Fredoka, sans-serif; font-size: 28px; color: #B45309; }
-.couch-opt { display: grid; grid-template-columns: 1fr 44px; grid-template-areas: 'name votes' 'sub votes' 'bar votes'; gap: 4px 12px; text-align: left; border: 2px solid var(--line); background: #fff; border-radius: 14px; padding: 10px 14px; }
-.couch-opt.mine { border-color: var(--amber); background: #FFF7E0; }
-.couch-opt-name { grid-area: name; font-weight: 800; font-size: 17px; }
-.couch-opt .tiny { grid-area: sub; }
-.couch-bar { grid-area: bar; height: 8px; background: var(--line-2); border-radius: 99px; overflow: hidden; }
-.couch-bar span { display: block; height: 100%; background: var(--amber); transition: width .3s; }
-.couch-votes { grid-area: votes; font-family: Fredoka, sans-serif; font-size: 26px; align-self: center; text-align: right; }
+.couch-choice { display: flex; flex-direction: column; gap: 2px; padding: 14px 18px; height: auto; }
+.couch-choice span { font-size: 13px; font-weight: 600; opacity: .85; }
+.couch-back { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 16px; background: #FFF7E0; border: 2px solid var(--amber); color: #1F2340; }
+.couch-names { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.couch-names button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 16px 6px 7px; border: 1px solid #E5D9B8; border-radius: 99px; background: #fff; color: #1F2340; font-weight: 800; font-size: 16px; }
 .couch-react-bar { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 6; display: flex; gap: 6px; align-items: center; background: rgba(20,23,46,.85); color: var(--cream); padding: 6px 10px; border-radius: 99px; }
 .couch-react-bar button { border: 0; background: rgba(255,255,255,.1); border-radius: 50%; width: 40px; height: 40px; font-size: 20px; }
 .couch-react-bar button:hover { background: rgba(255,255,255,.22); }

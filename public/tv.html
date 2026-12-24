@@ -34,7 +34,8 @@
   .people.full { gap: 1.6vh; }
   .people.full .person { width: 11vh; font-size: 1.9vh; }
   .people.full .person img, .people.full .person .empty { width: 8.5vh; height: 8.5vh; }
-  .locked { width: 36vh; text-align: center; }
+  .person .rank { font-size: 1.6vh; line-height: 1.2; color: var(--muted); }
+  .person .rank b { color: var(--amber); }
   .tag { font-size: 1.6vh; padding: .3vh 1vh; border-radius: 99px; background: var(--amber); color: var(--ink); }
   .tag.guest { background: #DDF3EF; color: #0A4F49; }
   .rules { background: rgba(255,255,255,.06); border-radius: 3vh; padding: 3vh; display: grid; grid-template-columns: repeat(3, 1fr); gap: 3vh; }
@@ -44,14 +45,10 @@
   .corner { position: absolute; right: 2vw; bottom: 2vh; background: rgba(20,23,46,.82); border-radius: 2vh; padding: 1.2vh 1.6vh; display: flex; gap: 1.4vh; align-items: center; font-weight: 800; font-size: 1.9vh; z-index: 2; }
   .corner img { width: 9vh; height: 9vh; background: #fff; border-radius: 1vh; padding: .5vh; }
   .corner .c { font-family: Fredoka, sans-serif; font-size: 3.6vh; color: var(--amber); letter-spacing: .12em; }
-  .vote { position: absolute; inset: 0; background: rgba(20,23,46,.88); display: flex; align-items: center; justify-content: center; z-index: 3; }
-  .vote .card { width: min(78vw, 120vh); display: flex; flex-direction: column; gap: 2.4vh; }
-  .opt { display: grid; grid-template-columns: 1fr 50vh 6vh; gap: 2vh; align-items: center; background: rgba(255,255,255,.07); border-radius: 2vh; padding: 2.2vh 3vh; }
-  .opt .n { font-family: Fredoka, sans-serif; font-size: 3.6vh; }
-  .opt .s { font-size: 2vh; color: var(--muted); }
-  .bar { height: 2.4vh; background: rgba(255,255,255,.12); border-radius: 99px; overflow: hidden; }
-  .bar span { display: block; height: 100%; background: var(--amber); border-radius: 99px; transition: width .4s; }
-  .opt .v { font-family: Fredoka, sans-serif; font-size: 4vh; text-align: right; }
+  /* Party games: a card in the bottom right corner, where Living Room Live keeps its players' column short (fitCams). */
+  .corner.tall { flex-direction: column; gap: .8vh; right: 1vw; bottom: 1.6vh; width: 21vh; padding: 1.2vh; text-align: center; line-height: 1.2; font-size: 1.7vh; }
+  .corner.tall img { width: 16.5vh; height: 16.5vh; }
+  .corner.tall .c { font-size: 3vh; line-height: 1.1; }
   .muted { color: var(--muted); }
   /* A laptop plugged into the TV (/tv?here=1): one click for full screen, then no mouse pointer. */
   .start { position: fixed; inset: 0; z-index: 9; background: radial-gradient(1200px 700px at 20% 0%, #2E3358 0%, var(--night) 60%); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh; text-align: center; padding: 4vh 5vw; }

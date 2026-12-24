@@ -40,7 +40,7 @@ function summary(db, userId, key) {
   return r ? { rating: display(r), games: r.games, wins: r.wins, losses: r.losses } : null;
 }
 
-/** Leaderboard rows for one key: everyone on the site, or one family when familyId is given. */
+/** Leaderboard rows for one key, best first: everyone on the site, or one family when familyId is given. */
 function board(db, key, familyId = null, limit = 100) {
   return db.prepare(`SELECT s.*, u.name, u.color, u.family_id, f.name AS family_name FROM skill_ratings s
     JOIN users u ON u.id = s.user_id JOIN families f ON f.id = u.family_id
@@ -48,7 +48,8 @@ function board(db, key, familyId = null, limit = 100) {
     .map((r) => ({ playerId: String(r.user_id), displayName: r.name, color: r.color, rating: display(r), games: r.games, wins: r.wins, losses: r.losses,
       familyId: r.family_id, familyName: r.family_name }))
     .sort((a, b) => b.rating - a.rating || b.wins - a.wins)
-    .slice(0, limit);
+    .slice(0, limit)
+    .map((r, i) => ({ position: i + 1, ...r }));
 }
 
 /**
