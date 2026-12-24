@@ -98,6 +98,31 @@ async function openShare() {
   el.querySelector('[data-couch="copy"]').onclick = () => (navigator.clipboard?.writeText(url) || Promise.reject()).then(() => C.toast('Link copied.', { ms: 2500 }), () => C.toast(C.esc(url), { ms: 10000 }));
 }
 
+/** A laptop or desktop, which can be plugged into a TV and be its screen. */
+const isComputer = () => matchMedia('(hover: hover) and (pointer: fine)').matches && !!document.documentElement.requestFullscreen;
+const hereButton = (cls = 'btn primary') => (isComputer() ? `<button type="button" class="${cls}" data-couch="here">Use this computer as the TV</button>` : '');
+
+/** Make this browser a TV. A parent is signed in right here, so there's no code to scan; anyone else gets the code screen. */
+async function useThisComputer(btn, newTab) {
+  const tab = newTab ? window.open('about:blank', '_blank') : null; // opened inside the click, or the browser blocks it
+  const go = () => { if (tab) tab.location.href = '/tv?here=1'; else location.href = '/tv?here=1'; };
+  btn.disabled = true;
+  try {
+    const paired = await C.api('GET', '/tv/state').then(() => true, () => false);
+    if (!paired && C.S.me?.role === 'parent') {
+      const [{ tvs }, p] = await Promise.all([C.api('GET', '/tv/devices'), C.api('POST', '/tv/start')]);
+      const names = new Set(tvs.map((t) => t.name));
+      let name = 'Laptop';
+      for (let i = 2; names.has(name); i++) name = `Laptop ${i}`;
+      await C.api('POST', '/tv/pair', { code: p.code, name });
+      await C.api('GET', `/tv/poll?p=${encodeURIComponent(p.poll)}`); // sets this browser's TV cookie
+      await C.api('GET', '/tv/state'); // so it shows as on right away
+    }
+    go();
+  } catch (e) { tab?.close(); C.toast(C.esc(e.message), { error: true }); }
+  btn.disabled = false;
+}
+
 async function openTvPicker() {
   const g = C.S.playingGame;
   const t = currentTable();
@@ -112,8 +137,12 @@ async function openTvPicker() {
       ${tv.showing ? `<button class="btn sm soft" data-tv-clear="${tv.id}">Stop</button>` : ''}
       <button class="btn sm primary" data-tv-show="${tv.id}" ${t ? '' : 'disabled'}>Show here</button></div>`).join('')}</div>`
     : '<p class="muted" style="margin:0">No TV paired yet.</p>'}
-    <p class="small muted" style="margin:0">To add a TV: open <b>${C.esc(location.host)}/tv</b> in the TV's browser. It shows a code${parent ? ' to scan with this phone' : ' for a parent to scan'}.</p>
+    <p class="small muted" style="margin:0">To add a TV: open <b>${C.esc(location.host)}/tv</b> in the TV's browser. It shows a code${parent ? ' to scan with this phone' : ' for a parent to scan'}. No browser on the TV? Plug in a laptop and use that.</p>
+    ${hereButton('btn outline')}
     <button type="button" class="btn soft" data-couch="close">Keep the board on this screen</button>`, 'tv');
+  // In a new tab, so you keep your seat in this one.
+  const here = el.querySelector('[data-couch="here"]');
+  if (here) here.onclick = async () => { await useThisComputer(here, true); openTvPicker(); };
   el.querySelectorAll('[data-tv-show]').forEach((b) => { b.onclick = async () => {
     b.disabled = true;
     try {
@@ -383,8 +412,11 @@ export async function mountFamilyTvs() {
       <div style="flex:1"><div style="font-weight:800">${C.esc(tv.name)}</div><div class="tiny muted">${tv.online ? 'On' : 'Off'} · kids ${tv.kidsCanHost ? 'can' : "can't"} host</div></div>
       ${parent ? `<button class="btn sm soft" data-tvkids="${tv.id}" data-on="${tv.kidsCanHost ? 1 : 0}">Kids: ${tv.kidsCanHost ? 'On' : 'Off'}</button><button class="btn sm soft" data-tvdel="${tv.id}">Remove</button>` : ''}</div>`).join('')
     : '<p class="small muted" style="margin:0">No TVs yet.</p>'}
-    <p class="tiny muted" style="margin:0">Add a TV: open <b>${C.esc(location.host)}/tv</b> in its browser${parent ? ' and scan the code' : ', then a parent scans the code'}.</p></div>`;
+    <p class="tiny muted" style="margin:0">Add a TV: open <b>${C.esc(location.host)}/tv</b> in its browser${parent ? ' and scan the code' : ', then a parent scans the code'}. No browser on the TV? Plug a laptop into it and press the button${isComputer() ? '' : ' that shows here on the laptop'}.</p>
+    ${hereButton()}</div>`;
   box.onclick = async (e) => {
+    const here = e.target.closest('[data-couch="here"]');
+    if (here) { await useThisComputer(here); return; }
     const k = e.target.closest('[data-tvkids]');
     const d = e.target.closest('[data-tvdel]');
     try {

@@ -131,7 +131,7 @@ document.addEventListener('click', (e) => {
   const a = e.target.closest('a[href]');
   if (!a || a.target || e.metaKey || e.ctrlKey || e.shiftKey || a.hasAttribute('download')) return;
   const url = new URL(a.href);
-  if (url.origin !== location.origin || url.pathname.startsWith('/api/') || /^\/admin(\/|$)/.test(url.pathname)) return;
+  if (url.origin !== location.origin || url.pathname.startsWith('/api/') || url.pathname === '/tv' || /^\/admin(\/|$)/.test(url.pathname)) return;
   e.preventDefault();
   go(url.pathname + url.search);
 });
@@ -269,6 +269,7 @@ function pageAuth(tab) {
       <p class="form-error" role="alert"></p>
       <button class="btn primary" type="submit">Sign in</button>
       <p class="small muted" style="margin:0">Got an invite link? Open it to make your profile. Have a family code? <a href="/join">Join with the code</a>.</p>
+      <p class="small muted couch-here" style="margin:0">Laptop plugged into the TV? <a href="/tv?here=1">Use this computer as the TV</a>.</p>
     </form>`;
   } else if (tab === 'kid') {
     const saved = localStorage.getItem('familyCode') || '';
