@@ -59,9 +59,12 @@
 
   function idle(s) {
     draw(`<div class="top"><span class="dot"></span>${esc(s.tv.name)} TV<span class="spacer"></span>${esc(s.tv.family)}</div>
-      <div class="center"><div style="display:flex;flex-direction:column;gap:2.4vh;align-items:center;text-align:center">
-        <h1 class="big">Ready when you are</h1>
-        <p class="sub">On your phone, open a game, sit at a table and tap <b>TV</b>. The board shows up here; your hand stays on your phone.</p>
+      <div class="center"><div style="display:flex;flex-direction:column;gap:1.8vh;align-items:center">
+        <div class="qr"><img src="/api/qr.svg?d=${encodeURIComponent('/')}" alt=""></div><div class="sub">Or go to <b>${esc(location.host)}</b></div></div>
+        <div style="display:flex;flex-direction:column;gap:2.4vh">
+        <h1 class="big">Scan to pick a game</h1>
+        <p class="sub"><b>Living Room Live:</b> one person hosts a table on their phone. It shows up here with a code everyone else scans to join.</p>
+        <p class="sub"><b>Card games:</b> sit at a table, then tap <b>TV</b> on your phone. Your hand stays on your phone.</p>
       </div></div>`, 'idle');
   }
 

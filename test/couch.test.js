@@ -195,6 +195,42 @@ test('watching a table: family may watch by default, nobody when the players say
   assert.ok((await dad.call('POST', '/games/warcrown/launch')).url);
 });
 
+test('an idle TV picks up a party table by itself, with its join code', async (t) => {
+  const { app, base, dad, mom, ds, ms } = await setup(t);
+  app.games.get('living-room-live').manifest.playable = true;
+  const pair = async (name) => {
+    const tv = client(base);
+    const start = await tv.call('POST', '/tv/start');
+    const { tv: d } = await dad.call('POST', '/tv/pair', { code: start.code, name });
+    await tv.call('GET', `/tv/poll?p=${start.poll}`);
+    return { id: d.id, state: () => tv.call('GET', '/tv/state') };
+  };
+  const den = await pair('Den');
+  const attic = await pair('Attic');
+  const at = (s, gameId, table) => emit(s, 'presence:update', { where: 'game', gameId, table });
+
+  // A card game waits for someone to tap TV. So does a party table that nobody here hosts, or that already started.
+  await at(ds, 'last-card', { id: 'c1', status: 'waiting', openSeats: 3, host: true });
+  await at(ms, 'living-room-live', { id: 'p1', status: 'waiting', openSeats: 19 });
+  assert.equal((await den.state()).show, null);
+  await at(ms, 'living-room-live', { id: 'p1', status: 'playing', openSeats: 0, host: true });
+  assert.equal((await den.state()).show, null);
+
+  await at(ms, 'living-room-live', { id: 'p1', status: 'waiting', openSeats: 19, host: true });
+  const { show } = await den.state();
+  assert.deepEqual([show.tableId, show.status, show.door.entry], ['p1', 'waiting', 'open']);
+  assert.equal((await client(base).call('GET', `/j/${show.joinCode}`)).hostName, 'Mom');
+  assert.equal((await attic.state()).show, null); // one TV per table
+
+  // Taken off the TV, it stays off until someone puts it back. A new table shows up by itself again.
+  await dad.call('POST', `/tv/devices/${den.id}/clear`);
+  assert.equal((await den.state()).show, null);
+  await mom.call('POST', `/tv/devices/${den.id}/show`, { gameId: 'living-room-live' });
+  assert.equal((await den.state()).show.tableId, 'p1');
+  await at(ms, 'living-room-live', { id: 'p2', status: 'waiting', openSeats: 19, host: true });
+  assert.equal((await den.state()).show.tableId, 'p2');
+});
+
 test('a party game lets people walk right in before it starts, and nobody during it', async (t) => {
   const { app, base, dad, mom, dadUser, ds, sockets } = await setup(t);
   app.games.get('living-room-live').manifest.playable = true;

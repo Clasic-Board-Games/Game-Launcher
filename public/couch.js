@@ -102,22 +102,26 @@ async function openShare() {
 const isComputer = () => matchMedia('(hover: hover) and (pointer: fine)').matches && !!document.documentElement.requestFullscreen;
 const hereButton = (cls = 'btn primary') => (isComputer() ? `<button type="button" class="${cls}" data-couch="here">Use this computer as the TV</button>` : '');
 
-/** Make this browser a TV. A parent is signed in right here, so there's no code to scan; anyone else gets the code screen. */
+/** Make this browser a TV. A parent is signed in right here, so there's no code to scan; anyone else gets the code
+ *  screen. The table you're sitting at goes straight onto it. */
 async function useThisComputer(btn, newTab) {
   const tab = newTab ? window.open('about:blank', '_blank') : null; // opened inside the click, or the browser blocks it
   const go = () => { if (tab) tab.location.href = '/tv?here=1'; else location.href = '/tv?here=1'; };
   btn.disabled = true;
   try {
-    const paired = await C.api('GET', '/tv/state').then(() => true, () => false);
-    if (!paired && C.S.me?.role === 'parent') {
+    let tv = await C.api('GET', '/tv/state').then((s) => s.tv, () => null);
+    if (!tv && C.S.me?.role === 'parent') {
       const [{ tvs }, p] = await Promise.all([C.api('GET', '/tv/devices'), C.api('POST', '/tv/start')]);
       const names = new Set(tvs.map((t) => t.name));
       let name = 'Laptop';
       for (let i = 2; names.has(name); i++) name = `Laptop ${i}`;
-      await C.api('POST', '/tv/pair', { code: p.code, name });
+      ({ tv } = await C.api('POST', '/tv/pair', { code: p.code, name }));
       await C.api('GET', `/tv/poll?p=${encodeURIComponent(p.poll)}`); // sets this browser's TV cookie
       await C.api('GET', '/tv/state'); // so it shows as on right away
     }
+    const g = C.S.playingGame;
+    const t = tv && g?.tv ? currentTable() : null;
+    if (t) await C.api('POST', `/tv/devices/${tv.id}/show`, { gameId: g.id, tableId: t.id });
     go();
   } catch (e) { tab?.close(); C.toast(C.esc(e.message), { error: true }); }
   btn.disabled = false;

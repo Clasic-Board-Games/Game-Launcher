@@ -22,7 +22,7 @@
 //   PUT  /tv/devices/:id { name?, kidsCanHost? }  DELETE /tv/devices/:id   (parents)
 //   POST /tv/devices/:id/show { gameId, tableId?, watch? }      put my table (or one I may watch) on that TV
 //   POST /tv/devices/:id/clear                                   back to the TV's home screen
-//   GET  /tv/state                    -> what the TV shows (TV cookie)
+//   GET  /tv/state                    -> what the TV shows (TV cookie). An idle TV picks up a party table by itself
 //   POST /tables/code { gameId, tableId? } -> { code, url }      a join code for the table I sit at
 //   POST /tables/code/settings { code, entry?: 'open' | 'ask', locked? }   the host or a parent (walkIn games)
 //   GET  /j/:code                     -> { gameId, gameName, hostName, door, ... }   public: what a code opens
@@ -89,6 +89,7 @@ function createCouch({ db, games, tokens, io, friends, secureCookies = false, lo
 
   const pairings = new Map(); // code -> { code, poll, expiresAt, secret? }
   const showing = new Map(); // tv id -> { gameId, tableId, watch, by, since }
+  const stopped = new Map(); // tv id -> table key somebody took off that TV, so it doesn't come straight back
   const joinCodes = new Map(); // code -> { code, gameId, tableId, hostId, familyId, expiresAt, entry, locked, passes: guest id -> device, blocked: devices, seen: who has sat there }
   const asks = new Map(); // id -> guest request
   const votes = new Map(); // table key -> vote
@@ -192,6 +193,7 @@ function createCouch({ db, games, tokens, io, friends, secureCookies = false, lo
     if (!tableId) return bad(res, 'Sit down at a table first, then put it on the TV.', 409);
     const seated = friends.peopleAt(g.manifest.id, tableId).some((p) => p.user.id === req.user.id);
     if (!seated && !(watch && friends.canWatchTable(req.user, g.manifest.id, tableId))) return bad(res, 'You can only show a table you sit at, or one you may watch.', 403);
+    stopped.delete(tv.id);
     showing.set(tv.id, { gameId: g.manifest.id, tableId, watch: !seated, by: req.user.id, since: Date.now() });
     const jc = seated ? joinCodeFor(req.user, g.manifest.id, tableId) : null;
     res.json({ ok: true, tv: publicTv(tv), joinCode: jc?.code || null });
@@ -200,13 +202,41 @@ function createCouch({ db, games, tokens, io, friends, secureCookies = false, lo
     const tv = familyTv(req);
     if (!tv) return bad(res, 'No such TV.', 404);
     if (req.user.role === 'guest') return bad(res, 'Guests can\'t use the TV.', 403);
+    const was = showing.get(tv.id);
+    if (was) stopped.set(tv.id, tableKey(was.gameId, was.tableId));
     showing.delete(tv.id);
     res.json({ ok: true });
   });
 
+  /**
+   * A TV with nothing on it picks up a party table (walkIn games) that someone in its family is hosting and hasn't
+   * started, so the join QR shows up without anyone tapping TV. Not one somebody just took off this TV, and not one
+   * that another of the family's TVs is showing.
+   */
+  function pickUpTable(tv) {
+    const now = showing.get(tv.id);
+    if (now && friends.peopleAt(now.gameId, now.tableId).length) return;
+    const family = db.prepare(`SELECT * FROM users WHERE family_id = ? AND role != 'guest' AND status = 'active' AND disabled = 0`).all(tv.family_id);
+    const taken = new Set([...showing].filter(([id]) => id !== tv.id).map(([, s]) => tableKey(s.gameId, s.tableId)));
+    for (const g of games.values()) {
+      if (!g.manifest.walkIn || !g.manifest.tv || !gameOk(g.manifest.id)) continue;
+      for (const u of family) {
+        if (u.role === 'kid' && !tv.kids_can_host) continue;
+        const t = friends.tableOf(u.id, g.manifest.id);
+        if (!t?.host || t.status === 'playing') continue;
+        const key = tableKey(g.manifest.id, t.id);
+        if (taken.has(key) || stopped.get(tv.id) === key) continue;
+        showing.set(tv.id, { gameId: g.manifest.id, tableId: t.id, watch: false, by: u.id, since: Date.now() });
+        joinCodeFor(u, g.manifest.id, t.id);
+        return;
+      }
+    }
+  }
+
   router.get('/tv/state', (req, res) => {
     const tv = tvFromReq(req);
     if (!tv) return res.status(401).json({ error: 'This TV isn\'t paired.', paired: false });
+    pickUpTable(tv);
     const fam = db.prepare('SELECT name FROM families WHERE id = ?').get(tv.family_id);
     const out = { paired: true, tv: { id: tv.id, name: tv.name, family: fam?.name || '' }, show: null };
     const s = showing.get(tv.id);
@@ -434,8 +464,8 @@ function createCouch({ db, games, tokens, io, friends, secureCookies = false, lo
 
   router.get('/qr.svg', (req, res) => {
     const d = String(req.query.d || '');
-    // Only this site's own links (join codes and TV pairing), never arbitrary text.
-    if (!/^\/(j\/[A-Z0-9]{5}|tv\/pair\?code=[A-Z0-9]{4})$/.test(d)) return bad(res, 'Not a link this site makes.');
+    // Only this site's own links (the front page, join codes and TV pairing), never arbitrary text.
+    if (!/^\/(j\/[A-Z0-9]{5}|tv\/pair\?code=[A-Z0-9]{4})?$/.test(d)) return bad(res, 'Not a link this site makes.');
     const origin = `${req.protocol}://${req.get('host')}`;
     const qr = qrcode(0, 'M');
     qr.addData(origin + d);
