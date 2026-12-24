@@ -18,6 +18,10 @@ Family page or in the TV picker. A signed-in parent skips the code: the browser 
 goes full screen, hides the pointer and keeps the screen awake while the page is open. A laptop that
 isn't signed in can use the link on the sign-in page and pair with the code as usual.
 
+**Party games find the TV.** When someone in the family hosts a table in a `walkIn` game (Living Room
+Live), a TV with nothing on it picks the table up by itself and shows the join QR. **Stop** in the TV
+picker takes it off, and that table doesn't come back on its own. Other games still need the **TV** button.
+
 The TV shows a waiting room (who's seated, open seats, the join QR and three quick rules), then the
 game itself from a spectator seat (`#watch=<table>&tv=1`), so it never sees a hand. When the game
 ends it shows the "What's next?" vote. A TV has no account: it can't see profiles, chat or the
