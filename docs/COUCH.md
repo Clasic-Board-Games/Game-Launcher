@@ -30,6 +30,22 @@ host or any parent of the host's family** taps **Let in**. The guest gets a pass
 - never counts on ladders or rankings and earns no XP;
 - can't share tables, use TVs or open the casino.
 
+### Party games: walk right in
+
+A game with `"walkIn": true` in its manifest (Living Room Live) is made for a room full of people:
+
+- **The host picks how people get in**, per table, in **Share table**. It starts on **Walk right in**: scan,
+  type a first name, sit down. **Ask me first** works like the paragraph above. A kid's table starts on
+  Ask me first, and only a parent can switch it.
+- **Everyone joins before the game starts.** While a game is on the TV shows no code, scans get a "A game is
+  on" page that opens up by itself when it ends, and nobody can be let in. The server checks this too. Someone who was at the table and dropped can
+  scan to get back to their saved seat.
+- **Lock the room** in Share table stops new scans. Removing a guest in the game (the ✕ on their seat) also
+  ends their pass, and that phone can't use the code again.
+- Phones that scanned open the game with `#quiet=1`: mic and camera start off, since they're next to the TV.
+- A code hands out at most 60 passes, only works while someone is at the table, and an address that tries 30
+  wrong codes in 10 minutes has to wait.
+
 ## What's next?
 
 When a table's game ends (the game reports table status `over`), everyone at it gets a 30-second

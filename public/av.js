@@ -191,7 +191,7 @@ function updateBubble() {
   const fs = document.fullscreenElement;
   const b = document.body.classList;
   const topHidden = (fs && fs !== document.documentElement) || (b.contains('phone-play') && !b.contains('phone-top'));
-  A.layer.classList.toggle('bubble-on', !!C?.S.me && b.contains('playing') && !!topHidden);
+  A.layer.classList.toggle('bubble-on', !!C?.S.me && C.S.me.role !== 'guest' && b.contains('playing') && !!topHidden);
 }
 
 // ---------- page and pop-up ----------

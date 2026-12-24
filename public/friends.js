@@ -125,6 +125,10 @@ window.addEventListener('message', (e) => {
     reportPresence();
     tableListeners.forEach((fn) => { try { fn(F.table); } catch { /* ignore */ } });
   }
+  // The host removed someone from the table. If they were a guest, their pass ends too (docs/COUCH.md).
+  if (msg.type === 'kicked' && F.table?.host && /^\d+$/.test(String(msg.playerId))) {
+    C.api('POST', '/guest/remove', { userId: Number(msg.playerId), gameId, tableId: F.table.id }).catch(() => { /* a family member, not a guest */ });
+  }
   if (msg.type === 'invite') {
     F.pickerFor = null;
     toggleDrawer(true);
@@ -639,7 +643,7 @@ function updateBubble() {
   if (!layer) return;
   const fs = document.fullscreenElement;
   const topHidden = (fs && fs !== document.documentElement) || (document.body.classList.contains('phone-play') && !document.body.classList.contains('phone-top'));
-  const show = !!C?.S.me && isPlaying() && topHidden;
+  const show = !!C?.S.me && C.S.me.role !== 'guest' && isPlaying() && topHidden; // guests have no friends list, and it would cover the game's own buttons
   layer.classList.toggle('bubble-on', show);
   const pending = [...F.incoming.values()].filter((i) => i.status === 'sent').length;
   const count = layer.querySelector('#bubbleCount');

@@ -65,23 +65,28 @@
       </div></div>`, 'idle');
   }
 
+  const joinText = (show) => (show.door?.locked ? 'The room is locked' : show.door?.entry === 'open' ? 'Scan to join. No account needed.' : 'Scan to join');
+
   function lobby(s, show) {
-    const open = Math.max(0, (show.maxPlayers || 0) - show.people.length);
+    const n = show.people.length;
+    // Up to 8 seats the TV shows every open one; bigger tables just show there's room.
+    const open = Math.min(Math.max(0, (show.maxPlayers || 0) - n), show.maxPlayers > 8 ? Math.max(2, 8 - n) : 8);
+    const locked = !!show.door?.locked;
     const seats = show.people.map((p) => `<div class="person"><img src="${esc(p.avatar)}" alt="">${esc(p.name)}${p.host ? '<span class="tag">Host</span>' : p.guest ? '<span class="tag guest">Guest</span>' : ''}</div>`).join('')
-      + Array.from({ length: Math.min(open, 8) }, () => '<div class="person"><div class="empty">+</div><span class="muted">Open</span></div>').join('');
+      + Array.from({ length: open }, () => '<div class="person"><div class="empty">+</div><span class="muted">Open</span></div>').join('');
     draw(`<div class="top"><span class="dot"></span>${esc(s.tv.name)} TV<span class="spacer"></span>${esc(show.gameName)}${show.watch ? ' · watching' : ''}</div>
       <div class="center" style="justify-content:space-between;align-items:flex-start">
-        <div style="display:flex;flex-direction:column;gap:1.6vh">
+        <div style="display:flex;flex-direction:column;gap:1.6vh;flex:1">
           <h1 class="big">${esc(show.gameName)}</h1>
-          <p class="sub">${show.people.length} at the table. The host starts when everyone's in.</p>
-          <div class="people">${seats}</div>
+          <p class="sub">${n}${show.maxPlayers > 8 ? ` of ${show.maxPlayers}` : ''} at the table. The host starts when everyone's in.${show.door && !locked ? ' Join now: nobody can join once it starts.' : ''}</p>
+          <div class="people${n > 14 ? ' full' : n > 8 ? ' many' : ''}">${seats}</div>
         </div>
-        ${show.joinCode ? `<div style="display:flex;flex-direction:column;gap:1.6vh;align-items:center">
-          <div class="qr" style="width:28vh;height:28vh"><img src="/api/qr.svg?d=${encodeURIComponent('/j/' + show.joinCode)}" alt=""></div>
-          <div class="sub" style="text-align:center">Scan to join, or go to <b>${esc(location.host)}/j</b></div>
+        ${locked ? '<div class="locked"><div class="big">🔒</div><div class="sub">The room is locked</div></div>' : show.joinCode ? `<div style="display:flex;flex-direction:column;gap:1.6vh;align-items:center">
+          <div class="qr" style="${show.door ? 'width:36vh;height:36vh' : 'width:28vh;height:28vh'}"><img src="/api/qr.svg?d=${encodeURIComponent('/j/' + show.joinCode)}" alt=""></div>
+          <div class="sub" style="text-align:center">${show.door ? `${joinText(show)}<br>Or go to` : 'Scan to join, or go to'} <b>${esc(location.host)}/j</b></div>
           <div class="code" style="font-size:8vh">${esc(show.joinCode)}</div></div>` : ''}
       </div>
-      ${show.rules.length ? `<div class="rules">${show.rules.map((r) => `<div><b>${esc(r.title)}</b><span>${esc(r.text)}</span></div>`).join('')}</div>` : ''}`, `lobby:${show.tableId}:${show.people.map((p) => p.id).join(',')}:${show.joinCode}`);
+      ${show.rules.length && n <= 14 ? `<div class="rules">${show.rules.map((r) => `<div><b>${esc(r.title)}</b><span>${esc(r.text)}</span></div>`).join('')}</div>` : ''}`, `lobby:${show.tableId}:${show.people.map((p) => p.id + (p.host ? 'h' : '')).join(',')}:${show.joinCode}:${show.door?.entry}:${locked}`);
   }
 
   function playing(s, show) {
@@ -98,7 +103,8 @@
       T.shownKey = key;
     }
     let corner = $tv.querySelector('.corner');
-    if (show.joinCode) {
+    // Party games: nobody joins during a game, so the code only comes back when it's over.
+    if (show.joinCode && !(show.door && (show.status === 'playing' || show.door.locked))) {
       if (!corner) { corner = document.createElement('div'); corner.className = 'corner'; $tv.appendChild(corner); }
       const html = `<img src="/api/qr.svg?d=${encodeURIComponent('/j/' + show.joinCode)}" alt=""><div>Join next game<div class="c">${esc(show.joinCode)}</div></div>`;
       if (corner.dataset.code !== show.joinCode) { corner.innerHTML = html; corner.dataset.code = show.joinCode; }
