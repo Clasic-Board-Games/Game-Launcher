@@ -9,6 +9,7 @@ const crypto = require('node:crypto');
 const express = require('express');
 const { tx } = require('./db');
 const skill = require('./skill');
+const ranks = require('./ranks');
 const { avatarUrl } = require('./avatar');
 const { createCasino, casinoAllowed, isCasinoGame } = require('./casino');
 
@@ -39,7 +40,7 @@ function signatureOk(header, rawBody, secret) {
   return crypto.timingSafeEqual(want, Buffer.from(m[2], 'hex'));
 }
 
-function createSyncApi({ db, games, tokens, casino = createCasino({ db }), progress = null, log = console, tvPlayer = () => null }) {
+function createSyncApi({ getIo = () => null, db, games, tokens, casino = createCasino({ db }), progress = null, log = console, tvPlayer = () => null }) {
   const api = express.Router();
   const external = () => [...games.values()].filter((g) => g.manifest.kind === 'external');
 
@@ -113,6 +114,22 @@ function createSyncApi({ db, games, tokens, casino = createCasino({ db }), progr
     res.json({ looks });
   });
 
+  // Rank badges for the people at a table (docs/RANKS.md): this game's ladder, plus the overall one.
+  // ?ids=1,2,3 (up to 50). Guests and players the launcher doesn't know are left out.
+  api.get('/ranks', player, (req, res) => {
+    const g = gameOf(req.tokenGame);
+    const out = {};
+    if (ranks.usesRanks(g.manifest)) {
+      const mine = ranks.ranksOn(db, g.manifest.id);
+      const all = ranks.ranksOn(db, skill.OVERALL);
+      const known = db.prepare("SELECT id FROM users WHERE id = ? AND status = 'active' AND role != 'guest'");
+      for (const id of new Set(String(req.query.ids || '').split(',').slice(0, 50).map((x) => x.trim()).filter((x) => /^\d+$/.test(x)))) {
+        if (known.get(Number(id))) out[id] = { ...(mine.get(Number(id)) || ranks.unranked()), overall: all.get(Number(id)) || ranks.unranked() };
+      }
+    }
+    res.json({ enabled: ranks.usesRanks(g.manifest), ranks: out });
+  });
+
   // Settings: `shared` is used by every game (mic, camera, volume); `game` belongs to one game.
   // A token can only read and write its own game's settings. Unknown keys are kept as they are.
   const readScope = (userId, scope) => {
@@ -178,7 +195,7 @@ function createSyncApi({ db, games, tokens, casino = createCasino({ db }), progr
   api.get('/leaderboards/:game/:ladder', player, (req, res) => {
     const { game, ladder } = req.params;
     const fam = req.query.scope === 'family' ? req.player.family_id : null;
-    if (ladder === 'overall') return res.json(skill.board(db, skill.OVERALL, fam));
+    if (ladder === 'overall') return res.json(ranks.overallBoard(db, fam));
     const g = gameOf(game);
     if (!g || !(g.manifest.ranking.ladders || []).some((l) => l.key === ladder)) return bad(res, 'No such leaderboard.', 404);
     if (!req.query.ids) return res.json(skill.board(db, `${game}:${ladder}`, fam));
@@ -197,6 +214,12 @@ function createSyncApi({ db, games, tokens, casino = createCasino({ db }), progr
     }
     req.game = g;
     next();
+  }
+
+  function announceRanks(g, ratings) {
+    const io = getIo();
+    if (!io) return;
+    for (const r of ratings) if (r.rank) io.to(`user:${r.playerId}`).emit('rank:update', { gameId: g.manifest.id, game: g.manifest.name, ...r.rank });
   }
 
   api.post('/matches', signed, (req, res) => {
@@ -238,9 +261,15 @@ function createSyncApi({ db, games, tokens, casino = createCasino({ db }), progr
 
     const reply = tx(db, () => {
       const ratings = new Map();
+      let moves = [];
       if (rateIt) {
         for (const x of skill.rateMatch(db, `${id}:${r.ladder}`, rated)) ratings.set(x.userId, { playerId: String(x.userId), ladder: r.ladder, before: x.before, after: x.after });
         for (const x of skill.rateMatch(db, skill.OVERALL, rated)) Object.assign(ratings.get(x.userId), { overallBefore: x.before, overallAfter: x.after });
+        if (ranks.usesRanks(g.manifest)) {
+          moves = ranks.applyMatch(db, id, rated);
+          ranks.applyMatch(db, skill.OVERALL, rated);
+          for (const m of moves) Object.assign(ratings.get(m.userId), { rank: { before: m.before, after: m.after, delta: m.delta, change: m.change } });
+        }
       } else {
         const up = db.prepare(`INSERT INTO casual_records (user_id, game_id, wins, losses) VALUES (?, ?, ?, ?)
           ON CONFLICT (user_id, game_id) DO UPDATE SET wins = wins + excluded.wins, losses = losses + excluded.losses`);
@@ -268,7 +297,9 @@ function createSyncApi({ db, games, tokens, casino = createCasino({ db }), progr
             for (const [k, v] of Object.entries(h.seat.stats).slice(0, 50)) if (/^[A-Za-z0-9_]{1,40}$/.test(k) && Number.isFinite(v)) extra[k] = v;
           }
           const stats = { ...extra, finalCash: h.seat.finalCash, timedOutTurns: h.seat.timedOutTurns, leftEarly: !!h.seat.leftEarly };
-          insert.run(localId, h.user.id, h.place, h.place === bestPlace ? 1 : 0, JSON.stringify(stats), x?.before ?? null, x?.after ?? null);
+          // Ladder games keep ladder points here (null while placing), so a match's change is what the player saw.
+          const [before, after] = x?.rank ? [x.rank.before.total, x.rank.after.total] : [x?.before ?? null, x?.after ?? null];
+          insert.run(localId, h.user.id, h.place, h.place === bestPlace ? 1 : 0, JSON.stringify(stats), before, after);
           // The launcher's own game page and profile cards show the primary ladder.
           if (x && r.ladder === primary) score.run(id, h.user.id, x.after, Date.now());
         }
@@ -288,6 +319,8 @@ function createSyncApi({ db, games, tokens, casino = createCasino({ db }), progr
         .run(key, id, localId, JSON.stringify(out), Date.now());
       return out;
     });
+    // Everyone who played sees their badge move, on the launcher page around the game (public/ranks.js).
+    announceRanks(g, reply.ratings);
     // Site-wide XP, quests and badges (docs/PROGRESS.md). Its own transaction; never fails the result.
     let xp;
     if (progress && humans.length) {

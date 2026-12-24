@@ -5,6 +5,7 @@ const stats = require('./stats');
 const { publicManifest, showcaseEntry } = require('./games');
 const { tx, ensureAdmin } = require('./db');
 const skill = require('./skill');
+const ranks = require('./ranks');
 const library = require('./library');
 const { SHARED_DEFAULTS } = require('./sync');
 const { createCasino, casinoAllowed, isCasinoGame } = require('./casino');
@@ -354,6 +355,7 @@ function createApi({ db, games, tokens, casino = createCasino({ db }), secureCoo
   });
 
   // Everyone on the site, from every family: the Players page lists them and links to profiles.
+  const overallOf = (userId) => { const s = skill.summary(db, userId, skill.OVERALL); return s && { ...s, rank: ranks.rankOf(db, userId, skill.OVERALL) }; };
   api.get('/players', auth.requireUser, (req, res) => {
     const rows = db.prepare(`SELECT u.*, f.name AS family_name FROM users u JOIN families f ON f.id = u.family_id
       WHERE u.status = 'active' AND u.disabled = 0 ORDER BY f.name COLLATE NOCASE, u.name COLLATE NOCASE`).all();
@@ -370,7 +372,7 @@ function createApi({ db, games, tokens, casino = createCasino({ db }), secureCoo
         return {
           ...auth.publicUser(u), familyName: u.family_name,
           played: played.get(u.id)?.n || 0, wins: played.get(u.id)?.w || 0,
-          overall: skill.summary(db, u.id, skill.OVERALL),
+          overall: overallOf(u.id),
           // How they relate to me (family / relative with its tag / friend / none + request state),
           // and where they are now (their own privacy settings apply).
           ...(f ? f.relationOf(req.user, u) : {}),
@@ -386,7 +388,15 @@ function createApi({ db, games, tokens, casino = createCasino({ db }), secureCoo
   api.get('/lobbies', auth.requireUser, (req, res) => {
     const gameId = req.query.game ? String(req.query.game) : null;
     const list = live.friends ? live.friends.lobbies(req.user, gameId) : [];
-    res.json({ tables: list.filter((t) => { const g = games.get(t.gameId); return g && visible(req.user, g); }) });
+    // Each seat carries that player's badge in the game (null when it has no ladder).
+    const badges = new Map();
+    const badge = (g, id) => {
+      if (!ranks.usesRanks(g.manifest)) return null;
+      if (!badges.has(g)) badges.set(g, ranks.ranksOn(db, g.manifest.id));
+      return badges.get(g).get(id) || ranks.unranked();
+    };
+    res.json({ tables: list.filter((t) => { const g = games.get(t.gameId); return g && visible(req.user, g); })
+      .map((t) => ({ ...t, seats: t.seats.map((s) => ({ ...s, rank: badge(games.get(t.gameId), s.id) })) })) });
   });
 
   api.get('/players/:id', auth.requireUser, (req, res) => {
@@ -403,8 +413,8 @@ function createApi({ db, games, tokens, casino = createCasino({ db }), secureCoo
     }
     cards.sort((a, b) => b.played - a.played || a.game.localeCompare(b.game));
     // Where this player stands among everyone on the site in the overall rank.
-    const overall = skill.summary(db, u.id, skill.OVERALL);
-    const everyone = overall ? skill.board(db, skill.OVERALL, null, 100000) : [];
+    const overall = overallOf(u.id);
+    const everyone = overall ? ranks.overallBoard(db, null, 100000) : [];
     const position = overall ? everyone.findIndex((r) => r.playerId === String(u.id)) + 1 : null;
     res.json({ player: { ...auth.publicUser(u), familyName: u.family_name }, played, wins, winRate: played ? Math.round((wins / played) * 100) : null,
       overall, overallPosition: position || null, overallOf: everyone.length || null,
@@ -413,6 +423,23 @@ function createApi({ db, games, tokens, casino = createCasino({ db }), secureCoo
       casino: casinoAllowed(req.user) && casinoAllowed(u) ? (db.prepare('SELECT chips, streak FROM casino_wallets WHERE user_id = ?').get(u.id) || null) : null,
       recent: stats.recentMatches(db, null, games, 8, { userId: u.id }) });
   });
+
+  // Families on the overall ladder: the average of their best players who have a rank.
+  function overallFamilies() {
+    const byFamily = new Map();
+    for (const r of ranks.overallBoard(db, null, Infinity)) {
+      if (!byFamily.has(r.familyId)) byFamily.set(r.familyId, { family: { id: r.familyId, name: r.familyName }, players: [] });
+      byFamily.get(r.familyId).players.push(r);
+    }
+    return [...byFamily.values()].map((f) => {
+      const placed = f.players.filter((p) => p.rank.placed);
+      const top = (placed.length ? placed : f.players).slice(0, skill.TOP_N);
+      const score = placed.length ? Math.round(top.reduce((a, p) => a + p.rank.total, 0) / top.length) : null;
+      return { family: f.family, score, rank: score == null ? ranks.unranked() : ranks.badgeFor(score),
+        top: top.map((p) => ({ id: Number(p.playerId), name: p.displayName, color: p.color, score: p.rank.total, rank: p.rank })),
+        players: f.players.length, wins: f.players.reduce((a, p) => a + p.wins, 0) };
+    }).sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || b.wins - a.wins).map((r, i) => ({ position: i + 1, ...r }));
+  }
 
   // How every family ranks: overall (OpenSkill across all games) and in each game.
   api.get('/rankings/families', auth.requireUser, (req, res) => {
@@ -425,7 +452,7 @@ function createApi({ db, games, tokens, casino = createCasino({ db }), secureCoo
     perGame.sort((a, b) => a.game.localeCompare(b.game));
     const families = db.prepare(`SELECT f.id, f.name, COUNT(u.id) AS members FROM families f
       LEFT JOIN users u ON u.family_id = f.id AND u.status = 'active' AND u.disabled = 0 GROUP BY f.id ORDER BY f.name COLLATE NOCASE`).all();
-    res.json({ myFamilyId: req.user.family_id, topN: skill.TOP_N, overall: skill.familyBoard(db, skill.OVERALL), games: perGame, families });
+    res.json({ myFamilyId: req.user.family_id, topN: skill.TOP_N, overall: overallFamilies(), games: perGame, families });
   });
 
   // Open an external game (its own server and site) as the signed-in player. The token goes in the

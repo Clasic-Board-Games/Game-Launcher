@@ -35,6 +35,7 @@ This page says how the launcher implements it and how to connect the two.
 | `GET /me/stats?game=` | game page, Bearer | Ladders, overall, casual record, last 25 matches |
 | `GET /leaderboards/:game/:ladder` | game page, Bearer | Leaderboard for one ladder: everyone on the site, rows carry `familyName`. `?scope=family` for the caller's family only |
 | `GET /leaderboards/all/overall` | game page, Bearer | Overall rank across all games (same `scope` option) |
+| `GET /ranks?ids=1,2,3` | game page, Bearer | Rank badges for the people at the table ([RANKS.md](RANKS.md)) |
 | `POST /matches` | game server, signed | Match result (schema 1) |
 | `POST /reports` | game server, signed | A player report; stored in the `reports` table |
 
@@ -46,7 +47,7 @@ on its own ladders (`"<game>:<ladder>"`) plus one family-wide `overall` rank. Ra
 ranked matches with at least two people; bots never count; anyone who left early is rated last.
 Casual matches add a win or loss to the casual record. Ranked matches of plug-in games (Dice Dash,
 Tic-Tac-Toe) also move the `overall` rank, so it really is one rank for the whole family. The
-launcher's own leaderboard and profile cards show the game's `primaryLadder`.
+launcher's own leaderboard and profile cards show the player's badge, Iron 4 to Challenger ([RANKS.md](RANKS.md)).
 
 **Stats.** Each seat's `finalCash`, `timedOutTurns` and every numeric key in its optional `stats` object
 (Skyline sends `chainsFounded`, `mergersStarted`, `bonusesEarned`) are stored with the match. The game's

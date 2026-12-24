@@ -56,6 +56,7 @@
   ],
   "ranking": {
     "type": "openskill",
+    "badges": false,
     "label": "Crew record",
     "description": "Co-op: everyone at the table wins or loses together, so Storm Harbor has no ratings. Harbors saved and walls raised still count on your profile.",
     "ladders": [

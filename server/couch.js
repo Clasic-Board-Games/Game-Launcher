@@ -44,6 +44,7 @@ const qrcode = require('qrcode-generator');
 const auth = require('./auth');
 const { tx } = require('./db');
 const skill = require('./skill');
+const ranks = require('./ranks');
 const { lobbyPerson } = require('./avatar');
 
 const PAIR_MS = 5 * 60 * 1000;
@@ -267,8 +268,9 @@ function createCouch({ db, games, tokens, io, friends, secureCookies = false, lo
   function rankOn(g, ladder, user) {
     if (user.role === 'guest' || !(g.manifest.ranking?.ladders || []).some((l) => l.key === ladder)) return {};
     const r = skill.board(db, `${g.manifest.id}:${ladder}`, null, Infinity).find((x) => x.playerId === String(user.id));
-    const tier = r && (g.manifest.ranking.tiers || []).filter((t) => r.rating >= t.min).pop();
-    return { rank: r ? { position: r.position, name: tier?.name || '', score: r.rating } : null };
+    if (!r) return { rank: null };
+    const badge = ranks.usesRanks(g.manifest) ? ranks.rankOf(db, user.id, g.manifest.id) : null;
+    return { rank: { position: r.position, name: badge?.label || '', icon: badge?.icon || null, score: r.rating } };
   }
 
   /** Lets the sync API accept a TV's token: the TV is a spectator with no account. */

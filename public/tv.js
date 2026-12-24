@@ -71,7 +71,7 @@
   const joinText = (show) => (show.door?.locked ? '🔒 Locked for new players.<br>Already playing? Scan to get back in.' : show.door?.entry === 'open' ? 'Scan to join. No account needed.' : 'Scan to join');
 
   /** Their place on the ladder of the game that's up next. */
-  const rank = (p) => (p.rank === undefined ? '' : p.rank ? `<span class="rank"><b>#${p.rank.position}</b> ${esc(p.rank.name)}</span>` : '<span class="rank none">Not ranked yet</span>');
+  const rank = (p) => (p.rank === undefined ? '' : p.rank ? `<span class="rank">${p.rank.icon ? `<img class="rank-i" src="${esc(p.rank.icon)}" alt="">` : ''}<b>#${p.rank.position}</b> ${esc(p.rank.name)}</span>` : '<span class="rank none">Not ranked yet</span>');
 
   function lobby(s, show) {
     const n = show.people.length;

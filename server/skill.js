@@ -52,27 +52,7 @@ function board(db, key, familyId = null, limit = 100) {
     .map((r, i) => ({ position: i + 1, ...r }));
 }
 
-/**
- * Families ranked on one key: the average rating of each family's best TOP_N players
- * (fewer if the family has fewer rated players), so big families don't win on headcount.
- */
+/** A family's score on any board is the average of its best TOP_N players, so big families don't win on headcount. */
 const TOP_N = 3;
-function familyBoard(db, key) {
-  const byFamily = new Map();
-  for (const r of board(db, key, null, 100000)) {
-    if (!byFamily.has(r.familyId)) byFamily.set(r.familyId, { family: { id: r.familyId, name: r.familyName }, players: [] });
-    byFamily.get(r.familyId).players.push(r);
-  }
-  return [...byFamily.values()].map((f) => {
-    const top = f.players.slice(0, TOP_N);
-    return {
-      family: f.family,
-      score: Math.round(top.reduce((a, p) => a + p.rating, 0) / top.length),
-      top: top.map((p) => ({ id: Number(p.playerId), name: p.displayName, color: p.color, score: p.rating })),
-      players: f.players.length,
-      wins: f.players.reduce((a, p) => a + p.wins, 0),
-    };
-  }).sort((a, b) => b.score - a.score || b.wins - a.wins).map((r, i) => ({ position: i + 1, ...r }));
-}
 
-module.exports = { OVERALL, TOP_N, display, rateMatch, summary, board, familyBoard, START: display(rating()) };
+module.exports = { OVERALL, TOP_N, display, rateMatch, summary, board, START: display(rating()) };
