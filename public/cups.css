@@ -458,3 +458,14 @@ body.cup-guest .view { padding-top: 20px; }
   .ob-br > :first-child { grid-column: 1 / -1; }
 }
 .cup-m-row.top .sc:has(small) { padding-top: 7px; font-size: 13.5px; }
+
+/* Everyone bowls: the score sheet and standings */
+.ob-pinrow { display: grid; grid-template-columns: 28px minmax(0, 1fr) 92px 44px; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid var(--line-2); }
+.ob-pinrow label { min-width: 0; overflow-wrap: anywhere; }
+.ob-pinrow output { font-size: 18px; font-weight: 800; text-align: right; }
+.ob-bowlt td small { display: block; font-size: 11px; color: var(--muted); font-weight: 700; }
+.ob-bowlt.dark td small { color: #A8AED6; }
+.ob-bowlt.dark .ob-hc { color: #5EEAD4; }
+.ob-bowlt .ob-tot { font-size: 18px; }
+.ob-bowlt tr.out { opacity: .55; }
+.ob-bowlt tr.cutline td { border-bottom: 3px dashed var(--amber); }
