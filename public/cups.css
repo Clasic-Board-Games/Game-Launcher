@@ -360,7 +360,7 @@ body.cup-guest .view { padding-top: 20px; }
 .ob-share svg, .ob-share img { flex: none; }
 .ob-champ { text-align: center; background: radial-gradient(circle at 50% 0%, #F5C46B44, transparent 60%), var(--ink); color: #fff; border-radius: var(--radius); padding: 26px 20px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .ob-place-n { width: 28px; height: 28px; border-radius: 999px; background: var(--ink); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; flex: none; }
-.ob-mine { border: 2px solid var(--amber); background: #FFFBEB; }
+.ob-mine { border: 2px solid var(--amber); background: #FFFBEB; border-radius: 14px; padding: 12px 16px; margin-bottom: 14px; }
 .ob-votes { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
 .ob-votecard { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
 .ob-vote-row { display: flex; align-items: center; gap: 8px; }
@@ -434,3 +434,26 @@ body.cup-guest .view { padding-top: 20px; }
   .topbar, .ob-tools, .ob-chips, .ob-mini, .ob-head-btns, .ob-fold, nav { display: none !important; }
   .ob-scroll { max-height: none; overflow: visible; border: 0; background: #fff; }
 }
+
+/* Bowling brackets: averages, handicaps, pins */
+.ob-hc { color: var(--teal); font-weight: 800; white-space: nowrap; }
+.cup-m-row .sc small { display: block; font-size: 10px; line-height: 1; font-weight: 700; color: var(--muted); }
+.cup-bracket.dark .cup-m-row .sc small { color: #A8AED6; }
+.cup-m-row .sc:has(small) { line-height: 1.1; }
+.ob-pins { display: flex; align-items: center; gap: 8px; }
+.ob-pins input { min-width: 74px; }
+.ob-pins output { font-size: 16px; font-weight: 800; color: var(--ink); min-width: 48px; }
+.ob-scoref .ob-roll { flex: 1 1 100%; color: #9F1239; }
+.ob-bf { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 800; color: var(--muted); }
+.ob-bf label { display: inline-flex; align-items: center; gap: 5px; }
+.ob-bf .cup-input { width: 76px; min-height: 38px; padding: 5px 8px; }
+.ob-bf .ob-hc { font-size: 15px; min-width: 38px; text-align: right; }
+.ob-addb { display: grid; grid-template-columns: 1fr 110px 110px auto; gap: 8px; align-items: end; }
+.ob-br { display: grid; grid-template-columns: 1fr 105px 125px auto; gap: 8px; align-items: center; }
+@media (max-width: 560px) {
+  .ob-addb { grid-template-columns: 1fr 1fr; }
+  .ob-addb > :first-child, .ob-addb > button { grid-column: 1 / -1; }
+  .ob-br { grid-template-columns: 1fr 1fr auto; }
+  .ob-br > :first-child { grid-column: 1 / -1; }
+}
+.cup-m-row.top .sc:has(small) { padding-top: 7px; font-size: 13.5px; }
