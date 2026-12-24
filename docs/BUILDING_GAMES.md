@@ -164,7 +164,8 @@ External games use `"type": "openskill"`. The launcher rates each ladder separat
 ```
 
 - Ratings show as `1200 + 40 × (mu − 3σ)`, so new players start near 1200. Tier steps every 200 (below 1000, 1000, 1200 ... 1800 or 2000) have worked well.
-- Give the tiers original, on-theme names (Settler to Tycoon, Hired Hand to Cattle Baron, Runner to Corner King).
+- Players see the launcher's own ranks, Iron 4 up to Challenger, one per game ([RANKS.md](RANKS.md)). Copy `rank-badge.ts` from any ranked game (the file is the same everywhere) and put `rankTag(id)` beside each person's name in the waiting room, at the table and in the results. `"badges": false` in `ranking` turns ranks off for a game.
+- `tiers` name the rating on one ladder and stay in the manifest. Give them original, on-theme names (Settler to Tycoon, Hired Hand to Cattle Baron, Runner to Corner King).
 - Only the official rules are ranked. House rules, short games and quick deals are casual.
 - Pick ladders by what makes ratings comparable: player count (Frontier 3-4 vs Big Island 5-6) or format (Duel vs Free-for-all).
 

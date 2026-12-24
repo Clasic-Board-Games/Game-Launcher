@@ -169,7 +169,16 @@ test('external game sync: tokens, settings, results, ratings', async (t) => {
   assert.equal(st.body.overall.rating, dadR.overallAfter);
   assert.deepEqual(st.body.casual, { wins: 1, losses: 0 });
   assert.equal(st.body.recent.length, 2);
-  assert.equal(st.body.recent.find((r) => r.matchId === 'm-1').delta, dadR.after - dadR.before);
+  assert.equal(st.body.recent.find((r) => r.matchId === 'm-1').delta, null, 'placement games move no points');
+  assert.deepEqual([dadR.rank.after.label, dadR.rank.after.placement.played, dadR.rank.delta], ['Unranked', 1, null]);
+  // Badges for the people at a table. Names the launcher doesn't know are left out, and the pictures work on a canvas.
+  const seats = await dadApi('GET', `/ranks?ids=${dadUser.id},${momUser.id},99999,bot-1`);
+  assert.equal(seats.body.enabled, true);
+  assert.deepEqual(Object.keys(seats.body.ranks).sort(), [String(dadUser.id), String(momUser.id)].sort());
+  assert.deepEqual([seats.body.ranks[dadUser.id].label, seats.body.ranks[dadUser.id].placement.played], ['Unranked', 1]);
+  assert.equal((await fetch(`${srv.base}/api/v1/ranks?ids=${dadUser.id}`)).status, 401);
+  const pic = await fetch(`${srv.base}/ranks/m-gold-4.webp`);
+  assert.deepEqual([pic.status, pic.headers.get('access-control-allow-origin')], [200, '*']);
 
   const board = await dadApi('GET', `/leaderboards/${GAME}/classic`);
   assert.deepEqual(board.body.map((r) => r.displayName), ['Dad', 'Mom']);

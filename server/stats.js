@@ -4,6 +4,7 @@
 // rating across games: every game has its own score pool and display.
 const { tx } = require('./db');
 const skill = require('./skill');
+const ranks = require('./ranks');
 
 const DEFAULT_TIER_COLOR = '#E5E7EB';
 
@@ -42,8 +43,12 @@ function aggregate(values, how) {
   }
 }
 
-/** How a score looks for a game: its tier title and/or level. */
+/**
+ * How a score looks for a game. Games on the shared ladder (server/ranks.js) get its badge, where the
+ * score is ladder points and null means not placed yet; others use their own tier title and/or level.
+ */
 function rankFor(manifest, score) {
+  if (ranks.usesRanks(manifest)) return ladderRank(score == null ? ranks.unranked() : ranks.badgeFor(score));
   const r = manifest.ranking;
   const s = score == null ? r.start : score;
   let tier = null;
@@ -62,6 +67,8 @@ function rankFor(manifest, score) {
     scoreLabel: r.label,
   };
 }
+
+const ladderRank = (r) => ({ ...r, score: r.points, scoreLabel: 'Points' });
 
 function getScore(db, gameId, userId, manifest) {
   const row = db.prepare('SELECT score FROM ratings WHERE game_id = ? AND user_id = ?').get(gameId, userId);
@@ -105,7 +112,11 @@ function recordMatch(db, { manifest, familyId, roomCode, ranked, options, starte
     const upsert = db.prepare(`INSERT INTO ratings (game_id, user_id, score, updated_at) VALUES (?, ?, ?, ?)
       ON CONFLICT (game_id, user_id) DO UPDATE SET score = excluded.score, updated_at = excluded.updated_at`);
     // Every ranked match with two or more people also moves the family-wide overall rank.
-    if (ranked) skill.rateMatch(db, skill.OVERALL, entries.map((e) => ({ userId: e.userId, place: e.place })));
+    if (ranked) {
+      const people = entries.map((e) => ({ userId: e.userId, place: e.place }));
+      skill.rateMatch(db, skill.OVERALL, people);
+      ranks.applyMatch(db, skill.OVERALL, people);
+    }
     const rows = [];
     for (const e of entries) {
       let after = e.before;
@@ -148,7 +159,10 @@ function playerSummaries(db, manifest, familyId = null, { userId = null } = {}) 
     if (!byUser.has(r.user_id)) byUser.set(r.user_id, []);
     byUser.get(r.user_id).push(r);
   }
-  const scores = new Map(db.prepare('SELECT user_id, score FROM ratings WHERE game_id = ?').all(manifest.id).map((r) => [r.user_id, r.score]));
+  const onLadder = ranks.usesRanks(manifest);
+  const badges = onLadder ? ranks.ranksOn(db, manifest.id) : null;
+  const scores = onLadder ? new Map([...badges].map(([id, r]) => [id, r.total]))
+    : new Map(db.prepare('SELECT user_id, score FROM ratings WHERE game_id = ?').all(manifest.id).map((r) => [r.user_id, r.score]));
   return users.map((row) => {
     const u = { id: row.id, name: row.name, color: row.color, role: row.role, familyId: row.family_id, familyName: row.family_name };
     const mine = byUser.get(u.id) || [];
@@ -157,18 +171,18 @@ function playerSummaries(db, manifest, familyId = null, { userId = null } = {}) 
     for (const s of manifest.stats) stats[s.key] = aggregate(statsList.map((x) => x[s.key]), s.aggregate);
     const played = mine.length;
     const wins = mine.filter((r) => r.is_winner).length;
-    const score = scores.has(u.id) ? scores.get(u.id) : manifest.ranking.start;
+    const score = scores.has(u.id) ? scores.get(u.id) : onLadder ? null : manifest.ranking.start;
     return {
       user: u, played, wins,
       winRate: played ? Math.round((wins / played) * 100) : null,
       lastPlayed: played ? mine[mine.length - 1].ended_at : null,
-      score, rank: rankFor(manifest, score), stats,
+      score, rank: onLadder ? ladderRank(badges.get(u.id) || ranks.unranked()) : rankFor(manifest, score), stats,
     };
   });
 }
 
 function columnLabel(manifest, col) {
-  const builtin = { rank: 'Rank', score: manifest.ranking.label, played: 'Played', wins: 'Wins', winRate: 'Win rate', lastPlayed: 'Last played' };
+  const builtin = { rank: 'Rank', score: ranks.usesRanks(manifest) ? 'Points' : manifest.ranking.label, played: 'Played', wins: 'Wins', winRate: 'Win rate', lastPlayed: 'Last played' };
   if (builtin[col]) return builtin[col];
   const s = manifest.stats.find((x) => x.key === col.slice(5));
   return s ? s.label : col;
@@ -177,7 +191,7 @@ function columnLabel(manifest, col) {
 function cellFor(manifest, summary, col) {
   switch (col) {
     case 'rank': return { kind: 'rank', rank: summary.rank };
-    case 'score': return { kind: 'number', value: Math.round(summary.score) };
+    case 'score': return { kind: 'number', value: ranks.usesRanks(manifest) ? (summary.rank.placed ? summary.rank.points : null) : Math.round(summary.score) };
     case 'played': return { kind: 'number', value: summary.played };
     case 'wins': return { kind: 'number', value: summary.wins };
     case 'winRate': return { kind: 'percent', value: summary.winRate };
@@ -193,8 +207,8 @@ function cellFor(manifest, summary, col) {
 /** The leaderboard exactly as the game's manifest asks for it (everyone, or one family). */
 function leaderboard(db, manifest, familyId = null) {
   const sortBy = manifest.leaderboard.sortBy || 'score';
-  const val = (s) => (sortBy === 'score' ? s.score : sortBy === 'wins' ? s.wins
-    : sortBy.startsWith('stat:') ? (s.stats[sortBy.slice(5)] ?? -Infinity) : s.score);
+  const val = (s) => (sortBy === 'score' ? s.score ?? -1 : sortBy === 'wins' ? s.wins
+    : sortBy.startsWith('stat:') ? (s.stats[sortBy.slice(5)] ?? -Infinity) : s.score ?? -1);
   const summaries = playerSummaries(db, manifest, familyId)
     .filter((s) => s.played > 0)
     .sort((a, b) => val(b) - val(a) || b.wins - a.wins);
@@ -237,26 +251,28 @@ function familyBoard(db, manifest) {
     JOIN users u ON u.id = mp.user_id WHERE m.game_id = ? GROUP BY u.family_id`).all(manifest.id);
   const played = new Map(games.map((g) => [g.fid, g.n]));
   return [...byFamily.values()].map((f) => {
-    const sorted = f.players.sort((a, b) => b.score - a.score || b.wins - a.wins);
-    const top = sorted.slice(0, skill.TOP_N);
-    const score = top.reduce((a, p) => a + Number(p.score || 0), 0) / top.length;
+    const sorted = f.players.sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || b.wins - a.wins);
+    // On the shared ladder only players with a rank count toward the family's average.
+    const placed = sorted.filter((p) => p.score != null);
+    const top = (placed.length ? placed : sorted).slice(0, skill.TOP_N);
+    const score = placed.length ? top.reduce((a, p) => a + Number(p.score || 0), 0) / top.length : null;
     return {
       family: f.family,
-      score: Math.round(score),
+      score: score == null ? null : Math.round(score),
       rank: rankFor(manifest, score),
-      top: top.map((p) => ({ id: p.user.id, name: p.user.name, color: p.user.color, score: Math.round(p.score), rank: p.rank })),
+      top: top.map((p) => ({ id: p.user.id, name: p.user.name, color: p.user.color, score: p.score == null ? null : Math.round(p.score), rank: p.rank })),
       players: f.players.length,
       wins: f.players.reduce((a, p) => a + p.wins, 0),
       played: played.get(f.family.id) || 0,
     };
-  }).sort((a, b) => b.score - a.score || b.wins - a.wins).map((r, i) => ({ position: i + 1, ...r }));
+  }).sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || b.wins - a.wins).map((r, i) => ({ position: i + 1, ...r }));
 }
 
 /** One player's card for a game: rank plus the stats the game picked for profiles. */
 function profileCard(manifest, summary) {
   return {
     gameId: manifest.id, game: manifest.name, status: manifest.status,
-    system: manifest.ranking.description || manifest.ranking.label,
+    system: ranks.usesRanks(manifest) ? 'Iron 4 to Challenger. Ranked games with two or more people count.' : manifest.ranking.description || manifest.ranking.label,
     rank: summary.rank, played: summary.played, wins: summary.wins,
     stats: manifest.profileStats.map((c) => ({ label: columnLabel(manifest, c), ...cellFor(manifest, summary, c) })),
   };

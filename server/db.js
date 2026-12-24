@@ -70,6 +70,16 @@ CREATE TABLE IF NOT EXISTS ratings (
 );
 -- OpenSkill ratings. key is "<game>:<ladder>" (for example "skyline-syndicate:classic")
 -- or "overall" for the one family-wide rank across every game.
+-- Ladder positions (server/ranks.js): key is a game id or 'overall'. points is null during placement games.
+CREATE TABLE IF NOT EXISTS rank_points (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  key TEXT NOT NULL,
+  points INTEGER,
+  peak INTEGER,
+  games INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, key)
+);
 CREATE TABLE IF NOT EXISTS skill_ratings (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   key TEXT NOT NULL,

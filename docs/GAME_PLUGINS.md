@@ -105,6 +105,7 @@ sockets or accounts.
 | `openskill` | OpenSkill on one or more `ladders`, used by external games ([LAUNCHER_SYNC.md](LAUNCHER_SYNC.md)). | Games with their own server |
 | `reported` | Your `result()` sends `rankDelta` for each player, added to their score (`start` is the first score). | A game with its own scoring formula |
 
+Players see one launcher-wide set of ranks (Iron 4 to Challenger, [RANKS.md](RANKS.md)); `"badges": false` turns it off for a game.
 Display: `tiers` turns a score into a title (highest `min` the score reaches);
 `levelEvery: 100` shows "Level N". Use either, both, or neither (then the
 number is shown).

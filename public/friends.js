@@ -100,7 +100,7 @@ export function attachSocket(s) {
 function gameFrame() { return document.getElementById('gameFrame'); }
 function frameOrigin(frame) { try { return new URL(frame.src, location.href).origin; } catch { return location.origin; } }
 function playingGameId() { return (location.pathname.match(/^\/game\/([a-z0-9-]+)\/play$/) || [])[1] || null; }
-function postToGame(msg) {
+export function postToGame(msg) {
   const frame = gameFrame();
   if (frame?.contentWindow) frame.contentWindow.postMessage({ fgl: 1, ...msg }, frameOrigin(frame));
 }

@@ -3,6 +3,8 @@
 //   - /relatives/<token>: the invite link a cousin opens
 //   - /players: everyone on the site, with tabs (online, in a lobby, played with, relatives...)
 //   - Lobbies: "Tables open now" on the library, "In the lobby" on each game card, the game page's Lobby
+import { rankIcon } from './ranks.js';
+
 let C; // helpers from app.js: S, api, emit, show, esc, av, go, toast, copy, swatches, pickColor, boot, addFriendSlot, refreshFriends
 
 export function initPeople(ctx) { C = ctx; }
@@ -364,7 +366,7 @@ function joinBtn(t, cls = 'btn sm primary') {
   return t.kind === 'room' ? `<a class="${cls}" href="/room/${esc(t.code)}">Join table</a>`
     : `<button type="button" class="${cls}" data-fr="jointable" data-game="${esc(t.gameId)}" data-table="${esc(t.tableId)}">Join table</button>`;
 }
-const whoText = (t) => t.seats.map((s) => `${esc(s.name)}${s.relation === 'me' ? ' (you)' : s.tag ? ` <span class="tiny muted">(${esc(s.tag)})</span>` : ` <span class="tiny muted">(${esc(s.familyName)})</span>`}`).join(', ');
+const whoText = (t) => t.seats.map((s) => `${rankIcon(s.rank, 22)}${esc(s.name)}${s.relation === 'me' ? ' (you)' : s.tag ? ` <span class="tiny muted">(${esc(s.tag)})</span>` : ` <span class="tiny muted">(${esc(s.familyName)})</span>`}`).join(', ');
 const tableTitle = (t) => `${esc(t.host?.relation === 'me' ? 'Your' : `${t.host?.name || 'Someone'}'s`)} table${t.name ? ` · ${esc(t.name)}` : ''}`;
 const statePill = (t) => (t.status === 'playing' ? '<span class="rel-tag playing">Playing</span>'
   : `<span class="rel-tag open-seats">${t.openSeats ? `Waiting · ${plural(t.openSeats, 'seat')} open` : 'Full'}</span>`) + (t.access === 'friends' ? '<span class="rel-tag wait">Friends only</span>' : '');

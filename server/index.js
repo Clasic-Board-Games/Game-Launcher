@@ -23,6 +23,7 @@ const { createCouch } = require('./couch');
 const { createFeed } = require('./feed');
 const { createTournaments } = require('./tournaments');
 const { createCars } = require('./cars');
+const ranks = require('./ranks');
 const { setLookSource } = require('./avatar');
 const { COLORS } = require('./api');
 
@@ -47,6 +48,7 @@ function createApp({
 } = {}) {
   const db = openDb(dbFile);
   const games = loadGames(gamesDir, { log });
+  ranks.seed(db, games);
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
@@ -67,7 +69,7 @@ function createApp({
   // The sync API external games call (player tokens, settings, stats, results). See docs/LAUNCHER_SYNC.md.
   // Couch play (TVs, guest passes, the What's next? vote): docs/COUCH.md. Made once sockets exist, below.
   let couch = null;
-  app.use('/api/v1', createSyncApi({ db, games, tokens, casino, progress, log, tvPlayer: (sub) => couch?.tvPlayer(sub) || null }));
+  app.use('/api/v1', createSyncApi({ db, games, tokens, casino, progress, log, getIo: () => io, tvPlayer: (sub) => couch?.tvPlayer(sub) || null }));
   // Auto-update: the updater container asks who is playing and reports updates here
   // (internal network only, UPDATER_SECRET). See docs/AUTO_UPDATE.md.
   let io = null;
@@ -108,6 +110,10 @@ function createApp({
   app.use('/sdk', express.static(path.join(ROOT, 'public', 'sdk')));
   // The LiveKit web client for party voice (public/party.js loads it when someone joins a party).
   app.get('/vendor/livekit-client.mjs', (_req, res) => res.type('text/javascript').sendFile(path.join(ROOT, 'node_modules', 'livekit-client', 'dist', 'livekit-client.esm.mjs'), { maxAge: '7d' }));
+  // Rank badge pictures. Games on their own address draw them on a canvas, which needs the open CORS header.
+  app.use('/ranks', express.static(path.join(ROOT, 'public', 'ranks'), {
+    maxAge: '7d', fallthrough: false, setHeaders: (res) => res.setHeader('Access-Control-Allow-Origin', '*'),
+  }));
   app.use(express.static(path.join(ROOT, 'public'), { index: false }));
   // The admin panel is its own page (it checks admin access through /api/admin).
   app.get(/^\/admin(?:\/.*)?$/, (_req, res) => res.sendFile(path.join(ROOT, 'public', 'admin.html')));

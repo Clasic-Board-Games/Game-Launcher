@@ -1,8 +1,9 @@
 // Family game launcher: single-page front end. No build step.
-import { initFriends, attachSocket, reportPresence, topbarButton, bindTopbar, pageFriends, handleClick as friendsClick, handleSubmit as friendsSubmit, reloadFriends, clearFriends, refreshFriends, friendState, addFriendSlot } from './friends.js';
+import { initFriends, attachSocket, reportPresence, topbarButton, bindTopbar, pageFriends, handleClick as friendsClick, handleSubmit as friendsSubmit, reloadFriends, clearFriends, refreshFriends, friendState, addFriendSlot, postToGame } from './friends.js';
 import { initAv, avRoute, clearAv, pageAudioVideo, openAvPanel, gearSvg } from './av.js';
 import { initParty, attachPartySocket, partyTopbar, bindPartyTop, clearParty } from './party.js';
 import { initRewards, loadProgress, clearProgress, levelChip, attachRewardsSocket, pageRewards, pageLocker, pagePrizes, profileLevelHtml, familyPrizeState } from './rewards.js';
+import { initRanks, attachRanksSocket, rankChip, rankHero } from './ranks.js';
 import { initCouch, attachCouchSocket, couchTopbar, bindCouchTop, setWatching, howToHtml, pageJoinTable, pageTvPair, mountFamilyTvs } from './couch.js';
 import { initCups, attachCupsSocket, pageCups, pageCupNew, pageCup, pageCupDesk, pageCupTv, pageEventCode, leaveCupPages } from './cups.js';
 import { pageOpenPublic, pageKeeper } from './open.js';
@@ -28,7 +29,8 @@ const av = (u, size = 36) => {
   if (look && window.LvAvatars && (look.avatar !== 'letter' || look.frame)) return `<span class="av av-lv" aria-hidden="true" style="width:${size}px;height:${size}px">${window.LvAvatars.svg(u, look)}</span>`;
   return `<span class="av" aria-hidden="true" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.45)}px;background:${esc(u.color)}">${initial(u.name)}</span>`;
 };
-const rankBadge = (r) => (r ? `<span class="badge" style="background:${esc(r.color)};color:${esc(r.textColor)}">${esc(r.label)}</span>` : '');
+// On the shared ladder (docs/RANKS.md) that's a badge; other games have their own coloured title.
+const rankBadge = (r) => (!r ? '' : r.placed !== undefined ? rankChip(r) : `<span class="badge" style="background:${esc(r.color)};color:${esc(r.textColor)}">${esc(r.label)}</span>`);
 const roleLabel = { parent: 'Parent', player: 'Player', kid: 'Kid account (PIN sign-in)', guest: 'Guest' };
 const gameById = (id) => S.games.find((g) => g.id === id);
 // Game-night crest: a hex badge holding a fan of cards and a rolled die (built by scripts/brand/build.py).
@@ -430,10 +432,13 @@ function whatsNew(g) {
 }
 
 // ---------- game detail ----------
+// Ranked games share one ladder of badges, unless the game is co-op or ranked by a stat.
+const onLadder = (g) => g.ranking.type === 'openskill' && g.ranking.badges !== false;
 function describeManifest(g) {
   const r = g.ranking;
   const lines = [`game: "${g.id}"`, 'rank:', `  type: ${r.type}`, `  label: ${r.label}`];
-  if (r.tiers?.length) lines.push(`  titles: ${r.tiers.map((t) => t.name).join(', ')}`);
+  if (onLadder(g)) lines.push('  badges: Iron 4 to Challenger');
+  else if (r.tiers?.length) lines.push(`  titles: ${r.tiers.map((t) => t.name).join(', ')}`);
   if (r.levelEvery) lines.push(`  level every: ${r.levelEvery}`);
   if (r.ladders?.length) lines.push(`  ladders: ${r.ladders.map((l) => l.label).join(', ')}`);
   if (r.stat) lines.push(`  from stat: ${r.stat}`);
@@ -451,7 +456,7 @@ async function pageGame(id) {
   const me = d.me;
   const tiles = me ? [
     { k: 'Your rank', v: rankBadge(me.rank) },
-    { k: g.ranking.label, v: fmt('number', me.rank.score) },
+    { k: onLadder(g) ? 'Points' : g.ranking.label, v: me.rank.placed === false ? '—' : fmt('number', me.rank.score) },
     { k: 'Games played', v: me.played }, { k: 'Wins', v: me.wins },
     ...me.stats.slice(0, 2).map((s) => ({ k: s.label, v: cell(s) })),
   ] : [];
@@ -477,11 +482,11 @@ async function pageGame(id) {
           </div>
           <div data-lb="all">${playerBoard(d.leaderboard, g, true)}</div>
           <div data-lb="family" hidden>${playerBoard(d.familyLeaderboard, g, false)}</div>
-          <div data-lb="families" hidden>${familyBoardTable(d.families, g.ranking.label, d.myFamily.id)}</div>
+          <div data-lb="families" hidden>${familyBoardTable(d.families, onLadder(g) ? 'rank' : g.ranking.label, d.myFamily.id)}</div>
           ${(d.boards || []).map((b) => `<div data-lb="board-${esc(b.key)}" hidden>${playerBoard(b.board, g, true)}</div>`).join('')}
         </div>
         ${d.ladders ? `<div class="card tight"><h2 style="padding:12px 14px 0">Ladders</h2>
-          <p class="small muted" style="margin:2px 14px 8px">Ranked games with two or more people move these ratings. Each ladder is rated separately. Everyone on the site, top 20.</p>
+          <p class="small muted" style="margin:2px 14px 8px">The skill rating behind each way to play. Your badge counts all of them together. Everyone on the site, top 20.</p>
           <div class="table-wrap"><table><thead><tr><th>Ladder</th><th>#</th><th>Player</th><th>Family</th><th>Rating</th><th>Played</th><th>Wins</th></tr></thead><tbody>
           ${d.ladders.map((l) => (l.rows.length ? l.rows : [null]).map((r, i) => `<tr>${i === 0 ? `<td rowspan="${Math.max(1, l.rows.length)}" style="font-weight:800">${esc(l.label)}</td>` : ''}
             ${r ? `<td>${i + 1}</td><td><a class="player-btn" href="/players/${esc(r.playerId)}">${av({ name: r.displayName, color: r.color })}${esc(r.displayName)}</a>${addFriendSlot({ id: Number(r.playerId), name: r.displayName })}</td><td class="fam-tag">${esc(r.familyName)}</td><td style="font-weight:800">${r.rating}</td><td>${r.games}</td><td>${r.wins}</td>` : '<td colspan="6" class="muted">No ranked games yet</td>'}</tr>`).join('')).join('')}
@@ -574,7 +579,7 @@ function matchPlayers(m) {
 
 function playerBoard(lb, g, withFamily) {
   if (!lb.rows.length) return '<p class="muted" style="padding:10px 14px">Nobody has played yet. The leaderboard fills in after the first game.</p>';
-  return `<p class="small muted" style="margin:6px 14px 4px">Ranked by ${esc(g.ranking.label)}, using the columns ${esc(g.name)} chooses.</p>
+  return `<p class="small muted" style="margin:6px 14px 4px">Ranked by ${onLadder(g) && (!g.leaderboard.sortBy || g.leaderboard.sortBy === 'score') ? 'rank' : esc(g.ranking.label)}, using the columns ${esc(g.name)} chooses.</p>
     <div class="table-wrap"><table>
     <thead><tr><th>#</th><th>Player</th>${withFamily ? '<th>Family</th>' : ''}${lb.columns.map((c) => `<th>${esc(c.label)}</th>`).join('')}</tr></thead>
     <tbody>${lb.rows.map((r) => `<tr${r.user.id === S.me.id ? ' class="mine"' : ''}><td style="font-weight:800">${r.position}</td>
@@ -587,11 +592,11 @@ function familyBoardTable(rows, scoreLabel, myFamilyId, where = 'in this game') 
   if (!rows.length) return '<p class="muted" style="padding:10px 14px">No family has played yet.</p>';
   return `<p class="small muted" style="margin:6px 14px 4px">Each family's score is the average ${esc(scoreLabel)} of its best 3 players ${esc(where)} (fewer if fewer have played).</p>
     <div class="table-wrap"><table>
-    <thead><tr><th>#</th><th>Family</th><th>Score</th><th>Best players</th><th>Players</th><th>Wins</th>${rows[0].played !== undefined ? '<th>Games</th>' : ''}</tr></thead>
+    <thead><tr><th>#</th><th>Family</th><th>${rows[0].rank?.placed !== undefined ? 'Average rank' : 'Score'}</th><th>Best players</th><th>Players</th><th>Wins</th>${rows[0].played !== undefined ? '<th>Games</th>' : ''}</tr></thead>
     <tbody>${rows.map((r) => `<tr${r.family.id === myFamilyId ? ' class="mine"' : ''}><td style="font-weight:800">${r.position}</td>
       <td style="font-weight:800">${esc(r.family.name)}</td>
-      <td>${r.rank ? `${rankBadge(r.rank)} ` : ''}<strong>${fmt('number', r.score)}</strong></td>
-      <td><div class="fam-top">${r.top.map((p) => `<a href="/players/${p.id}" title="${esc(p.name)}: ${esc(String(p.score))}">${av(p, 28)}</a>`).join('')}</div></td>
+      <td>${r.rank ? `${rankBadge(r.rank)} ` : ''}${r.rank?.placed !== undefined ? '' : `<strong>${fmt('number', r.score)}</strong>`}</td>
+      <td><div class="fam-top">${r.top.map((p) => `<a href="/players/${p.id}" title="${esc(p.name)}: ${esc(p.rank?.placed !== undefined ? p.rank.label : String(p.score))}">${av(p, 28)}</a>`).join('')}</div></td>
       <td>${r.players}</td><td>${r.wins}</td>${r.played !== undefined ? `<td>${r.played}</td>` : ''}</tr>`).join('')}</tbody></table></div>`;
 }
 
@@ -605,21 +610,21 @@ async function pagePlayer(id) {
     <div class="profile-head">${av(p, 84)}
       <div style="flex:1 1 240px"><h1 style="font-size:36px">${esc(p.name)}</h1><p class="muted" style="margin:4px 0 0">${esc(p.familyName)} · ${esc(roleLabel[p.role])} · joined ${new Date(p.createdAt).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}</p>
         ${friend ? `<div class="row" style="margin-top:8px">${shared ? `<span class="small" style="font-weight:800">${esc(p.name)} shared their friend link.</span>` : ''}${friend}</div>` : ''}</div>
+      <div class="rk-overall" title="One rank across every ranked game with two or more people, compared with everyone on the site"><div class="tiny muted" style="font-weight:800;text-align:center">Overall rank</div>${rankHero(d.overall?.rank, 120)}${d.overallPosition ? `<div class="tiny muted" style="font-weight:800">#${d.overallPosition} of ${d.overallOf}</div>` : ''}</div>
       <div class="mini-tiles">
         <div><div class="tiny muted" style="font-weight:800">Games played</div><div style="font-size:24px;font-weight:800">${d.played}</div></div>
         <div><div class="tiny muted" style="font-weight:800">Wins</div><div style="font-size:24px;font-weight:800">${d.wins}</div></div>
         <div><div class="tiny muted" style="font-weight:800">Win rate</div><div style="font-size:24px;font-weight:800">${d.winRate == null ? '—' : d.winRate + '%'}</div></div>
         ${d.casino ? `<div title="Paper Moon Casino chip bank (play money)"><div class="tiny muted" style="font-weight:800">Casino chips</div><div style="font-size:24px;font-weight:800">${fmt('number', d.casino.chips)}</div>${d.casino.streak ? `<div class="tiny muted" style="font-weight:800">${d.casino.streak}-day streak</div>` : ''}</div>` : ''}
-        <div title="One OpenSkill rating across every ranked game with two or more people, compared with everyone on the site"><div class="tiny muted" style="font-weight:800">Overall rank</div><div style="font-size:24px;font-weight:800">${d.overall ? fmt('number', d.overall.rating) : '—'}</div>${d.overallPosition ? `<div class="tiny muted" style="font-weight:800">#${d.overallPosition} of ${d.overallOf}</div>` : ''}</div>
       </div></div>
     <div id="lvProfile"></div>
     <div class="card tight">
       <h2 style="padding:12px 14px 0">Ranks by game</h2>
-      <p class="small muted" style="margin:2px 14px 12px">Each game ranks players its own way. The launcher shows whatever each game reports.</p>
+      <p class="small muted" style="margin:2px 14px 12px">Every ranked game has its own badge, from Iron 4 up to Challenger.</p>
       <div class="rank-cards">${d.games.map((c) => `<a class="rank-card${c.played ? '' : ' soon'}" href="/game/${c.gameId}" style="text-decoration:none;color:inherit">
         <div class="row" style="justify-content:space-between;align-items:start;gap:8px"><h3 style="font-size:19px">${esc(c.game)}</h3><span class="badge" style="background:${c.played ? '#DDF3EF' : '#F3EADB'};color:${c.played ? '#0A4F49' : '#565B7A'}">${c.played ? `${c.played} played` : 'Not played yet'}</span></div>
         <div class="tiny muted" style="font-weight:700">${esc(c.system)}</div>
-        <div class="row" style="gap:10px">${rankBadge(c.rank)}<span style="font-weight:800">${c.rank.label !== String(c.rank.score) ? `${fmt('number', c.rank.score)} ${esc(c.rank.scoreLabel)}` : esc(c.rank.scoreLabel)}</span></div>
+        <div class="row" style="gap:10px">${rankBadge(c.rank)}<span style="font-weight:800">${c.rank.placed !== undefined ? (c.rank.placed ? `${c.rank.points}${c.rank.level ? ' / 100' : ''} points` : '') : c.rank.label !== String(c.rank.score) ? `${fmt('number', c.rank.score)} ${esc(c.rank.scoreLabel)}` : esc(c.rank.scoreLabel)}</span></div>
         <div class="kv small"><span>Games / wins</span><strong>${c.played} / ${c.wins}</strong></div>
         ${c.stats.map((s) => `<div class="kv small"><span>${esc(s.label)}</span><strong>${cell(s)}</strong></div>`).join('')}
       </a>`).join('')}</div>
@@ -647,12 +652,12 @@ async function pageRankings() {
       <a class="btn outline" href="/players">All players</a></div>
     <div class="card tight" style="margin-bottom:18px">
       <h2 style="padding:12px 14px 0">Overall</h2>
-      <p class="small muted" style="margin:2px 14px 4px">From the overall rank: one rating across every ranked game with two or more people.</p>
-      ${familyBoardTable(d.overall, 'overall rank', d.myFamilyId, 'across all games')}
+      <p class="small muted" style="margin:2px 14px 4px">From the overall rank: one badge across every ranked game with two or more people.</p>
+      ${familyBoardTable(d.overall, 'rank', d.myFamilyId, 'across all games')}
     </div>
     ${d.games.length ? d.games.map((g) => `<div class="card tight" style="margin-bottom:18px">
       <div class="row" style="justify-content:space-between;padding:12px 14px 0"><h2>${esc(g.game)}</h2><a class="btn sm soft" href="/game/${g.gameId}">Game page</a></div>
-      ${familyBoardTable(g.rows, g.scoreLabel, d.myFamilyId)}</div>`).join('')
+      ${familyBoardTable(g.rows, g.rows[0].rank?.placed !== undefined ? 'rank' : g.scoreLabel, d.myFamilyId)}</div>`).join('')
       : '<div class="card"><p class="muted" style="margin:0">No games played yet. Family rankings show up after the first game.</p></div>'}
     <p class="small muted">${d.families.length} famil${d.families.length === 1 ? 'y' : 'ies'} on the site: ${d.families.map((f) => `${esc(f.name)} (${f.members})`).join(', ')}.</p>`);
 }
@@ -872,6 +877,7 @@ function socket() {
   attachPartySocket(s);
   attachCouchSocket(s);
   attachRewardsSocket(s);
+  attachRanksSocket(s);
   attachCupsSocket(s);
   return s;
 }
@@ -1208,6 +1214,7 @@ if (window.self !== window.top) {
   initFriends({ S, api, emit, esc, av, go, toast, gameById, show, games: () => S.games });
   initAv({ S, api, esc, toast, show });
   initParty({ S, emit, esc, av, go, toast, gameById, games: () => S.games, hostRoom });
+  initRanks({ esc, go, postToGame });
   initRewards({ S, api, esc, go, toast, show, renderTop: () => renderTop(), games: () => S.games });
   initCouch({ S, api, emit, esc, av, go, toast, gameById, show });
   initCups({ S, api, esc, av, go, toast, show, renderTop: () => renderTop() });

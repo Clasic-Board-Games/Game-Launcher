@@ -41,6 +41,7 @@
   ],
   "ranking": {
     "type": "openskill",
+    "badges": false,
     "label": "Crew record",
     "description": "Co-op: the whole crew runs one company together, so Hyperscale has no ratings. The boards rank careers by company value and by how well they run (uptime and PUE).",
     "ladders": [

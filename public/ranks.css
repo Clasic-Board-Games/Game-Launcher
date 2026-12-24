@@ -1,0 +1,55 @@
+/* Rank badges and the after-game rank moment (public/ranks.js, docs/RANKS.md). */
+.rk-i { vertical-align: middle; flex: none; object-fit: contain; }
+.rk-chip { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.rk-chip b { font-weight: 800; }
+.rk-chip.none { font-size: 13px; font-weight: 700; color: var(--muted); }
+.rk-hero { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
+.rk-hero > b { font-family: Fredoka, sans-serif; font-size: 22px; font-weight: 600; }
+.rk-hero > img { background: radial-gradient(circle, #1F2340 0 52%, transparent 72%); }
+.rk-empty { display: grid; place-items: center; border-radius: 50%; border: 3px dashed var(--line); color: var(--muted); font: 600 42px Fredoka, sans-serif; }
+.rk-bar { display: block; width: 100%; min-width: 110px; height: 8px; border-radius: 99px; background: rgba(31, 35, 64, .14); overflow: hidden; }
+.rk-bar i { display: block; height: 100%; border-radius: 99px; background: var(--rk, #F59E0B); transition: width .85s cubic-bezier(.3, .8, .3, 1); }
+.rk-moment { position: fixed; z-index: 99; color: #fff; }
+.rk-moment .rk-bar { background: rgba(255, 255, 255, .18); }
+.rk-moment .rk-bar i { box-shadow: inset 0 0 0 99px rgba(255, 255, 255, .22); }
+.rk-moment h2 { margin: 0; color: #fff; }
+.rk-moment p { margin: 0; color: #C9CBE0; font-weight: 700; }
+.rk-game { font-size: 13px; font-weight: 800; color: #C9CBE0; }
+.rk-pts { font-size: 14px; font-weight: 700; color: #C9CBE0; white-space: nowrap; }
+.rk-pts b { color: #fff; }
+.rk-pts em { font-style: normal; font-weight: 800; }
+.rk-pts .up { color: #6EE7A8; } .rk-pts .down { color: #FCA5A5; }
+.rk-line { display: flex; align-items: center; gap: 12px; }
+.rk-dots { display: flex; gap: 8px; }
+.rk-dots i { width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid #8B90B5; }
+.rk-dots i.on { background: #F5C46B; border-color: #F5C46B; }
+/* Small card: points moved, nothing to celebrate or stop for. */
+.rk-moment.card-only { left: 50%; top: max(14px, env(safe-area-inset-top)); transform: translateX(-50%); width: min(420px, calc(100vw - 24px)); animation: rkdrop .4s cubic-bezier(.2, .9, .3, 1.2); }
+.card-only .rk-box { position: relative; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 2px 14px; padding: 12px 44px 14px 14px; background: #1F2340; border-radius: 20px; box-shadow: 0 16px 40px rgba(10, 12, 30, .45); }
+.card-only .rk-game { grid-column: 2; }
+.card-only .rk-pic, .card-only .rk-dots { grid-column: 1; grid-row: 1 / span 2; }
+.card-only .rk-pic img { width: 84px; height: 84px; display: block; }
+.card-only .rk-words { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.card-only h2 { font-size: 21px; }
+.rk-x { position: absolute; right: 4px; top: 4px; width: 44px; height: 44px; border: 0; background: none; color: #C9CBE0; font-size: 24px; cursor: pointer; }
+/* Going up fills the screen. */
+.rk-moment.full { inset: 0; display: grid; place-items: center; padding: 16px; overflow: hidden; background: rgba(12, 14, 34, .86); animation: rkfade .3s; }
+.full .rk-box { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; width: min(400px, 100%); text-align: center; }
+.full .rk-pic { width: min(300px, 62vw, 44vh); aspect-ratio: 1; }
+.full .rk-pic img { width: 100%; height: 100%; }
+.full .rk-words { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.full h2 { font-size: 24px; color: #F5C46B; }
+.full .rk-name { font: 600 46px/1.05 Fredoka, sans-serif; color: #fff; }
+.full .rk-line { width: min(300px, 100%); }
+.rk-rays { position: absolute; left: 50%; top: 42%; width: 150vmax; height: 150vmax; margin: -75vmax 0 0 -75vmax; opacity: 0; background: repeating-conic-gradient(var(--rk) 0 7deg, transparent 7deg 20deg); -webkit-mask: radial-gradient(circle, #000 0, transparent 46%); mask: radial-gradient(circle, #000 0, transparent 46%); }
+.burst .rk-rays { opacity: .34; transition: opacity .5s; animation: rkspin 50s linear infinite; }
+.burst .rk-pic { animation: rkpop .7s cubic-bezier(.2, 1.4, .4, 1); }
+.tier.burst .rk-pic { animation-duration: 1s; }
+.tier.burst .rk-rays { opacity: .55; }
+@keyframes rkdrop { from { transform: translate(-50%, -130%); } }
+@keyframes rkfade { from { opacity: 0; } }
+@keyframes rkspin { to { transform: rotate(360deg); } }
+@keyframes rkpop { 0% { transform: scale(.7); filter: brightness(4); } 55% { transform: scale(1.16); filter: brightness(1.5); } 100% { transform: none; filter: none; } }
+@media (prefers-reduced-motion: reduce) { .rk-moment, .rk-moment * { animation: none !important; transition: none !important; } }
+.rk-overall { width: 150px; }
+.rk-overall { text-align: center; }

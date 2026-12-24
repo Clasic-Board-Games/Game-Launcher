@@ -149,6 +149,7 @@ function normalizeManifest(raw, folderName, folder) {
     if (!r.ladders.some((l) => l.key === r.primaryLadder)) fail(id, 'ranking.primaryLadder must be one of the ladders');
     r.start = 1200;
   }
+  if (r.badges !== undefined && typeof r.badges !== 'boolean') fail(id, 'ranking.badges must be true or false');
   r.tiers = Array.isArray(r.tiers) ? [...r.tiers].sort((a, b) => a.min - b.min) : [];
   if (r.levelEvery != null && !(r.levelEvery > 0)) fail(id, 'ranking.levelEvery must be a positive number');
   m.ranking = r;

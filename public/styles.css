@@ -115,7 +115,7 @@ th, td { text-align: left; padding: 10px 14px; border-top: 1px solid var(--line-
 th { font-size: 13px; color: var(--muted); font-weight: 800; border-top: 0; }
 .table-wrap { overflow-x: auto; }
 .player-btn { display: flex; align-items: center; gap: 10px; background: none; border: 0; padding: 0; font-weight: 800; font-size: 15px; color: var(--ink); min-height: 40px; text-decoration: none; }
-pre.manifest { margin: 0; background: var(--ink); color: #E6E8F5; border-radius: 12px; padding: 12px; font-size: 12px; line-height: 1.5; overflow-x: auto; }
+pre.manifest { margin: 0; background: var(--ink); color: #E6E8F5; border-radius: 12px; padding: 12px; font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .kv { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line-2); }
 
 /* Profiles */
