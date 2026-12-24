@@ -393,6 +393,8 @@ function createFriends({ io, db, games, rooms, onPresence = null, onTable = null
     if (!id) return null;
     const out = { id, name: clean(t.name, 60), status: ['playing', 'over'].includes(t.status) ? t.status : 'waiting' };
     if (t.host === true) out.host = true;
+    if (t.mode) out.mode = clean(t.mode, 40);
+    if (t.ladder) out.ladder = clean(t.ladder, 40);
     if (Number.isFinite(Number(t.openSeats))) out.openSeats = Math.max(0, Math.min(20, Math.floor(Number(t.openSeats))));
     return out;
   }

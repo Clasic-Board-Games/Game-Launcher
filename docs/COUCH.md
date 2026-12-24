@@ -1,7 +1,7 @@
 # Couch play
 
 Play together in one room the way party-game boxes do: the board on the TV, hands on phones,
-friends who walk in can join with a QR code, and a quick vote picks the next game. Built from the
+and friends who walk in can join with a QR code. Built from the
 couch-play mockup (decisions by Cade, 2026-12-17). Server: `server/couch.js`. Launcher screens:
 `public/couch.js`. TV page: `public/tv.html` + `public/tv.js`.
 
@@ -23,8 +23,8 @@ Live), a TV with nothing on it picks the table up by itself and shows the join Q
 picker takes it off, and that table doesn't come back on its own. Other games still need the **TV** button.
 
 The TV shows a waiting room (who's seated, open seats, the join QR and three quick rules), then the
-game itself from a spectator seat (`#watch=<table>&tv=1`), so it never sees a hand. When the game
-ends it shows the "What's next?" vote. A TV has no account: it can't see profiles, chat or the
+game itself from a spectator seat (`#watch=<table>&tv=1`), so it never sees a hand. The join
+code is always on the screen, also during a game. A TV has no account: it can't see profiles, chat or the
 casino bank. Parents rename or remove TVs on the Family page.
 
 Games opt in with `"tv": true` in their manifest. First wave (Cade's pick): Living Room Live,
@@ -47,22 +47,26 @@ A game with `"walkIn": true` in its manifest (Living Room Live) is made for a ro
 - **The host picks how people get in**, per table, in **Share table**. It starts on **Walk right in**: scan,
   type a first name, sit down. **Ask me first** works like the paragraph above. A kid's table starts on
   Ask me first, and only a parent can switch it.
-- **Everyone joins before the game starts.** While a game is on the TV shows no code, scans get a "A game is
-  on" page that opens up by itself when it ends, and nobody can be let in. The server checks this too. Someone who was at the table and dropped can
-  scan to get back to their saved seat.
-- **Lock the room** in Share table stops new scans. Removing a guest in the game (the ✕ on their seat) also
+- **Everyone joins before the game starts.** While a game is on, someone new who scans gets an
+  "A game is on" page that opens up by itself when it ends, and nobody new can be let in. The server checks this too.
+- **After a scan** the phone asks: sign in to your account, or play as a guest.
+- **Dropped out?** The code stays on the TV all the time. Scanning it with the same phone, or signing in, goes
+  straight back to the seat. A guest on another phone taps their own name (`POST /guest/back`): only guests who
+  aren't at the table right now are listed, and on an Ask me first table the host still says yes. The old phone is
+  signed out. This works during a game and with the room locked.
+- **Lock the room** in Share table stops new people. Removing a guest in the game (the ✕ on their seat) also
   ends their pass, and that phone can't use the code again.
 - Phones that scanned open the game with `#quiet=1`: mic and camera stay off, since they're likely next to the TV. Living Room
   Live asks "Where are you playing from?": in the room (no mic or camera) or somewhere else.
 - A code hands out at most 60 passes, only works while someone is at the table, and an address that tries 30
   wrong codes in 10 minutes has to wait.
 
-## What's next?
+## Between games
 
-When a table's game ends (the game reports table status `over`), everyone at it gets a 30-second
-vote: two games that fit the group (not played tonight first, no casino with kids or guests) and
-"<game> again". The host has the final say (ties go to the host's vote). If a new game wins, the host
-lands on it and everyone who voted gets an invite as soon as the host sits down.
+There is no vote. In Living Room Live the **host** taps **Play again** or **Pick a new game**. While the
+host picks, every phone waits in the lobby (nobody loses their seat) and the TV says the host is picking,
+with tonight's wins. Once picked, the lobby shows each player's rank in that game, on the phones and the
+TV, and the host taps Start. Everywhere else the game's own rematch button starts the next one.
 
 ## How to play
 

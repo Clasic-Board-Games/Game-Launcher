@@ -174,13 +174,16 @@ function createSyncApi({ db, games, tokens, casino = createCasino({ db }), progr
 
   // /leaderboards/<game>/<ladder>, or /leaderboards/all/overall for the overall rank. Everyone on the
   // site by default (rows carry familyName); ?scope=family limits it to the caller's family.
+  // ?ids=1,2,3 returns only those players, with their position on the whole board (a table's lobby shows it).
   api.get('/leaderboards/:game/:ladder', player, (req, res) => {
     const { game, ladder } = req.params;
     const fam = req.query.scope === 'family' ? req.player.family_id : null;
     if (ladder === 'overall') return res.json(skill.board(db, skill.OVERALL, fam));
     const g = gameOf(game);
     if (!g || !(g.manifest.ranking.ladders || []).some((l) => l.key === ladder)) return bad(res, 'No such leaderboard.', 404);
-    res.json(skill.board(db, `${game}:${ladder}`, fam));
+    if (!req.query.ids) return res.json(skill.board(db, `${game}:${ladder}`, fam));
+    const ids = new Set(String(req.query.ids).split(',').slice(0, 50));
+    res.json(skill.board(db, `${game}:${ladder}`, fam, Infinity).filter((r) => ids.has(r.playerId)));
   });
 
   // ---- Signed calls from game servers ----------------------------------------

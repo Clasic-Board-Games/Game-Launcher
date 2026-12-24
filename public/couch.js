@@ -1,10 +1,10 @@
 // Couch play in the launcher (docs/COUCH.md): share a table by QR, put it on a paired TV,
-// let guests in, the "What's next?" vote, How to play, and reactions for people watching.
+// let guests in, How to play, and reactions for people watching.
 // Talks to server/couch.js. The TV itself runs public/tv.html (no sign-in, its own cookie).
 import { currentTable, onTableChange } from './friends.js';
 
 let C; // helpers from app.js: S, api, emit, esc, av, go, toast, gameById
-const K = { vote: null, voteTimer: null, asks: new Map(), sheet: null, watch: null };
+const K = { asks: new Map(), sheet: null, watch: null };
 
 export const REACTIONS = [
   { id: 'love', emoji: '❤️', label: 'Love' }, { id: 'cheer', emoji: '🎉', label: 'Cheer' }, { id: 'fire', emoji: '🔥', label: 'Fire' },
@@ -24,11 +24,7 @@ export function attachCouchSocket(s) {
     if (el) { el.remove(); K.asks.delete(id); }
     if (status === 'approved' && by && by !== C.S.me?.name) C.toast(`${C.esc(by)} let a guest in.`, { ms: 3000 });
   });
-  s.on('vote:open', (v) => openVote(v));
-  s.on('vote:update', (v) => { if (K.vote && K.vote.id === v.id) { K.vote = v; drawVote(); } });
-  s.on('vote:done', (v) => voteDone(v));
   s.on('watch:reaction', (r) => floatReaction(r));
-  s.on('connect', () => { C.emit('vote:get').then((r) => { if (r.vote) openVote(r.vote); }).catch(() => {}); });
 }
 
 // ---------------------------------------------------------------- play bar buttons
@@ -85,8 +81,8 @@ async function openShare() {
         <button type="button" data-entry="ask" aria-pressed="${r.entry === 'ask'}" ${r.canManage ? '' : 'disabled'}>Ask me first</button></div>
       <label class="check"><input type="checkbox" data-couch="lock" ${r.locked ? 'checked' : ''} ${r.canManage ? '' : 'disabled'}> Lock the room: nobody else can scan in</label></div>` : ''}
     <p class="small muted" style="margin:0">${r.walkIn && r.entry === 'open'
-      ? 'Anyone who scans types a first name and sits down. Everyone joins before the game starts: the code is off while a game is on.'
-      : `Family members sit right down. Someone without an account types their first name, and you or a parent taps Let in.${r.walkIn ? ' The code is off while a game is on.' : ''}`}
+      ? 'Anyone who scans types a first name and sits down. New people join before a game starts. During a game, the code only lets people back into their own seat.'
+      : `Family members sit right down. Someone without an account types their first name, and you or a parent taps Let in.${r.walkIn ? ' During a game, the code only lets people back into their own seat.' : ''}`}
       ${r.walkIn ? 'To remove someone, tap the ✕ on their seat in the game.' : ''} ${r.walkIn && !r.canOpen && r.entry === 'ask' ? 'A parent can switch this to Walk right in.' : ''} Guest passes end at 3 AM and never count on rankings.</p>`, 'share');
   const change = async (body) => {
     try { await C.api('POST', '/tables/code/settings', { code: r.code, ...body }); } catch (e) { C.toast(C.esc(e.message), { error: true }); }
@@ -180,7 +176,7 @@ function showAsk(a) {
   const t = document.createElement('div');
   t.className = 'toast couch-ask';
   t.innerHTML = `<span class="av" aria-hidden="true" style="width:34px;height:34px;font-size:15px;background:${C.esc(a.color)}">${C.esc((a.name || '?').charAt(0).toUpperCase())}</span>
-    <span style="flex:1"><b>${C.esc(a.name)}</b> wants to join your ${C.esc(a.gameName)} table as a guest.</span>`;
+    <span style="flex:1"><b>${C.esc(a.name)}</b> ${a.back ? `dropped out and wants their seat back at your ${C.esc(a.gameName)} table.` : `wants to join your ${C.esc(a.gameName)} table as a guest.`}</span>`;
   const btn = (label, cls, answer) => {
     const b = document.createElement('button');
     b.className = `btn sm ${cls}`; b.textContent = label;
@@ -200,78 +196,6 @@ function showAsk(a) {
   document.getElementById('toasts').appendChild(t);
   K.asks.set(a.id, t);
   setTimeout(() => { if (t.isConnected) { t.remove(); K.asks.delete(a.id); } }, 10 * 60 * 1000);
-}
-
-// ---------------------------------------------------------------- "What's next?" vote
-function openVote(v) {
-  if (!v || v.done) return;
-  K.vote = v;
-  clearInterval(K.voteTimer);
-  K.voteTimer = setInterval(drawVote, 500);
-  drawVote();
-}
-function voteLayer() {
-  let el = document.getElementById('couchVote');
-  if (!el) {
-    el = document.createElement('div');
-    el.id = 'couchVote';
-    el.className = 'couch-vote';
-    el.setAttribute('role', 'dialog');
-    el.addEventListener('click', onVoteClick);
-  }
-  const host = document.fullscreenElement || document.body;
-  if (el.parentNode !== host) host.appendChild(el);
-  return el;
-}
-function drawVote() {
-  const v = K.vote;
-  if (!v) return;
-  const el = voteLayer();
-  const left = Math.max(0, Math.ceil((v.endsAt - Date.now()) / 1000));
-  const isHost = v.hostId === C.S.me?.id;
-  const max = Math.max(1, ...v.options.map((o) => o.votes));
-  el.innerHTML = `<div class="couch-vote-card">
-    <div class="row" style="justify-content:space-between"><h2>What's next?</h2><span class="couch-timer">${left}s</span></div>
-    <p class="small muted" style="margin:0">Tap to vote. ${isHost ? 'You have the final say.' : 'The host has the final say.'} ${v.voted} of ${v.voters} voted.</p>
-    <div class="stack" style="gap:8px">${v.options.map((o) => `<button type="button" class="couch-opt${K.myPick === o.id ? ' mine' : ''}" data-vote="${C.esc(o.id)}">
-      <span class="couch-opt-name">${C.esc(o.name)}</span><span class="tiny muted">${C.esc(o.sub)} · ${C.esc(o.why)}</span>
-      <span class="couch-bar"><span style="width:${Math.round((o.votes / max) * 100)}%"></span></span><span class="couch-votes">${o.votes}</span></button>`).join('')}</div>
-    <div class="row" style="justify-content:flex-end">
-      <button type="button" class="btn sm soft" data-vote-close="1">Hide</button>
-      ${isHost ? '<button type="button" class="btn sm primary" data-vote-go="1">Go with the most votes</button>' : ''}
-    </div></div>`;
-  if (left <= 0 && !isHost) clearInterval(K.voteTimer);
-}
-async function onVoteClick(e) {
-  const v = K.vote;
-  if (!v) return;
-  const opt = e.target.closest('[data-vote]');
-  if (opt) {
-    K.myPick = opt.dataset.vote;
-    try { const r = await C.emit('vote:cast', { voteId: v.id, option: opt.dataset.vote }); K.vote = r.vote; drawVote(); } catch (ex) { C.toast(C.esc(ex.message), { error: true }); }
-  }
-  if (e.target.closest('[data-vote-go]')) {
-    try { await C.emit('vote:go', { voteId: v.id }); } catch (ex) { C.toast(C.esc(ex.message), { error: true }); }
-  }
-  if (e.target.closest('[data-vote-close]')) endVote();
-}
-function endVote() {
-  clearInterval(K.voteTimer);
-  K.vote = null; K.myPick = null;
-  document.getElementById('couchVote')?.remove();
-}
-function voteDone(v) {
-  const d = v.done;
-  const isHost = v.hostId === C.S.me?.id;
-  endVote();
-  if (!d) return;
-  if (d.again) { C.toast(`${C.esc(d.name)} it is. Same table, go again.`, { ms: 4000 }); return; }
-  if (isHost) {
-    C.toast(`${C.esc(d.name)} won the vote. Opening it now: sit at a table and everyone who voted gets an invite.`, { ms: 6000 });
-    C.go(`/game/${d.gameId}/play`);
-  } else {
-    C.toast(`${C.esc(d.name)} won the vote. You'll get an invite as soon as the host sits down.`, { ms: 6000 });
-  }
 }
 
 // ---------------------------------------------------------------- watching
@@ -319,43 +243,111 @@ export async function pageJoinTable(codeIn) {
     { code: (f) => C.go(`/j/${String(f.code || '').trim().toUpperCase()}`) });
     return;
   }
-  // Party games only take people before a game starts. This page keeps checking and opens up by itself.
+  const me = C.S.me;
+  // Already sat at this table, or just signed in to join it: straight to the seat.
+  let sit = false;
+  try { sit = !!me && sessionStorage.getItem(SIT_KEY) === code; } catch { /* private window */ }
+  if (me && j.door === 'open' && (j.back || sit)) {
+    try { sessionStorage.removeItem(SIT_KEY); } catch { /* private window */ }
+    location.replace(j.next);
+    return;
+  }
+  // Party games only take new people before a game starts. This page keeps checking and opens up by itself.
+  // Someone who was already playing can always get back in from here.
   if (j.door !== 'open') {
     const [title, text] = {
       playing: ['A game is on', `${j.hostName}'s ${j.gameName} game has started. You can join when it ends. Keep this page open: it lets you in as soon as they finish.`],
       locked: ['The room is locked', `${j.hostName} locked the room. Ask them to unlock it, then this page opens up by itself.`],
       empty: ['Nobody is at the table yet', `This page opens up as soon as ${j.hostName} is back at the table.`],
     }[j.door] || ['Not right now', 'Try again in a moment.'];
-    C.show(`<div class="card stack couch-phone" style="text-align:center"><div class="couch-spinner" aria-hidden="true"></div><h2>${C.esc(title)}</h2><p class="muted" style="margin:0">${C.esc(text)}</p></div>`);
-    const here = location.pathname;
-    setTimeout(async function check() {
-      if (location.pathname !== here) return;
-      let now;
-      try { now = await C.api('GET', `/j/${encodeURIComponent(code)}`); } catch (e) { if (e.status === 404) return pageJoinTable(code); setTimeout(check, 8000); return; }
-      if (now.door === j.door) setTimeout(check, 5000); else pageJoinTable(code);
-    }, 5000);
+    C.show(`<div class="card stack couch-phone" style="text-align:center"><div class="couch-spinner" aria-hidden="true"></div><h2>${C.esc(title)}</h2><p class="muted" style="margin:0">${C.esc(text)}</p>
+      <div id="couchBack"></div>
+      ${me ? '' : `<p class="small" style="margin:0">Were you playing with your account? <a href="${signInHref(code)}" data-act="signin">Sign in</a> to get back to your seat.</p>`}</div>`,
+    { back: (el) => takeBack(j, el), signin: () => signIn(code) });
+    watchDoor(j, true);
     return;
   }
-  const me = C.S.me;
   if (me) {
     C.show(`<div class="card stack couch-phone"><h2>Join ${C.esc(j.hostName)}'s ${C.esc(j.gameName)} table</h2>
       <p class="muted" style="margin:0">${j.playing} at the table now.</p>
-      <a class="btn primary" href="${C.esc(j.next)}">${j.back ? 'Back to the table' : 'Sit down'}</a></div>`);
+      <a class="btn primary" href="${C.esc(j.next)}">Join as ${C.esc(me.name)}</a>
+      <button type="button" class="btn soft" data-act="notme">Not ${C.esc(me.name)}? Switch player</button></div>`,
+    { notme: async () => { await C.api('POST', '/logout'); location.reload(); } });
     return;
   }
-  let color = GUEST_COLORS[0];
+  chooseHow(j);
+}
+
+const SIT_KEY = 'fgl-sit'; // the code to sit down at right after signing in
+const signInHref = (code) => `/?next=/j/${encodeURIComponent(code)}`;
+function signIn(code) {
+  try { sessionStorage.setItem(SIT_KEY, code); } catch { /* private window: they tap Join once more */ }
+  location.href = signInHref(code);
+}
+
+/** Scanned without being signed in: your account, a guest, or a guest who dropped out and wants their seat back. */
+function chooseHow(j) {
   C.show(`<div class="card stack couch-phone">
     <div class="tiny muted" style="font-weight:800">${C.esc(j.familyName)}</div>
     <h2>Join ${C.esc(j.hostName)}'s ${C.esc(j.gameName)} table</h2>
+    <div id="couchBack"></div>
+    <button type="button" class="btn primary couch-choice" data-act="signin"><b>Sign in to your account</b><span>Your games count for your rank</span></button>
+    <button type="button" class="btn outline couch-choice" data-act="guest"><b>Play as a guest</b><span>Just type your first name</span></button></div>`,
+  { signin: () => signIn(j.code), guest: () => guestForm(j), back: (el) => takeBack(j, el) });
+  watchDoor(j, false);
+}
+
+/** "Already playing? Tap your name": the guests who dropped out of this table. */
+function drawBack(j) {
+  const box = document.getElementById('couchBack');
+  if (!box) return;
+  const list = j.dropped || [];
+  const key = list.map((p) => p.id).join();
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  box.innerHTML = list.length ? `<div class="couch-back"><b>Were you already playing? Tap your name</b><div class="couch-names">${list.map((p) => `<button type="button" data-act="back" data-id="${p.id}">
+    <span class="av" aria-hidden="true" style="width:30px;height:30px;font-size:14px;background:${C.esc(p.color)}">${C.esc((p.name || '?').charAt(0).toUpperCase())}</span>${C.esc(p.name)}</button>`).join('')}</div></div>` : '';
+}
+async function takeBack(j, el) {
+  const name = el.textContent.trim().slice(1).trim();
+  el.disabled = true;
+  try {
+    const r = await C.api('POST', '/guest/back', { code: j.code, userId: Number(el.dataset.id) });
+    if (r.status === 'approved') { location.href = r.next; return; }
+    waitForAnswer(j, r, name);
+  } catch (e) { C.toast(C.esc(e.message), { error: true }); el.disabled = false; }
+}
+
+/** While this page is up: keep the dropped-out names fresh, and start over when the door opens or shuts. */
+function watchDoor(j, waiting) {
+  drawBack(j);
+  const box = document.getElementById('couchBack');
+  setTimeout(async function check() {
+    if (!box.isConnected) return;
+    let now;
+    try { now = await C.api('GET', `/j/${encodeURIComponent(j.code)}`); } catch (e) { if (e.status === 404 && box.isConnected) pageJoinTable(j.code); else setTimeout(check, 8000); return; }
+    if (!box.isConnected) return;
+    if (now.door !== j.door) { pageJoinTable(j.code); return; }
+    drawBack(now);
+    setTimeout(check, waiting ? 3000 : 5000);
+  }, waiting ? 3000 : 5000);
+}
+
+function guestForm(j) {
+  let color = GUEST_COLORS[0];
+  C.show(`<div class="card stack couch-phone">
+    <div class="tiny muted" style="font-weight:800">${C.esc(j.familyName)}</div>
+    <h2>Play as a guest</h2>
     <form class="stack" data-submit="ask">
       <label class="field">Your first name<input name="name" maxlength="12" autocomplete="given-name" required autofocus></label>
       <div class="field">Pick a color<div class="swatches" role="group" aria-label="Color">${GUEST_COLORS.map((c, i) => `<button type="button" class="swatch" data-act="gcolor" data-color="${c}" aria-label="Color ${i + 1}" aria-pressed="${i === 0}" style="background:${c}"></button>`).join('')}</div></div>
       <p class="form-error" role="alert"></p>
       <button class="btn primary" type="submit">${j.entry === 'open' ? 'Join' : 'Ask to join'}</button>
-      <p class="tiny muted" style="margin:0">No account needed. ${j.entry === 'open' ? '' : `${C.esc(j.hostName)} or a parent lets you in. `}Your guest pass ends at 3 AM and your games don't count on rankings.</p>
-      <p class="tiny" style="margin:0">Have an account? <a href="/">Sign in</a> first.</p>
+      <p class="tiny muted" style="margin:0">${j.entry === 'open' ? '' : `${C.esc(j.hostName)} or a parent lets you in. `}Your guest pass ends at 3 AM and your games don't count on rankings.</p>
+      <button type="button" class="btn soft" data-act="how">Back</button>
     </form></div>`, {
     gcolor: (el) => { color = el.dataset.color; el.parentNode.querySelectorAll('.swatch').forEach((b) => b.setAttribute('aria-pressed', String(b === el))); },
+    how: () => pageJoinTable(j.code),
     ask: async (f) => {
       const r = await C.api('POST', '/guest/ask', { code: j.code, name: f.name, color });
       if (r.status === 'approved') { location.href = r.next; return; }
