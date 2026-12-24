@@ -234,7 +234,7 @@ test('co-organizers manage, the public page shows it without an account, and the
 
 test('bowling: averages make handicaps, pins plus handicap decide it, ties go to a roll-off', () => {
   const { T, user, cup, v } = setup();
-  assert.throws(() => T.create(user(1), { mode: 'open', name: 'X', winMode: 'bowl', format: 'score' }), /one bowler against another/);
+  assert.throws(() => T.create(user(1), { mode: 'open', name: 'X', winMode: 'bowl', format: 'heats' }), /heats/);
   assert.throws(() => T.create(user(1), { mode: 'open', name: 'X', winMode: 'bowl', names: 'Ray, 400' }), /average/);
   const id = T.create(user(1), {
     mode: 'open', name: 'Bowling Night', format: 'single', winMode: 'bowl', seeding: 'average', teamSize: 2,
@@ -289,4 +289,65 @@ test('bowling: a handicap change while a player’s score waits is worked out ag
   assert.equal(done.status, 'done');
   assert.equal(done.draw, true);
   assert.deepEqual([done.aScore, done.bScore], [150, 150]);
+});
+
+test('everyone bowls: all in round one, ranked by pins plus handicap, a tie for first bowls again', () => {
+  const { T, user, cup, v } = setup();
+  const id = T.create(user(1), { mode: 'open', name: 'Bowling', format: 'score', winMode: 'bowl', scoreRounds: 1, bowlers: [{ name: 'Ray', avg: 165 }, { name: 'Mia', avg: 120 }, { name: 'Joe', hcp: 10 }] });
+  T.start(cup(id));
+  let view = v(id);
+  assert.equal(view.everyone, true);
+  assert.equal(view.matches.length, 0, 'no pairs');
+  const e = (n) => v(id).entries.find((x) => x.name === n).entryId;
+  assert.throws(() => T.finishBowlAll(id), /Type the scores/);
+  assert.throws(() => T.setPins(id, e('Ray'), 1, 301), /0 to 300/);
+  assert.throws(() => T.setPins(id, e('Ray'), 2, 100), /isn’t open/);
+  T.setPins(id, e('Ray'), 1, 150); // 199
+  T.setPins(id, e('Mia'), 1, '109'); // 199
+  T.setPins(id, e('Joe'), 1, 185); // 195
+  assert.deepEqual(v(id).standings.map((s) => s.total), [199, 199, 195]);
+  T.setBowler(id, e('Joe'), { hcp: 15 });
+  assert.equal(v(id).standings[0].total, 200, 'a handicap change counts right away');
+  T.setBowler(id, e('Joe'), { hcp: 10 });
+  assert.throws(() => T.finishBowlAll(id), /Ray and Mia are tied for first at 199/);
+  T.addRound(id);
+  T.setPins(id, e('Ray'), 2, 100);
+  T.setPins(id, e('Mia'), 2, 100);
+  T.finishBowlAll(id);
+  T.finalize(cup(id));
+  view = v(id);
+  assert.equal(view.champion.name, 'Mia');
+  assert.deepEqual(view.standings.map((s) => s.player.name), ['Mia', 'Ray', 'Joe']);
+  assert.match(T.exportCsv(id), /Bowler,Handicap,Round 1 pins/);
+});
+
+test('everyone bowls, top half moves on: round scores decide, ties go through, a round can be reopened', () => {
+  const { T, user, cup, v } = setup();
+  const id = T.create(user(1), { mode: 'open', name: 'Bowling', format: 'score', winMode: 'bowl', bowlKeep: 'half', names: 'A, 220\nB, 220\nC, 220\nD, 220\nE, 220' });
+  T.start(cup(id));
+  const e = (n) => v(id).entries.find((x) => x.name === n).entryId;
+  const pins = (r, o) => Object.entries(o).forEach(([n, p]) => T.setPins(id, e(n), r, p));
+  const alive = () => v(id).standings.filter((s) => !s.out).map((s) => s.player.name).sort().join('');
+  pins(1, { A: 200, B: 190, C: 150, D: 150 });
+  assert.throws(() => T.closeRound(id), /waiting for E/);
+  T.closeRound(id, { skipMissing: true });
+  assert.equal(alive(), 'ABCD', 'C and D tie on the line, E had no score');
+  T.reopenRound(id);
+  assert.equal(alive(), 'ABCDE');
+  pins(1, { E: 100, D: 149 });
+  T.closeRound(id);
+  assert.equal(alive(), 'ABC');
+  assert.throws(() => T.setPins(id, e('D'), 2, 200), /already out/);
+  assert.throws(() => T.setPins(id, e('A'), 1, 200), /isn’t open/);
+  pins(2, { A: 100, B: 120, C: 130 });
+  assert.throws(() => T.reopenRound(id), /already has scores/);
+  T.closeRound(id);
+  pins(3, { B: 180, C: 180 });
+  T.closeRound(id);
+  assert.equal(v(id).bowlRound, 4, 'a tie for the win: they bowl again');
+  pins(4, { B: 180, C: 181 });
+  T.closeRound(id);
+  const view = v(id);
+  assert.equal(view.status, 'done');
+  assert.deepEqual(view.entries.filter((x) => x.place).sort((x, y) => x.place - y.place).map((x) => x.name), ['C', 'B', 'A']);
 });

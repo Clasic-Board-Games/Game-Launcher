@@ -8,7 +8,11 @@ let C = null;
 export function initOpen(ctx) {
   C = ctx;
   K.openTvBody = (v) => mainHtml(v, { dark: true, readonly: true });
-  document.addEventListener('input', (e) => { const f = e.target.closest?.('form.ob-bowlf'); if (f) syncBowl(f); });
+  K.bowlProgress = bowlProgress;
+  document.addEventListener('input', (e) => {
+    const f = e.target.closest?.('form.ob-bowlf'); if (f) syncBowl(f);
+    if (e.target.matches?.('[data-change=obPins]')) document.getElementById(`pt${e.target.dataset.id}`).textContent = e.target.value === '' ? '' : String(Number(e.target.value) + Number(e.target.dataset.hcp));
+  });
 }
 const esc = (v) => C.esc(v);
 
@@ -50,7 +54,7 @@ export function openTile(c, size = 54) {
 }
 
 export const OPEN_TEMPLATES = [
-  { key: 'bowling', label: 'Bowling', icon: 'pin', subject: 'Bowling', winMode: 'bowl', format: 'single', seeding: 'random' },
+  { key: 'bowling', label: 'Bowling', icon: 'pin', subject: 'Bowling', winMode: 'bowl', format: 'score', scoreRounds: 1 },
   { key: 'cornhole', label: 'Cornhole', icon: 'bag', subject: 'Cornhole', winMode: 'score', pointsTo: 21, teamSize: 2, format: 'groups' },
   { key: 'pingpong', label: 'Ping pong', icon: 'paddle', subject: 'Ping pong', winMode: 'sets', setsBestOf: 3, format: 'double' },
   { key: 'cookoff', label: 'Cook-off', icon: 'pot', subject: 'Cook-off', winMode: 'pick', format: 'score', scoreRounds: 1 },
@@ -63,7 +67,7 @@ export const OPEN_TEMPLATES = [
 ];
 
 // ---- Page state that survives the live refresh ----
-const ui = { from: new Map(), zoom: new Map(), side: new Map(), tab: new Map(), find: '', keeper: { sel: null, a: 0, b: 0, order: [] } };
+const ui = { from: new Map(), zoom: new Map(), side: new Map(), tab: new Map(), round: new Map(), find: '', keeper: { sel: null, a: 0, b: 0, order: [] } };
 const groupName = (g) => (g <= 26 ? `Group ${String.fromCharCode(64 + g)}` : `Group ${g}`);
 const entryWord = (v, n) => (v.winMode === 'bowl' ? (n === 1 ? 'bowler' : 'bowlers') : v.teamSize > 1 ? (n === 1 ? 'team' : 'teams') : (n === 1 ? 'entry' : 'entries'));
 // ---- Bowling: pins plus handicap ----
@@ -103,6 +107,90 @@ const bowlerHandler = (v) => ({
     C.S.cupRefresh?.();
   },
 });
+
+// ---- Everyone bowls: no pairs, all the bowlers in round one, ranked by score ----
+const EVERYONE = 'Everyone bowls';
+const EVERYONE_HELP = 'Every bowler is in round one. No matchups: the scores decide.';
+const formatName = (v) => (v.everyone ? EVERYONE : OPEN_FORMAT[v.format]);
+const isCut = (v) => v.bowlKeep === 'half';
+const cutPlan = (n) => { let left = n; let games = 0; let rounds = 0; while (left > 1) { games += left; left = Math.ceil(left / 2); rounds++; } return { games, rounds }; };
+function everyonePlan(n, cut, rounds) {
+  if (n < 2) return { games: 0, rounds: 0, text: 'Add at least 2 bowlers.' };
+  if (!cut) return { games: n * rounds, rounds, text: `Everyone bowls ${rounds === 1 ? 'one game. The highest score wins.' : `${rounds} games. The highest total wins.`}` };
+  const p = cutPlan(n);
+  return { ...p, text: `Everyone bowls round one, then the top half moves on until one is left: ${p.rounds} round${p.rounds === 1 ? '' : 's'}.` };
+}
+/** The round the score sheet shows: the open one, the one picked, or the first with a score missing. */
+function sheetRound(v) {
+  if (isCut(v)) return v.bowlRound;
+  const picked = ui.round.get(v.id);
+  if (picked && picked <= v.scoreRounds) return picked;
+  for (let i = 1; i <= v.scoreRounds; i++) if (v.standings.some((s) => s.pins[i] == null)) return i;
+  return v.scoreRounds;
+}
+const inRound = (v) => v.standings.filter((s) => !s.out);
+function bowlProgress(v) {
+  const rd = sheetRound(v); const list = inRound(v);
+  return `Round ${rd}: ${list.filter((s) => s.pins[rd] != null).length} of ${list.length} scores in`;
+}
+/** Type everyone's pins, saved as you leave each box. Bowlers without the organizer's rights see their own row. */
+function bowlSheet(v) {
+  if (v.status !== 'running') return '';
+  const rd = sheetRound(v);
+  const all = v.canManage || v.keeper;
+  const list = inRound(v).filter((s) => all || v.me?.entryId === s.entryId).sort((a, b) => (a.seed ?? 1e9) - (b.seed ?? 1e9) || a.entryId - b.entryId);
+  if (!list.length) return '';
+  const chips = !isCut(v) && v.scoreRounds > 1 ? `<div class="ob-chips">${Array.from({ length: v.scoreRounds }, (_, i) => i + 1).map((n) => `<button class="ob-chip${n === rd ? ' on' : ''}" type="button" data-act="obRound" data-r="${n}" aria-pressed="${n === rd}">Round ${n}</button>`).join('')}</div>` : '';
+  const rows = list.map((s) => `<div class="ob-pinrow">${K.person(s.player, 28)}<label for="pi${s.entryId}"><b>${esc(s.player?.name)}</b> <span class="ob-hc">+${s.player?.handicap ?? 0}</span></label>
+    <input id="pi${s.entryId}" class="cup-input" type="number" min="0" max="300" step="1" inputmode="numeric" placeholder="Pins" value="${s.pins[rd] ?? ''}" data-change="obPins" data-id="${s.entryId}" data-r="${rd}" data-hcp="${s.player?.handicap ?? 0}"><output id="pt${s.entryId}">${s.rounds[rd] ?? ''}</output></div>`).join('');
+  const missing = inRound(v).filter((s) => s.pins[rd] == null).length;
+  const n = inRound(v).length;
+  const manage = !v.canManage ? '' : isCut(v)
+    ? `<div class="row" style="gap:8px;justify-content:flex-end;margin-top:12px">${v.bowlRound > 1 ? `<button class="btn sm link" data-act="obReopen">Back to round ${v.bowlRound - 1}</button>` : ''}<button class="btn amber" data-act="obCloseRound">${n === 2 ? 'Crown the winner' : `Close round ${rd}, top ${Math.ceil(n / 2)} move on`}</button></div>`
+    : `<div class="row" style="gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn soft" data-act="obAddRound">Add a round</button><button class="btn amber" data-act="obFinish">Finish and crown the winner</button></div>`;
+  return `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="font-size:20px">Round ${rd} scores</h2><span class="small muted" id="bsLeft">${missing ? `${missing} to go` : 'All in'}</span></div>
+    <p class="small muted" style="margin:4px 0 8px">Type the pins knocked down. The handicap is added and it saves by itself.</p>${chips}<div class="ob-sheet">${rows}</div>${manage}</div>`;
+}
+function bowlStandings(v, opts = {}) {
+  const cut = isCut(v); const last = cut ? v.bowlRound : v.scoreRounds;
+  const rds = Array.from({ length: last }, (_, i) => i + 1);
+  const cell = (s, n) => (s.pins[n] == null ? '<td class="muted">–</td>' : `<td><b>${s.rounds[n]}</b><small>${s.pins[n]}+${s.rounds[n] - s.pins[n]}</small></td>`);
+  const anyIn = v.standings.some((s) => s.played);
+  const alive = inRound(v).length; const keep = Math.ceil(alive / 2);
+  const showCut = cut && v.status === 'running' && inRound(v).some((s) => s.pins[last] != null);
+  const rows = v.standings.map((s, i) => `<tr class="${v.me?.entryId === s.entryId && !opts.dark ? 'me ' : ''}${s.out && v.status === 'running' ? 'out ' : ''}${showCut && i === keep - 1 && alive > 1 ? 'cutline' : ''}"><td>${anyIn ? i + 1 : ''}</td><td><span class="row" style="gap:8px;flex-wrap:nowrap">${K.person(s.player, 26)}<span><b>${esc(s.player?.name)}</b> <span class="ob-hc">+${s.player?.handicap ?? 0}</span>${s.out && v.status === 'running' ? `<span class="tiny muted"> out in round ${s.out}</span>` : ''}</span></span></td>${rds.map((n) => cell(s, n)).join('')}${!cut && last > 1 ? `<td><b class="ob-tot">${K.fmtN(s.total)}</b></td>` : ''}</tr>`).join('');
+  return `<div class="cup-table-wrap"><table class="cup-table ob-bowlt${opts.dark ? ' dark' : ''}"><thead><tr><th>#</th><th>Bowler</th>${rds.map((n) => `<th>Round ${n}</th>`).join('')}${!cut && last > 1 ? '<th>Total</th>' : ''}</tr></thead><tbody>${rows}</tbody></table></div>
+    ${opts.dark ? '' : `<p class="tiny muted" style="margin:10px 0 0">${cut ? 'Each round is its own score. The top half moves on, and anyone tied at the line goes through too.' : 'Pins plus handicap, highest first. A tie for first is settled with one more round.'}</p>`}`;
+}
+/** url: where a score is sent (the organizer's and bowlers' route, or a scorekeeper link). */
+function bowlHandlers(v, scoreUrl, reload) {
+  const refresh = () => C.S.cupRefresh?.();
+  const post = async (path, body = {}) => { try { await C.api('POST', `/cups/${v.id}/${path}`, body); await redrawNow(); return true; } catch (e) { C.toast(esc(e.message), { error: true }); return false; } };
+  const redrawNow = async () => { document.activeElement?.blur(); refresh(); };
+  return {
+    obPins: async (el) => {
+      try { await C.api('POST', scoreUrl, { entryId: Number(el.dataset.id), round: Number(el.dataset.r), pins: el.value }); }
+      catch (e) { C.toast(esc(e.message), { error: true }); return; }
+      // The next box may have the cursor, which holds back a full redraw: update the standings alone.
+      try {
+        const x = await reload();
+        const box = document.getElementById('bsStand'); if (box) box.innerHTML = bowlStandings(x);
+        const miss = inRound(x).filter((s) => s.pins[Number(el.dataset.r)] == null).length;
+        const left = document.getElementById('bsLeft'); if (left) left.textContent = miss ? `${miss} to go` : 'All in';
+      } catch { /* the next refresh gets it */ }
+    },
+    obRound: (el) => { ui.round.set(v.id, Number(el.dataset.r)); refresh(); },
+    obAddRound: async () => { ui.round.delete(v.id); await post('add-round'); },
+    obReopen: async () => { await post('reopen-round'); },
+    obCloseRound: async (el) => {
+      const x = await reload();
+      const miss = inRound(x).filter((s) => s.pins[x.bowlRound] == null).length;
+      if (miss && !K.confirmLike(el, `${miss} without a score will be out. Tap again`)) return;
+      if (await post('close-round', { skipMissing: miss > 0 })) window.scrollTo({ top: 0 });
+    },
+    obFinish: async (el) => { if (K.confirmLike(el, 'Tap again to finish') && await post('finish')) window.scrollTo({ top: 0 }); },
+  };
+}
 
 const timeOf = (ms) => new Date(ms).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 
@@ -284,6 +372,7 @@ function mainHtml(v, opts = {}) {
     const tabs = opts.dark ? '' : `<div class="ob-seg" style="margin-bottom:12px">${[['groups', 'Groups'], ['ko', 'Knockout']].map(([k, l]) => `<button data-act="obTab" data-t="${k}" class="${k === tab ? 'on' : ''}" aria-pressed="${k === tab}">${l}</button>`).join('')}</div>`;
     return tabs + (tab === 'ko' ? (v.stage === 'knockout' ? bigBracket(v, opts) : '<p class="muted">The knockout starts when every group match is done.</p>') : groupsHtml(v, opts));
   }
+  if (v.everyone) return bowlStandings(v, opts);
   if (v.format === 'heats') return heatsHtml(v, opts);
   if (v.format === 'robin' || v.format === 'swiss') return standingsHtml(v, opts);
   if (v.format === 'score') return K.bracketHtml(v, opts);
@@ -346,8 +435,8 @@ function announceHtml(v) {
   return v.announce?.text ? `<div class="ob-announce">${sicon('spark', 20, '#7A4B00')}<span><b>${esc(v.organizer?.name || 'Organizer')}:</b> ${esc(v.announce.text)}</span><span class="tiny">${esc(timeOf(v.announce.at))}</span></div>` : '';
 }
 function subLine(v) {
-  return [v.gameName && v.gameName !== v.name ? v.gameName : null, OPEN_FORMAT[v.format], v.format === 'heats' || v.format === 'score' || isBowl(v) ? null : WIN[v.winMode], `${K.fmtN(v.count)} ${entryWord(v, v.count)}`,
-    v.tables?.length ? `${v.tables.length} ${courtWord(v, v.tables.length)}` : null, v.placeName, v.organizer ? `by ${v.organizer.name}` : null].filter(Boolean).map(esc).join(' · ');
+  return [v.gameName && v.gameName !== v.name ? v.gameName : null, formatName(v), v.format === 'heats' || v.format === 'score' || isBowl(v) ? null : WIN[v.winMode], `${K.fmtN(v.count)} ${entryWord(v, v.count)}`,
+    v.tables?.length && !v.everyone ? `${v.tables.length} ${courtWord(v, v.tables.length)}` : null, v.placeName, v.organizer ? `by ${v.organizer.name}` : null].filter(Boolean).map(esc).join(' · ');
 }
 const publicUrl = (v) => (v.publicPath ? `${location.origin}${v.publicPath}` : '');
 function shareCard(v, { small = false } = {}) {
@@ -398,14 +487,15 @@ function afterPaint(v) {
 
 const bowlerText = (e) => `<span class="small muted">${e.avg == null ? 'No average yet' : `Average ${e.avg}`} · <b class="ob-hc">+${e.handicap}</b></span>`;
 /** Bowling: add one bowler at a time (or tap family), and the handicap rule. */
-function bowlAddHtml(v) {
+const bowlAddHtml = (v) => `${addBowlerCard(v)}
+    <form class="card stack" data-submit="obHcpRule"><h2 style="font-size:18px">Handicap rule</h2>${hcpRuleFields(v.hcpPct, v.hcpBase)}<div class="row" style="justify-content:flex-end"><button class="btn sm soft" type="submit">Save rule</button></div><p class="form-error" role="alert"></p></form>`;
+function addBowlerCard(v) {
   const inIds = new Set(v.entries.map((e) => e.userId).filter(Boolean));
   const fam = (familyCache || []).filter((u) => u.role !== 'guest' && !inIds.has(u.id));
   return `<form class="card stack" data-submit="obAddBowler"><h2 style="font-size:18px">Add a bowler</h2>
       <div class="ob-addb"><label class="cup-field">NAME<input id="obBName" class="cup-input" name="name" maxlength="60" required autocomplete="off"></label><label class="cup-field">AVERAGE<input class="cup-input" name="avg" type="number" min="0" max="300" inputmode="numeric" placeholder="160"></label><label class="cup-field">HANDICAP<input class="cup-input" name="hcp" type="number" min="0" max="300" inputmode="numeric" placeholder="auto"></label><button class="btn primary" type="submit">Add</button></div>
       <p class="tiny muted" style="margin:0">Leave the handicap empty and it comes from the average (${esc(hcpRule(v))}). Type one to use that instead.</p>
-      ${fam.length ? `<div class="cup-sub">Or tap family to add them</div><div class="ob-fam">${fam.map((u) => `<button class="ob-check" type="button" data-act="obAddFam" data-id="${u.id}">${C.av(u, 24)}${esc(u.name)}</button>`).join('')}</div>` : ''}<p class="form-error" role="alert"></p></form>
-    <form class="card stack" data-submit="obHcpRule"><h2 style="font-size:18px">Handicap rule</h2>${hcpRuleFields(v.hcpPct, v.hcpBase)}<div class="row" style="justify-content:flex-end"><button class="btn sm soft" type="submit">Save rule</button></div><p class="form-error" role="alert"></p></form>`;
+      ${fam.length ? `<div class="cup-sub">Or tap family to add them</div><div class="ob-fam">${fam.map((u) => `<button class="ob-check" type="button" data-act="obAddFam" data-id="${u.id}">${C.av(u, 24)}${esc(u.name)}</button>`).join('')}</div>` : ''}<p class="form-error" role="alert"></p></form>`;
 }
 const hcpRuleFields = (pct, base) => `<div class="cup-grid3"><label class="cup-field">HANDICAP<select class="cup-input" name="hcpPct">${[...new Set([0, 70, 80, 90, 100, pct])].sort((a, b) => a - b).map((n) => `<option value="${n}"${n === pct ? ' selected' : ''}>${n ? `${n}% of the difference` : 'Only what I type in'}</option>`).join('')}</select></label>
   <label class="cup-field">FROM A BASE AVERAGE OF<input class="cup-input" type="number" name="hcpBase" min="100" max="300" value="${base}" required></label></div>`;
@@ -422,6 +512,7 @@ function signupHtml(v) {
   const list = shown.map((e, i) => `<div class="cup-entry">${manual ? `<span class="seed">${i + 1}</span>` : ''}${K.person(e, 30)}<span class="spacer" style="min-width:0"><b>${esc(e.name)}</b>${e.members ? `<span class="tiny muted"> · ${esc(e.members)}</span>` : ''}</span>${isBowl(v) ? (v.canManage ? bowlerFields(e) : bowlerText(e)) : ''}
     ${manual && i > 0 ? `<button class="btn sm soft" data-act="up" data-id="${e.entryId}" aria-label="Move ${esc(e.name)} up">Up</button>` : ''}${v.canManage ? `<button class="btn sm link danger" data-act="remove" data-id="${e.entryId}">Remove</button>` : ''}</div>`).join('');
   const est = estimate(v.format, ins.length, Math.max(1, v.tables.length), { groupSize: v.groupSize, heatSize: v.heatSize, advance: v.advance, minutes: v.matchMinutes || 15 });
+  if (v.everyone) est.text = everyonePlan(ins.length, isCut(v), v.scoreRounds).text;
   return `<div class="cup-cols"><div class="cup-main stack">
     <div class="card"><div class="row" style="justify-content:space-between"><h2 style="font-size:21px">In the bracket · ${K.fmtN(ins.length)}</h2>${v.canJoin ? `<button class="btn primary" data-act="join">${K.icon('check', 18, '#fff', 3)}Add me</button>` : ''}</div>
       ${pend.length && v.canManage ? `<div class="cup-sub" style="margin-top:12px">Signed up from the link · let them in?</div>${pend.map((e) => `<div class="cup-entry">${K.person(e, 28)}<b class="spacer">${esc(e.name)}${e.members ? ` <span class="tiny muted">${esc(e.members)}</span>` : ''}${isBowl(v) ? ` ${bowlerText(e)}` : ''}</b><button class="btn sm primary" data-act="approve" data-id="${e.entryId}">Let in</button><button class="btn sm link danger" data-act="reject" data-id="${e.entryId}">No</button></div>`).join('')}` : ''}
@@ -435,17 +526,17 @@ function signupHtml(v) {
 }
 function aboutCard(v) {
   const lines = [
-    ['map', `${OPEN_FORMAT[v.format]}: ${FORMAT_HELP[v.format]}`],
+    ['map', v.everyone ? `${EVERYONE}: ${isCut(v) ? 'all in round one, then the top half moves on each round until one is left.' : `all in round one, ${v.scoreRounds === 1 ? 'one game' : `${v.scoreRounds} games`} each. Highest total wins.`}` : `${OPEN_FORMAT[v.format]}: ${FORMAT_HELP[v.format]}`],
     v.format === 'heats' || v.format === 'score' ? null : ['check', `${WIN[v.winMode]}${v.pointsTo ? `, first to ${v.pointsTo}` : ''}${v.winMode === 'sets' ? `, best of ${v.setsBestOf}` : ''}. ${v.winMode === 'vote' ? `Each round is open for ${v.matchHours >= 24 ? `${Math.round(v.matchHours / 24)} day${v.matchHours >= 48 ? 's' : ''}` : `${v.matchHours} hours`}; a tie goes to the higher seed.` : 'Both sides, a scorekeeper or the organizer enter it. If they disagree, the organizer settles it.'}`],
-    isBowl(v) ? ['trophy', `Handicap: ${hcpRule(v)}. Type the pins knocked down and the handicap is added. Highest total wins; a tie goes to a roll-off.`] : null,
-    v.tables?.length ? ['clock', `${v.tables.length} ${courtWord(v, v.tables.length)}${v.matchMinutes ? `, ${v.matchMinutes} minutes a match` : ''}. A free ${courtWord(v)} gets the next match.`] : null,
+    isBowl(v) ? ['trophy', `Handicap: ${hcpRule(v)}. Type the pins knocked down and the handicap is added.${v.everyone ? '' : ' Highest total wins; a tie goes to a roll-off.'}`] : null,
+    v.tables?.length && !v.everyone ? ['clock', `${v.tables.length} ${courtWord(v, v.tables.length)}${v.matchMinutes ? `, ${v.matchMinutes} minutes a match` : ''}. A free ${courtWord(v)} gets the next match.`] : null,
     ['star', 'No trophies or Moon Points: just bragging rights and the champion screen.'],
   ].filter(Boolean);
   return `<div class="card"><h2 style="font-size:17px">How it works</h2><div class="stack" style="gap:10px;margin-top:10px">${lines.map(([ic, t]) => `<div class="row small" style="gap:10px;flex-wrap:nowrap;align-items:flex-start">${K.icon(ic, 18, '#0F766E')}<span>${esc(t)}</span></div>`).join('')}</div></div>`;
 }
 
 function myHtml(v) {
-  if (!v.me || v.status !== 'running') return '';
+  if (!v.me || v.status !== 'running' || v.everyone) return '';
   const mine = v.matches.filter((m) => m.mine && m.status !== 'done' && !(m.a?.bye || m.b?.bye));
   const m = mine.find((x) => x.status !== 'pending') || mine[0];
   if (!m) return `<div class="ob-mine"><b>${v.format === 'heats' || v.format === 'swiss' ? 'Waiting for the next round.' : 'No match for you right now.'}</b></div>`;
@@ -470,8 +561,12 @@ function voteHtml(v) {
   return `<div class="card"><h2 style="font-size:19px">Vote now</h2><p class="small muted" style="margin:4px 0 12px">Tap your pick. You can change it until the round closes.</p><div class="ob-votes">${open.slice(0, 32).map(card).join('')}</div></div>`;
 }
 function runHtml(v) {
-  return `${myHtml(v)}${voteHtml(v)}<div class="cup-cols"><div class="cup-main"><div class="card cup-bracket-card">${mainHtml(v)}</div></div>
-    <aside class="cup-side stack">${shareCard(v, { small: true })}${aboutCard(v)}</aside></div>`;
+  const main = v.everyone ? `${bowlSheet(v)}<div class="card"><h2 style="font-size:20px;margin-bottom:8px">Standings</h2><div id="bsStand">${mainHtml(v)}</div></div>` : `<div class="card cup-bracket-card">${mainHtml(v)}</div>`;
+  const cancel = v.canManage && v.status === 'running' ? '<div class="card row" style="justify-content:space-between"><span class="small muted">Called off?</span><button class="btn sm link danger" data-act="cancel">Cancel bracket</button></div>' : '';
+  const late = v.everyone && v.canManage && v.status === 'running' && !(isCut(v) && v.bowlRound > 1);
+  if (late) loadFamily();
+  return `${myHtml(v)}${voteHtml(v)}<div class="cup-cols"><div class="cup-main stack">${main}${late ? addBowlerCard(v) : ''}</div>
+    <aside class="cup-side stack">${shareCard(v, { small: true })}${aboutCard(v)}${cancel}</aside></div>`;
 }
 
 function handlers(v) {
@@ -482,6 +577,7 @@ function handlers(v) {
     ...resultHandlers(v, (mid) => `/cups/${v.id}/matches/${mid}/report`, refresh),
     ...viewHandlers(v, () => renderOpenCup(v, { force: true })),
     ...bowlerHandler(v),
+    ...(v.everyone ? bowlHandlers(v, `/cups/${v.id}/scores`, () => C.api('GET', `/cups/${v.id}`)) : {}),
     obAddBowler: async (f, form) => {
       await C.api('POST', `/cups/${v.id}/entries`, { bowlers: [{ name: f.name, avg: f.avg, hcp: f.hcp }] }).then((r) => { if (!r.added) throw new Error(`${f.name} is already in.`); });
       form.reset();
@@ -575,24 +671,24 @@ export function renderOpenDesk(v) {
     <div class="stack" style="gap:8px">${(v.helpers || []).map((h) => `<div class="cup-entry" style="padding:6px 0">${K.icon(h.role === 'co' ? 'shield' : 'check', 18, '#0F766E')}<span class="spacer small"><b>${esc(h.name)}</b> · ${h.role === 'co' ? 'co-organizer' : `scores ${h.courts.length ? esc(h.courts.join(', ')) : `every ${courtWord(v)}`}`}</span>
       ${h.link ? `<button class="btn sm soft" data-act="obCopy" data-url="${esc(location.origin + h.link)}">Copy link</button>` : ''}<button class="btn sm link danger" data-act="obUnhelp" data-id="${h.id}">Remove</button></div>`).join('') || '<span class="small muted">None yet.</span>'}</div>
     <form data-submit="obScorer" class="stack" style="gap:6px;margin-top:12px"><div class="cup-sub">New scorekeeper link</div><label class="sr-only" for="obScName">Scorekeeper's name</label><input id="obScName" data-keep class="cup-input" name="name" maxlength="30" placeholder="Name, like Coach Kim">
-      ${v.tables.length ? `<div class="row" style="gap:6px">${v.tables.map((t, i) => `<label class="ob-check"><input type="checkbox" name="court${i}" value="${esc(t)}">${esc(t)}</label>`).join('')}</div><span class="tiny muted">No ${courtWord(v, 2)} ticked: every ${courtWord(v)}.</span>` : ''}
+      ${v.tables.length && !v.everyone ? `<div class="row" style="gap:6px">${v.tables.map((t, i) => `<label class="ob-check"><input type="checkbox" name="court${i}" value="${esc(t)}">${esc(t)}</label>`).join('')}</div><span class="tiny muted">No ${courtWord(v, 2)} ticked: every ${courtWord(v)}.</span>` : ''}
       <button class="btn sm soft" type="submit">Make link</button><p class="form-error" role="alert"></p></form>
     ${fam.length ? `<form data-submit="obCo" class="row" style="gap:6px;margin-top:12px"><label class="sr-only" for="obCoPick">Co-organizer</label><select id="obCoPick" name="userId" class="cup-input" style="flex:1">${fam.map((u) => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select><button class="btn sm soft" type="submit">Add co-organizer</button></form>` : ''}</div>`;
   const bowlers = isBowl(v) && v.status === 'running' ? `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="font-size:18px">Handicaps</h2><button class="btn sm soft" data-act="obHcps" aria-expanded="${!!ui.hcps}">${ui.hcps ? 'Hide' : 'Change'}</button></div>
-    ${ui.hcps ? `<p class="small muted" style="margin:4px 0 6px">Finished games keep the handicap they were bowled with.</p>${v.entries.filter((e) => e.status === 'in').map((e) => `<div class="cup-entry"><b class="spacer">${esc(e.name)}</b>${bowlerFields(e)}</div>`).join('')}` : ''}</div>` : '';
+    ${ui.hcps ? `<p class="small muted" style="margin:4px 0 6px">${v.everyone ? 'A change counts right away, except in rounds that are closed.' : 'Finished games keep the handicap they were bowled with.'}</p>${v.entries.filter((e) => e.status === 'in').map((e) => `<div class="cup-entry"><b class="spacer">${esc(e.name)}</b>${bowlerFields(e)}</div>`).join('')}` : ''}</div>` : '';
   const html = `<div class="cup-head-row">${openTile(v, 54)}<div class="spacer"><div class="row" style="gap:10px"><h1 style="font-size:28px">Event desk</h1>${K.statusChip(v)}${v.paused ? K.chip('Paused', 'warn', 'pause') : ''}</div>
-      <div class="small muted" style="font-weight:700">${esc(v.name)} · ${v.matches.filter((m) => m.status === 'done' && m.note !== 'Bye').length} of ${v.matches.filter((m) => m.note !== 'Bye').length} matches played</div></div>
+      <div class="small muted" style="font-weight:700">${esc(v.name)} · ${v.everyone ? bowlProgress(v) : `${v.matches.filter((m) => m.status === 'done' && m.note !== 'Bye').length} of ${v.matches.filter((m) => m.note !== 'Bye').length} matches played`}</div></div>
       <a class="btn sm dark" href="/cups/${v.id}/tv">${K.icon('tv', 16)}TV mode</a><a class="btn sm soft" href="/cups/${v.id}">Bracket</a></div>
     ${announceHtml(v)}
     <div class="ob-desk"><div class="stack" style="min-width:0">
-      ${v.status === 'signup' ? `<div class="card row" style="justify-content:space-between"><div><b>${K.fmtN(v.count)} ${entryWord(v, v.count)} in</b><div class="small muted">${isBowl(v) ? 'Lanes' : 'Courts'} fill up as soon as you start.</div></div><button class="btn amber" data-act="start">${K.icon('play', 18)}Start the bracket</button></div>` : ''}
-      ${v.tables.length ? `<div class="cup-tbls">${courts}</div>` : ''}
-      <div class="card"><div class="row" style="justify-content:space-between"><h2 style="font-size:18px">${v.tables.length ? `Waiting for a ${courtWord(v)}` : 'Ready to play'} · ${waiting.length}</h2>${v.tables.length ? `<span class="small muted">Pick a ${courtWord(v)} to move one. Only that match moves.</span>` : ''}</div>${queue || '<p class="small muted">Nothing waiting.</p>'}</div>
+      ${v.status === 'signup' ? `<div class="card row" style="justify-content:space-between"><div><b>${K.fmtN(v.count)} ${entryWord(v, v.count)} in</b><div class="small muted">${v.everyone ? 'Round one opens for everyone when you start.' : `${isBowl(v) ? 'Lanes' : 'Courts'} fill up as soon as you start.`}</div></div><button class="btn amber" data-act="start">${K.icon('play', 18)}Start the bracket</button></div>` : ''}
+      ${v.everyone ? `${bowlSheet(v)}${v.status === 'signup' ? '' : `<div class="card"><h2 style="font-size:20px;margin-bottom:8px">Standings</h2><div id="bsStand">${mainHtml(v)}</div></div>`}` : `${v.tables.length ? `<div class="cup-tbls">${courts}</div>` : ''}
+      <div class="card"><div class="row" style="justify-content:space-between"><h2 style="font-size:18px">${v.tables.length ? `Waiting for a ${courtWord(v)}` : 'Ready to play'} · ${waiting.length}</h2>${v.tables.length ? `<span class="small muted">Pick a ${courtWord(v)} to move one. Only that match moves.</span>` : ''}</div>${queue || '<p class="small muted">Nothing waiting.</p>'}</div>`}
     </div><aside class="stack">
       ${disputes.length ? `<div class="card ob-needs"><h2 style="font-size:18px">Needs you</h2>${disputes.map((m) => `<div class="ob-q" style="display:block"><div class="small"><b>Results don't match</b> · ${names(m)}</div><div class="tiny muted">${said(m)}</div>${resultForm(v, m)}</div>`).join('')}</div>` : ''}
       <form class="card stack" data-submit="obAnnounce" style="gap:8px"><h2 style="font-size:18px">Message everyone</h2><label class="sr-only" for="obAnn">Message</label><input id="obAnn" data-keep class="cup-input" name="text" maxlength="200" placeholder="Final starts at 6:30 on ${isBowl(v) ? 'Lane 1' : 'Court 1'}"><div class="row" style="gap:6px"><button class="btn sm soft" type="submit">Show it</button>${v.announce ? '<button class="btn sm link" type="button" data-act="obUnannounce">Clear</button>' : ''}</div><span class="tiny muted">Shows on the bracket, the public page and phones.</span></form>
       ${bowlers}${helpers}
-      <div class="card stack" style="gap:8px">${v.status === 'running' && v.tables.length && v.matchMinutes ? `<button class="btn soft" data-act="pause">${K.icon(v.paused ? 'play' : 'pause', 16)}${v.paused ? 'Resume timers' : 'Pause all timers'}</button>` : ''}${v.status === 'running' && v.format === 'score' ? '<button class="btn amber" data-act="finish">Finish now</button>' : ''}${v.status !== 'done' ? '<button class="btn link danger" data-act="cancel">Cancel bracket</button>' : ''}</div>
+      <div class="card stack" style="gap:8px">${v.status === 'running' && v.tables.length && v.matchMinutes && !v.everyone ? `<button class="btn soft" data-act="pause">${K.icon(v.paused ? 'play' : 'pause', 16)}${v.paused ? 'Resume timers' : 'Pause all timers'}</button>` : ''}${v.status === 'running' && v.format === 'score' && !v.everyone ? '<button class="btn amber" data-act="finish">Finish now</button>' : ''}${['signup', 'running'].includes(v.status) ? '<button class="btn link danger" data-act="cancel">Cancel bracket</button>' : ''}</div>
     </aside></div>`;
   const refresh = () => C.S.cupRefresh?.();
   const post = async (url, body = {}) => { const r = await C.api('POST', url, body); await refresh(); return r; };
@@ -601,6 +697,7 @@ export function renderOpenDesk(v) {
     ...resultHandlers(v, (mid) => `/cups/${v.id}/matches/${mid}/report`, refresh),
     ...viewHandlers(v, refresh),
     ...bowlerHandler(v),
+    ...(v.everyone ? bowlHandlers(v, `/cups/${v.id}/scores`, () => C.api('GET', `/cups/${v.id}`)) : {}),
     obHcps: () => { ui.hcps = !ui.hcps; renderOpenDesk(v); },
     obClose: async (el) => { if (K.confirmLike(el, 'Tap again to close it')) await post(`/cups/${v.id}/matches/${el.dataset.id}/close`); },
     obCourt: async (el) => { await post(`/cups/${v.id}/matches/${el.dataset.id}/court`, { court: el.value || null }); },
@@ -680,6 +777,7 @@ export async function pageOpenNew() {
         <div class="cup-grid4" style="margin-top:10px"><span data-fmt="groups">${fld('GROUP SIZE', `<select class="cup-input" name="groupSize">${[3, 4, 5, 6, 8].map((n) => `<option${n === 4 ? ' selected' : ''}>${n}</option>`).join('')}</select>`)}</span>
           <span data-fmt="heats">${fld('IN EACH HEAT', `<select class="cup-input" name="heatSize">${[3, 4, 5, 6, 8, 10, 12].map((n) => `<option${n === 6 ? ' selected' : ''}>${n}</option>`).join('')}</select>`)}</span>
           <span data-fmt="groups heats">${fld('MOVE ON FROM EACH', `<select class="cup-input" name="advance">${[1, 2, 3, 4].map((n) => `<option${n === 2 ? ' selected' : ''}>${n}</option>`).join('')}</select>`)}</span>
+          <span data-only="bowlall">${fld('AFTER ROUND ONE', '<select class="cup-input" name="bowlKeep"><option value="all">Everyone stays in, totals add up</option><option value="half">Top half moves on each round</option></select>')}</span>
           <span data-fmt="score">${fld('ROUNDS', `<select class="cup-input" name="scoreRounds">${[1, 2, 3, 4, 5, 6, 8, 10].map((n) => `<option${n === (t.scoreRounds || 3) ? ' selected' : ''}>${n}</option>`).join('')}</select>`)}</span></div>`)}
       ${sec(4, '<span id="obCourtT"></span>', 'Optional. Each free one gets the next match and its timer, and the event desk shows the queue.', `<div class="cup-grid3" data-not-vote>
         <label class="cup-field" style="grid-column: span 2"><span id="obCourtL"></span><input class="cup-input" name="courts" maxlength="800" placeholder="Court 1, Court 2, Court 3"></label>
@@ -689,7 +787,7 @@ export async function pageOpenNew() {
       <div class="label" style="color:#F5C46B">WHAT THIS MAKES</div>
       <div class="ob-est-n"><span id="obCount">0</span> <span id="obCountWord">entries</span></div>
       <div class="ob-est-fmt" id="obFmt"></div>
-      <div class="ob-est-grid"><div><b id="obM">0</b><span>matches</span></div><div><b id="obR">0</b><span>rounds</span></div></div>
+      <div class="ob-est-grid"><div><b id="obM">0</b><span id="obMWord">matches</span></div><div><b id="obR">0</b><span>rounds</span></div></div>
       <p id="obExtra" class="small" style="margin:0"></p>
       <p class="small" style="margin:0" id="obTime"></p>
       <p class="ob-warn" id="obWarn" hidden></p>
@@ -713,7 +811,7 @@ export async function pageOpenNew() {
         names: f.names, family: bowl ? [] : [...form.querySelectorAll('input[name=family]:checked')].map((i) => Number(i.value)), signupOpen: !!f.signupOpen, seeding: f.seeding,
         groupSize: Number(f.groupSize), heatSize: Number(f.heatSize), advance: Number(f.advance), scoreRounds: Number(f.scoreRounds),
         courts: f.courts, matchMinutes: Number(f.matchMinutes),
-        ...(bowl ? { bowlers: rowsNow(), hcpBase: f.hcpBase, hcpPct: f.hcpPct } : {}),
+        ...(bowl ? { bowlers: rowsNow(), hcpBase: f.hcpBase, hcpPct: f.hcpPct, bowlKeep: f.bowlKeep } : {}),
       };
       const r = await C.api('POST', '/cups', body);
       C.toast('Your bracket is ready. Start it when everyone is in.');
@@ -744,11 +842,17 @@ export async function pageOpenNew() {
   });
   const sync = () => {
     const win = form.winMode.value; const bowl = win === 'bowl';
-    // Bowling is one against another, so heats and the leaderboard go away.
-    form.querySelectorAll('input[name=format]').forEach((i) => { i.closest('.cup-opt').hidden = bowl && ['heats', 'score'].includes(i.value); });
-    if (bowl && ['heats', 'score'].includes(form.format.value)) form.format.value = 'single';
+    // Bowling has no heats, and its leaderboard is "Everyone bowls", shown first.
+    form.querySelectorAll('input[name=format]').forEach((i) => { i.closest('.cup-opt').hidden = bowl && i.value === 'heats'; });
+    if (bowl && form.format.value === 'heats') form.format.value = 'score';
     const fmt = form.format.value;
-    form.querySelectorAll('[data-only]').forEach((el) => { el.hidden = (el.dataset.only === 'bowl') !== bowl; });
+    const all = bowl && fmt === 'score'; const cut = all && form.bowlKeep.value === 'half';
+    const lead = form.querySelector('input[name=format][value=score]').closest('.cup-opt');
+    lead.style.order = bowl ? -1 : '';
+    lead.querySelector('b').textContent = bowl ? EVERYONE : OPEN_FORMAT.score;
+    lead.querySelector('span span').textContent = bowl ? EVERYONE_HELP : FORMAT_HELP.score;
+    document.getElementById('obCourtT').closest('.cup-sec').hidden = all;
+    form.querySelectorAll('[data-only]').forEach((el) => { el.hidden = el.dataset.only === 'bowlall' ? !all : (el.dataset.only === 'bowl') !== bowl; });
     if (!bowl && form.seeding.value === 'average') form.seeding.value = 'manual';
     document.getElementById('obNamesL').textContent = bowl ? 'OR PASTE A LIST: NAME, AVERAGE, HANDICAP' : 'PASTE NAMES, ONE PER LINE. TEAMS: "Porch Pounders: Ray, Mia"';
     form.names.placeholder = bowl ? 'Ray, 165\nMia, 142\nGrandpa Joe, 120, 80' : 'Cade + Jenna\nPorch Pounders: Ray, Mia\nBags of Fury';
@@ -765,18 +869,20 @@ export async function pageOpenNew() {
     for (const x of rowsBox.children) { const a = x.querySelector('[data-r=avg]').value; x.querySelector('[data-r=hcp]').placeholder = a === '' ? 'Handicap' : `auto +${autoHandicap(a, base, pct)}`; }
     const lines = String(form.names.value || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
     const n = new Set([...lines.map((x) => x.split(bowl ? /[,\t]/ : ':')[0]), ...(bowl ? rowsNow().filter((x) => !x.userId).map((x) => x.name) : [])].map((x) => x.trim().toLowerCase())).size + picked.length;
-    form.querySelectorAll('[data-fmt]').forEach((el) => { el.hidden = !el.dataset.fmt.split(' ').includes(fmt); });
-    form.querySelectorAll('[data-hide-for]').forEach((el) => { el.hidden = el.dataset.hideFor.split(' ').includes(fmt); });
-    form.querySelectorAll('[data-win]').forEach((el) => { el.hidden = el.dataset.win !== win || ['heats', 'score'].includes(fmt); });
+    form.querySelectorAll('[data-fmt]').forEach((el) => { el.hidden = !el.dataset.fmt.split(' ').includes(fmt) || (cut && el.dataset.fmt === 'score'); });
+    form.querySelectorAll('[data-hide-for]').forEach((el) => { el.hidden = !bowl && el.dataset.hideFor.split(' ').includes(fmt); });
+    form.querySelectorAll('[data-win]').forEach((el) => { el.hidden = el.dataset.win !== win || (!bowl && ['heats', 'score'].includes(fmt)); });
     const vote = win === 'vote' && !['heats', 'score'].includes(fmt);
     form.querySelector('[data-not-vote]').hidden = vote;
     form.querySelector('[data-vote-only]').hidden = !vote;
     const courts = vote ? 1 : Math.max(1, String(form.courts.value || '').split(/[\n,]/).map((x) => x.trim()).filter(Boolean).length);
     const e = estimate(fmt, n, courts, { groupSize: Number(form.groupSize.value), heatSize: Number(form.heatSize.value), advance: Number(form.advance.value), minutes: Number(form.matchMinutes.value) || 15 });
+    if (all) { const p = everyonePlan(n, cut, Number(form.scoreRounds.value)); e.matches = p.games; e.rounds = p.rounds; e.extra = p.text; }
+    document.getElementById('obMWord').textContent = all ? 'games' : 'matches';
     const teams = !bowl && Number(form.teamSize.value) > 1;
     document.getElementById('obCount').textContent = K.fmtN(n);
     document.getElementById('obCountWord').textContent = bowl ? (n === 1 ? 'bowler' : 'bowlers') : teams ? (n === 1 ? 'team' : 'teams') : (n === 1 ? 'entry' : 'entries');
-    document.getElementById('obFmt').textContent = OPEN_FORMAT[fmt];
+    document.getElementById('obFmt').textContent = all ? EVERYONE : OPEN_FORMAT[fmt];
     document.getElementById('obM').textContent = K.fmtN(e.matches);
     document.getElementById('obR').textContent = K.fmtN(e.rounds);
     document.getElementById('obExtra').textContent = n < 2 ? e.text : e.extra;
@@ -806,9 +912,10 @@ function renderKeeper(v, token, { force = true } = {}) {
   const mineM = v.matches.filter((m) => (m.status === 'ready' || m.status === 'dispute') && (!courts.length || courts.includes(m.table)) && (!v.tables.length || m.table || !courts.length));
   let m = mineM.find((x) => x.id === k.sel);
   if (!m && k.sel) { k.sel = null; k.a = 0; k.b = 0; k.order = []; }
-  const head = `<header class="ob-khead">${openTile(v, 36)}<div style="flex:1;min-width:0"><b>Scoring ${courts.length ? esc(courts.join(', ')) : `every ${courtWord(v)}`}</b><div class="tiny">${esc(v.name)} · no account needed</div></div></header>`;
+  const head = `<header class="ob-khead">${openTile(v, 36)}<div style="flex:1;min-width:0"><b>Scoring ${v.everyone ? 'everyone' : courts.length ? esc(courts.join(', ')) : `every ${courtWord(v)}`}</b><div class="tiny">${esc(v.name)} · no account needed</div></div></header>`;
   let body;
   if (v.status !== 'running') body = `<div class="card"><b>${v.status === 'done' ? `${esc(v.champion?.name || '')} won. Thanks for keeping score!` : 'It hasn’t started yet.'}</b><p class="small muted">This page updates by itself.</p></div>`;
+  else if (v.everyone) body = `${bowlSheet(v)}<div class="card"><h2 style="font-size:18px;margin-bottom:8px">Standings</h2><div id="bsStand">${bowlStandings(v)}</div></div>`;
   else if (!m) {
     body = mineM.length ? `<div class="cup-sub">Pick a match to score</div>${mineM.map((x) => `<button class="ob-kpick" data-act="kSel" data-id="${x.id}"><span class="cup-chip ${x.table ? 'live' : ''}">${esc(x.table || `No ${courtWord(v)}`)}</span><b>${x.heat ? esc(x.heat.map((p) => p.name).join(', ')) : `${esc(sideName(x.a))} vs ${esc(sideName(x.b))}`}</b><span class="tiny muted">${esc(x.roundName)}${x.status === 'dispute' ? ' · the organizer is settling it' : ''}</span></button>`).join('')}`
       : `<div class="card"><b>Nothing to score right now.</b><p class="small muted">When a match starts on your ${courtWord(v)} it shows up here.</p></div>`;
@@ -838,6 +945,7 @@ function renderKeeper(v, token, { force = true } = {}) {
     v = r; renderKeeper(r, token);
   };
   paint(`<div class="cup-phone-wrap ob-keeper">${head}${announceHtml(v)}<div class="stack" style="gap:12px">${body}${back}</div></div>`, {
+    ...(v.everyone ? bowlHandlers(v, `/cups/keeper/${encodeURIComponent(token)}/scores`, () => C.api('GET', `/cups/keeper/${encodeURIComponent(token)}`)) : {}),
     kSel: (el) => { k.sel = Number(el.dataset.id); k.a = 0; k.b = 0; k.order = []; renderKeeper(v, token); },
     kBack: () => { k.sel = null; renderKeeper(v, token); },
     kAdd: (el) => { k[el.dataset.k] = Math.max(0, k[el.dataset.k] + Number(el.dataset.n)); if (v.pointsTo) k[el.dataset.k] = Math.min(v.pointsTo, k[el.dataset.k]); renderKeeper(v, token); },
@@ -876,6 +984,13 @@ function pingFollowed(v, follow) {
     try { new Notification(`${n} is up on ${m.table}`, { body: v.name, tag: key }); } catch { /* not allowed here */ }
   }
 }
+function bowlFollow(v, e) {
+  const i = v.standings.findIndex((s) => s.entryId === e.entryId); const s = v.standings[i];
+  if (!s) return 'Not in this one';
+  if (s.out) return `Out in round ${s.out}`;
+  const rd = sheetRound(v);
+  return s.played ? `Number ${i + 1} right now with ${isCut(v) ? (s.rounds[rd] ?? 'no score yet this round') : s.total}` : 'No score yet';
+}
 function renderPublic(v, code) {
   const follow = following(v);
   pingFollowed(v, follow);
@@ -884,7 +999,7 @@ function renderPublic(v, code) {
     const ms = v.matches.filter((m) => m.status !== 'done' && (m.heat ? m.heat.some((p) => p.entryId === e.entryId) : m.a?.entryId === e.entryId || m.b?.entryId === e.entryId) && !(m.a?.bye || m.b?.bye));
     const m = ms.find((x) => x.status !== 'pending') || ms[0];
     const opp = m && !m.heat ? (m.a?.entryId === e.entryId ? m.b : m.a) : null;
-    const line = e.place ? `Finished ${e.place === 1 ? '1st' : e.place === 2 ? '2nd' : e.place === 3 ? '3rd' : `${e.place}th`}` : !m ? (v.status === 'running' ? 'No match right now' : 'Waiting for the start')
+    const line = e.place ? `Finished ${e.place === 1 ? '1st' : e.place === 2 ? '2nd' : e.place === 3 ? '3rd' : `${e.place}th`}` : v.everyone && v.status === 'running' ? bowlFollow(v, e) : !m ? (v.status === 'running' ? 'No match right now' : 'Waiting for the start')
       : m.status === 'pending' ? 'Waiting for the match before' : `${m.table ? `On ${esc(m.table)} now` : m.wantCourt ? `Next on ${esc(m.wantCourt)}` : 'Up next'}${opp ? ` vs ${esc(opp.name)}` : m.heat ? ` · ${esc(m.roundName)}` : ''}`;
     return `<div class="ob-fol">${K.person(e, 36)}<div style="flex:1;min-width:0"><b>${esc(e.name)}</b><div class="small">${line}</div></div><button class="btn sm ghost-light" data-act="pFollow" data-id="${e.entryId}" aria-label="Stop following ${esc(e.name)}">${K.icon('star', 16, '#F5C46B', 2.4)}</button></div>`;
   }).join('');
@@ -895,7 +1010,7 @@ function renderPublic(v, code) {
   const doneM = v.matches.filter((m) => m.status === 'done' && m.note !== 'Bye').sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)).slice(0, 8);
   const pinsText = (m, k) => (m[`${k}Pins`] != null ? `<span class="tiny muted">${m[`${k}Pins`]}+${m[`${k}Score`] - m[`${k}Pins`]} </span>` : isBowl(v) && m[k]?.handicap ? `<span class="tiny muted">+${m[k].handicap}</span>` : '');
   const mrow = (m, extra = '') => `<div class="ob-prow"><span class="ob-pcourt">${esc(m.table || '')}</span><div style="flex:1;min-width:0">${m.heat ? `<div>${esc((m.result || m.heat.map((p) => p.entryId)).map((id) => m.heat.find((p) => p.entryId === id)?.name).join(', '))}</div>` : `<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><span class="${m.winner && m.winner === m.a?.entryId ? 'won' : ''}">${esc(sideName(m.a))}</span><b>${pinsText(m, 'a')}${m.aScore ?? ''}</b></div><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><span class="${m.winner && m.winner === m.b?.entryId ? 'won' : ''}">${esc(sideName(m.b))}</span><b>${pinsText(m, 'b')}${m.bScore ?? ''}</b></div>`}<div class="tiny muted">${esc(m.roundName)}${extra}</div></div></div>`;
-  const live = `${liveM.length ? `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="font-size:17px">On the ${courtWord(v, 2)} now</h2>${K.chip('Live', 'live', 'play')}</div>${liveM.map((m) => mrow(m)).join('')}</div>` : ''}
+  const live = v.everyone && v.status !== 'signup' ? `<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="font-size:17px">Standings</h2>${v.status === 'running' ? K.chip(bowlProgress(v), 'live', 'play') : ''}</div>${bowlStandings(v)}</div>` : `${liveM.length ? `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="font-size:17px">On the ${courtWord(v, 2)} now</h2>${K.chip('Live', 'live', 'play')}</div>${liveM.map((m) => mrow(m)).join('')}</div>` : ''}
     ${nextM.length ? `<div class="card"><h2 style="font-size:17px">Up next</h2>${nextM.map((m) => mrow(m, m.wantCourt ? ` · ${esc(m.wantCourt)}` : '')).join('')}</div>` : ''}
     ${doneM.length ? `<div class="card"><h2 style="font-size:17px">Latest results</h2>${doneM.map((m) => mrow(m)).join('')}</div>` : ''}
     ${!liveM.length && !nextM.length && !doneM.length ? `<div class="card"><p class="muted" style="margin:0">${v.status === 'signup' ? 'It hasn’t started yet.' : 'Nothing on right now.'}</p></div>` : ''}`;
@@ -903,7 +1018,7 @@ function renderPublic(v, code) {
     ${v.entries.filter((e) => e.status === 'in').slice(0, 500).map((e) => `<div class="cup-entry">${K.person(e, 28)}<span class="spacer" style="min-width:0"><b>${esc(e.name)}</b>${e.members ? `<span class="tiny muted"> · ${esc(e.members)}</span>` : ''}${isBowl(v) ? ` ${bowlerText(e)}` : ''}</span><button class="btn sm ${follow.includes(e.entryId) ? 'amber' : 'soft'}" data-act="pFollow" data-id="${e.entryId}" aria-pressed="${follow.includes(e.entryId)}">${K.icon('star', 14)}${follow.includes(e.entryId) ? 'Following' : 'Follow'}</button></div>`).join('')}</div>`;
   const signup = v.status === 'signup' && v.signupOpen ? `<form class="card stack" data-submit="pSignup"><h2 style="font-size:18px">Sign up</h2><p class="small muted" style="margin:0">The organizer lets each name in.</p>
     <label class="cup-field">${v.teamSize > 1 ? 'TEAM NAME' : 'YOUR NAME'}<input class="cup-input" name="name" maxlength="60" required data-keep id="pName"></label>${v.teamSize > 1 ? '<label class="cup-field">WHO IS ON IT<input class="cup-input" name="members" maxlength="200" data-keep id="pMembers"></label>' : ''}${isBowl(v) ? '<label class="cup-field">YOUR AVERAGE (IF YOU KNOW IT)<input class="cup-input" name="avg" type="number" min="0" max="300" inputmode="numeric" data-keep id="pAvg"></label>' : ''}<button class="btn primary" type="submit">Sign up</button><p class="form-error" role="alert"></p></form>` : '';
-  const tabs = `<nav class="ob-ptabs" aria-label="Sections">${[['live', 'Live'], ['bracket', v.format === 'groups' ? 'Groups' : v.format === 'heats' ? 'Heats' : v.format === 'robin' || v.format === 'swiss' || v.format === 'score' ? 'Standings' : 'Bracket'], ['teams', v.teamSize > 1 ? 'Teams' : 'Everyone']].map(([k, l]) => `<button data-act="pTab" data-t="${k}" class="${k === tab ? 'on' : ''}" aria-pressed="${k === tab}">${l}</button>`).join('')}</nav>`;
+  const tabs = `<nav class="ob-ptabs" aria-label="Sections">${[['live', 'Live'], ['bracket', v.format === 'groups' ? 'Groups' : v.format === 'heats' ? 'Heats' : v.format === 'robin' || v.format === 'swiss' || v.format === 'score' ? 'Standings' : 'Bracket'], ['teams', v.teamSize > 1 ? 'Teams' : 'Everyone']].filter(([k]) => !(v.everyone && k === 'bracket')).map(([k, l]) => `<button data-act="pTab" data-t="${k}" class="${k === tab ? 'on' : ''}" aria-pressed="${k === tab}">${l}</button>`).join('')}</nav>`;
   const main = tab === 'live' ? live : tab === 'teams' ? teams : `<div class="card cup-bracket-card">${v.status === 'signup' ? '<p class="muted">The bracket appears when it starts.</p>' : mainHtml(v, { readonly: true })}</div>`;
   const redraw = () => renderPublic(v, code);
   paint(`<div class="ob-public"><header class="ob-phead">${openTile(v, 44)}<div style="flex:1;min-width:0"><div class="ob-ptitle">${esc(v.name)}</div><div class="tiny">${esc(location.host)}${esc(v.publicPath || '')} · view only</div></div>${C.S.me ? `<a class="btn sm ghost-light" href="/cups/${v.id}">Open in the launcher</a>` : ''}</header>

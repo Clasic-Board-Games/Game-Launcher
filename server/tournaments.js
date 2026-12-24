@@ -15,6 +15,8 @@
 //           /b/<code> that every open bracket has. Open brackets give no trophies or Moon Points.
 //           Bowling brackets (win_mode 'bowl') are open brackets where each bowler has an average and
 //           a handicap: people type the pins knocked down, the handicap is added, highest total wins.
+//           With format 'score' there are no pairs: everyone bowls round one and the scores rank them.
+//           bowl_keep 'all' adds up every game; 'half' sends the top half to the next round.
 // Prizes: Gold/Silver/Bronze Cup trophies, Moon Points from the family's monthly event budget (admins
 // set it; nobody pays to enter), XP and the Cup Champion title. Only adults and admins create cups.
 const crypto = require('node:crypto');
@@ -150,8 +152,9 @@ CREATE TABLE IF NOT EXISTS cup_votes (
 const OPEN_COLUMNS = {
   cups: ['icon TEXT', "win_mode TEXT NOT NULL DEFAULT 'pick'", 'points_to INTEGER', 'sets_best_of INTEGER NOT NULL DEFAULT 3', 'team_size INTEGER NOT NULL DEFAULT 1',
     'group_size INTEGER NOT NULL DEFAULT 4', 'advance INTEGER NOT NULL DEFAULT 2', 'heat_size INTEGER NOT NULL DEFAULT 6', 'swiss_rounds INTEGER', 'stage TEXT',
-    'signup_open INTEGER NOT NULL DEFAULT 0', 'announce TEXT', 'announce_at INTEGER', 'hcp_base INTEGER', 'hcp_pct INTEGER'],
-  cup_entries: ['members TEXT', 'grp INTEGER', 'avg INTEGER', 'hcp INTEGER'],
+    'signup_open INTEGER NOT NULL DEFAULT 0', 'announce TEXT', 'announce_at INTEGER', 'hcp_base INTEGER', 'hcp_pct INTEGER', "bowl_keep TEXT NOT NULL DEFAULT 'all'", 'bowl_round INTEGER NOT NULL DEFAULT 1'],
+  cup_entries: ['members TEXT', 'grp INTEGER', 'avg INTEGER', 'hcp INTEGER', 'out_round INTEGER'],
+  cup_scores: ['pins INTEGER'],
   cup_matches: ['a_score REAL', 'b_score REAL', 'sets TEXT', 'grp INTEGER', 'heat TEXT', 'result TEXT', 'want_court TEXT', 'a_pins INTEGER', 'b_pins INTEGER'],
 };
 
@@ -351,6 +354,61 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
     return out;
   }
   const isBowl = (cup) => cup.mode === 'open' && cup.win_mode === 'bowl';
+  const isBowlAll = (cup) => isBowl(cup) && cup.format === 'score'; // everyone bowls, no pairs
+  const isCut = (cup) => isBowlAll(cup) && cup.bowl_keep === 'half';
+  const andList = (a) => (a.length < 3 ? a.join(' and ') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`);
+  /** Everyone bowls: one bowler's pins for one round (empty clears it). */
+  function setPins(cup, e, round, pins) {
+    if (cup.status !== 'running') throw httpError(409, 'Scores open when the bracket starts.');
+    if (e.status !== 'in') throw httpError(409, 'That bowler isn’t in the bracket.');
+    const rd = Math.round(Number(round));
+    if (isCut(cup) ? rd !== cup.bowl_round : !(rd >= 1 && rd <= cup.score_rounds)) throw httpError(409, 'That round isn’t open.');
+    if (e.out_round) throw httpError(409, `${who(e).name} is already out.`);
+    const n = optInt(pins, 0, MAX_PINS, 'Pins');
+    if (n == null) db.prepare('DELETE FROM cup_scores WHERE cup_id = ? AND entry_id = ? AND round = ?').run(cup.id, e.id, rd);
+    else db.prepare(`INSERT INTO cup_scores (cup_id, entry_id, round, score, pins, ref, at) VALUES (?, ?, ?, ?, ?, 'typed', ?)
+      ON CONFLICT (cup_id, entry_id, round) DO UPDATE SET score = excluded.score, pins = excluded.pins, at = excluded.at`).run(cup.id, e.id, rd, n + handicapOf(cup, e), n, now());
+    changed(cup.id);
+  }
+  /**
+   * Top half moves on: the round is decided by that round's scores alone. Anyone tied with the last one
+   * through goes through too, so a tie for the win just means the tied bowlers bowl again.
+   */
+  function closeRound(cup, { skipMissing = false } = {}) {
+    if (!isCut(cup) || cup.status !== 'running') throw httpError(409, 'There is no round to close.');
+    const rd = cup.bowl_round;
+    const alive = entries(cup.id).filter((e) => e.status === 'in' && !e.out_round);
+    const got = new Map(db.prepare('SELECT entry_id, score FROM cup_scores WHERE cup_id = ? AND round = ?').all(cup.id, rd).map((x) => [x.entry_id, x.score]));
+    const missing = alive.filter((e) => !got.has(e.id));
+    if (missing.length === alive.length) throw httpError(422, 'Type the scores first.');
+    if (missing.length && !skipMissing) throw httpError(422, `Still waiting for ${andList(missing.map((e) => who(e).name))}.`);
+    const scores = alive.filter((e) => got.has(e.id)).map((e) => got.get(e.id)).sort((a, b) => b - a);
+    const line = scores[Math.min(scores.length, Math.ceil(alive.length / 2)) - 1];
+    const through = alive.filter((e) => got.has(e.id) && got.get(e.id) >= line);
+    for (const e of alive) if (!through.includes(e)) db.prepare('UPDATE cup_entries SET out_round = ? WHERE id = ?').run(rd, e.id);
+    if (through.length === 1) return finalize(cupRow(cup.id));
+    db.prepare('UPDATE cups SET bowl_round = ?, score_rounds = ? WHERE id = ?').run(rd + 1, rd + 1, cup.id);
+  }
+  /** Undo closing a round, as long as nobody has a score in the new one. */
+  function reopenRound(cup) {
+    if (!isCut(cup) || cup.status !== 'running' || cup.bowl_round < 2) throw httpError(409, 'There is no round to go back to.');
+    if (db.prepare('SELECT 1 FROM cup_scores WHERE cup_id = ? AND round = ?').get(cup.id, cup.bowl_round)) throw httpError(409, `Round ${cup.bowl_round} already has scores. Clear them first.`);
+    db.prepare('UPDATE cup_entries SET out_round = NULL WHERE cup_id = ? AND out_round = ?').run(cup.id, cup.bowl_round - 1);
+    db.prepare('UPDATE cups SET bowl_round = bowl_round - 1, score_rounds = bowl_round - 1 WHERE id = ?').run(cup.id);
+  }
+  /** One more game for everyone. It is also how a tie for first is settled: only the tied bowlers need to bowl it. */
+  function addRound(cup) {
+    if (!isBowlAll(cup) || isCut(cup) || cup.status !== 'running') throw httpError(409, 'You can’t add a round here.');
+    if (cup.score_rounds >= 20) throw httpError(409, 'That’s plenty of rounds.');
+    db.prepare('UPDATE cups SET score_rounds = score_rounds + 1 WHERE id = ?').run(cup.id);
+  }
+  function finishBowlAll(cup) {
+    if (isCut(cup)) throw httpError(409, 'Close the round instead. The last bowler left wins.');
+    const st = standings(cup);
+    if (!st[0]?.played) throw httpError(422, 'Type the scores first.');
+    const top = st.filter((x) => x.total === st[0].total);
+    if (top.length > 1) throw httpError(409, `${andList(top.map((x) => who(entry(x.entryId)).name))} are tied for first at ${top[0].total}. Add a round, have just them bowl it, then finish.`);
+  }
   /** Pins added to every game: what the organizer typed, else worked out from the average. */
   function handicapOf(cup, e) {
     if (!e) return 0;
@@ -365,6 +423,8 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
     const avg = 'avg' in body ? optInt(body.avg, 0, MAX_PINS, 'The average') : e.avg;
     const hcp = 'hcp' in body ? optInt(body.hcp, 0, MAX_PINS, 'The handicap') : e.hcp;
     db.prepare('UPDATE cup_entries SET avg = ?, hcp = ? WHERE id = ?').run(avg, hcp, e.id);
+    // Everyone bowls: scores follow the handicap until their round is closed.
+    if (isBowlAll(cup)) db.prepare('UPDATE cup_scores SET score = pins + ? WHERE cup_id = ? AND entry_id = ? AND round >= ? AND pins IS NOT NULL').run(handicapOf(cup, entry(e.id)), cup.id, e.id, isCut(cup) ? cup.bowl_round : 1);
     // Results waiting for the other side are worked out again with the new handicap.
     for (const m of matches(cup.id)) {
       if ((m.a !== e.id && m.b !== e.id) || !['ready', 'dispute'].includes(m.status)) continue;
@@ -400,9 +460,9 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
     if (!name) throw httpError(422, 'Give the bracket a name.');
     const format = B.OPEN_FORMATS.includes(body.format) ? body.format : 'single';
     let winMode = WIN_MODES.includes(body.winMode) ? body.winMode : 'pick';
-    if (format === 'heats' || format === 'score') winMode = 'pick'; // heats are placed in order, a leaderboard is scored
+    if (format === 'heats' || (format === 'score' && winMode !== 'bowl')) winMode = 'pick'; // heats are placed in order, a leaderboard is scored
     if (winMode === 'vote' && !['single', 'double', 'robin', 'swiss'].includes(format)) throw httpError(422, 'A family vote works with single or double elimination, round robin or Swiss.');
-    if (body.winMode === 'bowl' && ['heats', 'score'].includes(body.format)) throw httpError(422, 'Bowling brackets are one bowler against another. Pick another format.');
+    if (body.winMode === 'bowl' && body.format === 'heats') throw httpError(422, 'Bowling doesn’t use heats. Pick “Everyone bowls” instead.');
     const bowl = winMode === 'bowl';
     const list = bowl ? parseBowlers([...(Array.isArray(body.bowlers) ? body.bowlers : []), ...parseBowlers(body.names)]) : parseNames(body.names);
     const family = (Array.isArray(body.family) ? body.family : []).map(Number).filter(Boolean);
@@ -422,6 +482,7 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
       body.swissRounds ? Math.round(num(body.swissRounds, 1, 20, 5)) : null, body.signupOpen ? 1 : 0,
       bowl ? optInt(body.hcpBase, 100, 300, 'The base average') ?? HCP_BASE : null, bowl ? optInt(body.hcpPct, 0, 100, 'The handicap percent') ?? HCP_PCT : null);
     const id = Number(r.lastInsertRowid);
+    if (bowl && format === 'score' && body.bowlKeep === 'half') db.prepare(`UPDATE cups SET bowl_keep = 'half', score_rounds = 1 WHERE id = ?`).run(id);
     const cup = cupRow(id);
     tx(db, () => {
       const ids = addOpenEntries(cup, list, { userIds: family });
@@ -1063,7 +1124,17 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
   function standings(cup) {
     const es = entries(cup.id).filter((e) => e.status === 'in');
     if (cup.format === 'score') {
-      const rows = db.prepare('SELECT entry_id, round, score FROM cup_scores WHERE cup_id = ?').all(cup.id);
+      const rows = db.prepare('SELECT entry_id, round, score, pins FROM cup_scores WHERE cup_id = ?').all(cup.id);
+      if (isBowlAll(cup)) {
+        const cut = isCut(cup);
+        return es.map((e) => {
+          const mine = rows.filter((x) => x.entry_id === e.id);
+          const last = e.out_round || cup.bowl_round;
+          return { entryId: e.id, seed: e.seed, total: mine.reduce((a, x) => a + x.score, 0), rounds: Object.fromEntries(mine.map((x) => [x.round, x.score])),
+            pins: Object.fromEntries(mine.map((x) => [x.round, x.pins])), played: mine.length, high: Math.max(0, ...mine.map((x) => x.score)), out: e.out_round,
+            now: mine.find((x) => x.round === last)?.score ?? -1 };
+        }).sort((x, y) => (cut ? (y.out ?? 1e9) - (x.out ?? 1e9) || y.now - x.now : y.total - x.total || y.high - x.high) || (x.seed ?? 1e9) - (y.seed ?? 1e9));
+      }
       return es.map((e) => {
         const mine = rows.filter((r) => r.entry_id === e.id);
         return { entryId: e.id, seed: e.seed, total: mine.reduce((a, r) => a + r.score, 0), rounds: Object.fromEntries(mine.map((r) => [r.round, r.score])), played: mine.length };
@@ -1238,7 +1309,7 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
       code: open || canManage(u, cup) || me || (u && u.family_id === cup.family_id) ? showCode(cup.code) : null,
       ...(open ? {
         icon: cup.icon, winMode: cup.win_mode, pointsTo: cup.points_to, setsBestOf: cup.sets_best_of, teamSize: cup.team_size, groupSize: cup.group_size,
-        advance: cup.advance, heatSize: cup.heat_size, swissRounds: cup.swiss_rounds, ...(bowl ? { hcpBase: cup.hcp_base, hcpPct: cup.hcp_pct } : {}), stage: cup.stage, signupOpen: !!cup.signup_open,
+        advance: cup.advance, heatSize: cup.heat_size, swissRounds: cup.swiss_rounds, ...(bowl ? { hcpBase: cup.hcp_base, hcpPct: cup.hcp_pct, everyone: isBowlAll(cup), bowlKeep: cup.bowl_keep, bowlRound: cup.bowl_round } : {}), stage: cup.stage, signupOpen: !!cup.signup_open,
         announce: cup.announce ? { text: cup.announce, at: cup.announce_at } : null, publicPath: cup.code ? `/b/${cup.code}` : null,
         count: es.filter((e) => e.status === 'in').length,
         groups: cup.format === 'groups' && cup.status !== 'signup' ? [...groupTables(cup)].map(([g, rows]) => ({ group: g, rows: rows.map((r) => ({ ...r, player: whoC(byId.get(r.entryId)) })) })) : null,
@@ -1274,7 +1345,7 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
       checkedIn: es.filter((e) => e.status === 'in' && e.checked_in).length,
       startsAt: cup.starts_at, signupCloses: cup.signup_closes, startedAt: cup.started_at, finishedAt: cup.finished_at, matchHours: cup.match_hours,
       prizes: { ...DEFAULT_PRIZES, ...J(cup.prizes, {}) }, champion: cup.champion ? who(entry(cup.champion)) : null,
-      joined: !!me && me.status !== 'out', round, live, icon: cup.icon || null, winMode: cup.win_mode,
+      joined: !!me && me.status !== 'out', round, live, icon: cup.icon || null, winMode: cup.win_mode, bowlRound: isCut(cup) ? cup.bowl_round : null,
       relative: !!u && cup.family_id !== u.family_id,
     };
   }
@@ -1307,6 +1378,12 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
     for (const e of es.slice().sort((x, y) => (x.place ?? 1e9) - (y.place ?? 1e9) || (x.seed ?? 1e9) - (y.seed ?? 1e9))) {
       const r = st.get(e.id) || {};
       out.push(line([e.place ?? '', e.seed ?? '', who(e).name, e.members || '', e.grp || '', r.wins ?? 0, r.losses ?? 0, r.draws ?? 0, r.for ?? 0, r.against ?? 0, ...(bowl ? [e.avg ?? '', handicapOf(cup, e)] : [])]));
+    }
+    if (isBowlAll(cup)) {
+      const rds = Array.from({ length: cup.score_rounds }, (_, i) => i + 1);
+      out.push('', line(['Bowler', 'Handicap', ...rds.flatMap((n) => [`Round ${n} pins`, `Round ${n} total`]), 'Total']));
+      for (const x of standings(cup)) out.push(line([nm(x.entryId), handicapOf(cup, byId.get(x.entryId)), ...rds.flatMap((n) => [x.pins[n] ?? '', x.rounds[n] ?? '']), x.total]));
+      return out.join('\n') + '\n';
     }
     out.push('', line(['Round', 'Match', 'Court', 'Side A', 'Side B', 'Score A', 'Score B', 'Winner', 'Note', ...(bowl ? ['Pins A', 'Pins B'] : [])]));
     const v = view(cup, {});
@@ -1430,6 +1507,7 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
     const { cup } = loadCup(req, { manage: true });
     if (cup.status !== 'running') throw httpError(409, 'The cup isn’t running.');
     if (cup.format !== 'score' && cup.format !== 'robin') throw httpError(409, 'A bracket finishes when its final is played.');
+    if (isBowlAll(cup)) finishBowlAll(cup);
     tx(db, () => {
       if (cup.format === 'robin') for (const m of matches(cup.id).filter((x) => x.status !== 'done')) db.prepare(`UPDATE cup_matches SET status = 'done', draw = 1, note = 'Not played', done_at = ? WHERE id = ?`).run(now(), m.id);
       finalize(cupRow(cup.id));
@@ -1499,7 +1577,9 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
   }));
   router.post('/cups/:id/entries', auth.requireUser, wrap((req) => {
     const { cup } = loadCup(req, { manage: true });
-    if (!isOpen(cup) || cup.status !== 'signup') throw httpError(409, 'Add names before the bracket starts.');
+    // Everyone bowls: late arrivals can still join while round one is open.
+    const late = isBowlAll(cup) && cup.status === 'running' && !(isCut(cup) && cup.bowl_round > 1);
+    if (!isOpen(cup) || (cup.status !== 'signup' && !late)) throw httpError(409, 'Add names before the bracket starts.');
     const ids = tx(db, () => addOpenEntries(cup, isBowl(cup) ? parseBowlers(req.body?.bowlers || req.body?.names) : parseNames(req.body?.names), { userIds: req.body?.family || [] }));
     if (cup.seeding === 'manual') {
       const max = db.prepare('SELECT COALESCE(MAX(seed), 0) AS n FROM cup_entries WHERE cup_id = ?').get(cup.id).n;
@@ -1516,6 +1596,25 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
     tx(db, () => setBowler(cup, e, req.body || {}));
     changed(cup.id);
     return { ok: true, handicap: handicapOf(cup, entry(e.id)) };
+  }));
+  // Everyone bowls: close the round (top half moves on), go back one, or add a game.
+  const roundRoute = (path, fn) => router.post(`/cups/:id/${path}`, auth.requireUser, wrap((req) => {
+    const { cup } = loadCup(req, { manage: true });
+    tx(db, () => fn(cup, req.body || {}));
+    changed(cup.id);
+    return { ok: true };
+  }));
+  roundRoute('close-round', (cup, body) => closeRound(cup, { skipMissing: !!body.skipMissing }));
+  roundRoute('reopen-round', reopenRound);
+  roundRoute('add-round', addRound);
+  router.post('/cups/keeper/:token/scores', wrap((req) => {
+    const h = helperByToken(req.params.token);
+    const cup = h && cupRow(h.cup_id);
+    if (!cup) throw httpError(404, 'This scorekeeper link has been turned off.');
+    const e = entry(Number(req.body?.entryId));
+    if (!isBowlAll(cup) || !e || e.cup_id !== cup.id) throw httpError(404, 'No such bowler.');
+    setPins(cup, e, req.body?.round, req.body?.pins);
+    return { ok: true };
   }));
   router.post('/cups/:id/handicap', auth.requireUser, wrap((req) => {
     const { cup } = loadCup(req, { manage: true });
@@ -1559,7 +1658,8 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
     const self = (guest && guest.id === e.id) || (req.user && e.user_id === req.user.id);
     if (!self && !canManage(req.user, cup)) throw httpError(403, 'You can only enter your own score.');
     if (cup.mode === 'online' && !canManage(req.user, cup)) throw httpError(409, 'Online scores come from the game.');
-    setScore(cup, e, req.body?.round, req.body?.score);
+    if (isBowlAll(cup)) setPins(cup, e, req.body?.round, req.body?.pins);
+    else setScore(cup, e, req.body?.round, req.body?.score);
     return { ok: true };
   }));
 
@@ -1570,6 +1670,8 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
     router, onMatch, tick, start, finalize, view, listFor, create, join, report, guestJoin, approveGuest, swap, play, pause, budget, standings, trophiesOf,
     reportOpen: (cupId, matchId, by, input) => { const cup = cupRow(cupId); tx(db, () => reportOpen(cup, matchById(matchId), by, input)); changed(cupId); },
     vote: (u, cupId, matchId, side) => vote(u, cupRow(cupId), matchById(matchId), side), addHelper: (cupId, body) => addHelper(cupRow(cupId), body),
+    setPins: (cupId, entryId, round, pins) => setPins(cupRow(cupId), entry(entryId), round, pins), closeRound: (cupId, o) => tx(db, () => closeRound(cupRow(cupId), o)),
+    reopenRound: (cupId) => tx(db, () => reopenRound(cupRow(cupId))), addRound: (cupId) => addRound(cupRow(cupId)), finishBowlAll: (cupId) => finishBowlAll(cupRow(cupId)),
     setBowler: (cupId, entryId, body) => { tx(db, () => setBowler(cupRow(cupId), entry(entryId), body)); changed(cupId); },
     exportCsv: (cupId) => exportCsv(cupRow(cupId)), groupTables: (cupId) => groupTables(cupRow(cupId)),
     setIo: (x) => {

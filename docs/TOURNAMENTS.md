@@ -72,6 +72,7 @@ An open bracket where the match is won on pins plus handicap (`winMode: 'bowl'`)
 - **Bowlers:** add them one at a time (name, average, handicap), tap family members, or paste/import `Name, average, handicap`. One bowler per entry, no teams.
 - **Handicap:** left empty, it is worked out as 90% of (220 - average), rounded down and never below 0. The organizer can change the percent and base until the start, and type a handicap for anyone at any time. Finished games keep the handicap they were bowled with.
 - **Scoring:** people type the pins knocked down (0 to 300). The handicap is added and the higher total wins. A tie asks who won the roll-off; in round robin, Swiss and groups it is a draw.
-- **Formats:** every open format except heats and the leaderboard. Seeding can be random, as typed, or by average.
+- **Everyone bowls** (`format: 'score'`, the default on the Bowling tile): no pairs. Everyone is in round one on one score sheet and the scores decide. Either everyone stays in and the totals add up (`bowlKeep: 'all'`; a tie for first is settled by adding a round), or the top half moves on after each round (`'half'`; anyone tied at the line goes through). Late bowlers can be added while round one is open. A handicap change counts right away in rounds that aren't closed.
+- **Other formats:** one bowler against another, in every open format except heats. Seeding can be random, as typed, or by average.
 
 Code: `parseBowlers`, `handicapOf`, `setBowler` and the `bowl` branch of `resultFrom` in `server/tournaments.js`; `bowlForm` in `public/open.js`. Columns: `cups.hcp_base/hcp_pct`, `cup_entries.avg/hcp`, `cup_matches.a_pins/b_pins` (`a_score/b_score` hold the totals).
