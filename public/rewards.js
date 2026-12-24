@@ -128,6 +128,7 @@ function unlockText(u, cat) {
   if (u.points) return `${fmtN(u.points)} pts`;
   if (u.quest) return 'Quest set';
   if (u.goal) return 'Family goal';
+  if (u.rank) return `Reach ${u.rank}`;
   if (u.cup) return 'Win a tournament';
   if (u.streak) return `${u.streak}-day streak`;
   if (u.event) return (cat?.events || []).find((e) => e.id === u.event)?.name || 'Event';

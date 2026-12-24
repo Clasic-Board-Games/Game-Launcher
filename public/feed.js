@@ -1,4 +1,4 @@
-// Family feed (docs/TOURNAMENTS.md): good news only (cups, level-ups, gold badges, family records,
+// Family feed (docs/TOURNAMENTS.md): good news only (cups, level-ups, new rank tiers, gold badges, family records,
 // streaks, first wins) with six fixed reactions and no typing. Parents can hide a kid's posts or reactions.
 import { icon, cupSvg } from './cups.js';
 
@@ -8,7 +8,7 @@ export function initFeed(ctx) { C = ctx; }
 const REACT = {
   love: ['❤️', 'Love'], cheer: ['👏', 'Cheer'], fire: ['🔥', 'Fire'], ha: ['😂', 'Ha'], wow: ['😮', 'Wow'], gg: ['🤝', 'GG'],
 };
-const FILTERS = [['all', 'Everything', 'heart'], ['cups', 'Tournaments', 'trophy'], ['levels', 'Level-ups', 'star'], ['badges', 'Badges', 'shield'], ['records', 'High scores', 'bolt'], ['wins', 'Wins and streaks', 'check']];
+const FILTERS = [['all', 'Everything', 'heart'], ['cups', 'Tournaments', 'trophy'], ['levels', 'Level-ups', 'star'], ['ranks', 'New ranks', 'trophy'], ['badges', 'Badges', 'shield'], ['records', 'High scores', 'bolt'], ['wins', 'Wins and streaks', 'check']];
 const fmtN = (n) => Number(n || 0).toLocaleString('en-US');
 const esc = (v) => C.esc(v);
 
@@ -49,6 +49,10 @@ function body(p) {
       };
     case 'level':
       return { title: `${who} reached <b>level ${esc(d.level)}</b>`, sub: 'From playing games with the family', art: `<div class="fd-art level"><span class="fd-lv">${esc(d.level)}</span><span>LEVEL UP</span></div>` };
+    case 'rank': {
+      const pic = matchMedia('(prefers-reduced-motion: reduce)').matches ? d.still : d.icon;
+      return { title: `${who} reached <b>${esc(d.tier)}</b> in <b>${esc(d.game)}</b>`, sub: 'New rank', art: `<div class="fd-art rank"><img src="${esc(pic)}" alt="" width="132" height="132" loading="lazy"><span class="fd-big">${esc(d.tier)}</span></div>` };
+    }
     case 'badge':
       return { title: `${who} earned the gold <b>${esc(d.name)}</b> badge`, sub: 'Gold badge', art: `<div class="fd-art badge">${icon('shield', 44, '#B45309', 2)}<b>${esc(d.name)}</b></div>` };
     case 'record':
@@ -101,7 +105,7 @@ export async function pageFeed() {
     ${kids.kids.map((k) => `<div class="fd-kid">${C.av(k, 30)}<b class="spacer">${esc(k.name)}</b>
       <label class="check tiny"><input type="checkbox" data-change="kid" data-id="${k.id}" data-f="posts"${k.posts ? ' checked' : ''}>Posts</label>
       <label class="check tiny"><input type="checkbox" data-change="kid" data-id="${k.id}" data-f="reactions"${k.reactions ? ' checked' : ''}>Reactions</label></div>`).join('')}</div>` : '';
-  const list = () => (posts.length ? posts.map((p) => postHtml(p, d.canReact)).join('') : `<div class="card"><p class="muted" style="margin:0">${kind === 'all' ? 'Nothing yet. Play a game: level-ups, gold badges, records and cup wins show up here.' : 'Nothing here yet.'}</p></div>`);
+  const list = () => (posts.length ? posts.map((p) => postHtml(p, d.canReact)).join('') : `<div class="card"><p class="muted" style="margin:0">${kind === 'all' ? 'Nothing yet. Play a game: level-ups, new ranks, gold badges, records and cup wins show up here.' : 'Nothing here yet.'}</p></div>`);
   C.show(`<div class="section-head"><div><h1 style="font-size:36px">Family feed</h1><p class="muted" style="margin:4px 0 0">Good news from the family. Tap a reaction to cheer someone on.</p></div><nav class="cup-tabs" aria-label="Whose posts">${scopes}</nav></div>
     <div class="fd-cols">
       <nav class="fd-filters card" aria-label="Show">${filters}</nav>

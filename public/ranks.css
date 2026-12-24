@@ -53,3 +53,11 @@
 @media (prefers-reduced-motion: reduce) { .rk-moment, .rk-moment * { animation: none !important; transition: none !important; } }
 .rk-overall { width: 150px; }
 .rk-overall { text-align: center; }
+.rk-moment .rk-prize { color: #F5C46B; font-size: 14px; }
+.card-only .btn { justify-self: start; align-self: flex-start; margin-top: 4px; }
+/* Best badges from finished seasons (profile). */
+.rk-seasons { display: grid; gap: 16px; }
+.rk-seasons h3 { font-size: 17px; margin: 0 0 8px; }
+.rk-past { display: flex; flex-wrap: wrap; gap: 14px 20px; }
+.rk-past > div { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 104px; text-align: center; font-size: 14px; }
+.rk-past img { background: radial-gradient(circle, #1F2340 0 50%, transparent 72%); }

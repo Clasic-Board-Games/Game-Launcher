@@ -214,4 +214,22 @@ test('external game sync: tokens, settings, results, ratings', async (t) => {
   const everyone = await dadApi('GET', `/leaderboards/${GAME}/classic`);
   assert.deepEqual(everyone.body.map((r) => r.familyName).sort(), ['North', 'The Sync family']);
   assert.equal((await dadApi('GET', `/leaderboards/${GAME}/classic?scope=family`)).body.length, 1);
+
+  // A new tier pays its frame and Moon Points once, and goes in the family feed.
+  const put = (points) => srv.db.prepare('UPDATE rank_points SET points = ?, peak = ? WHERE user_id = ? AND key = ?').run(points, points, dadUser.id, GAME);
+  const ranked = async (matchId) => (await signedPost(srv.base, '/matches', { ...result, matchId })).body.ratings.find((r) => r.playerId === String(dadUser.id)).rank.change;
+  const rankPay = () => srv.db.prepare(`SELECT COALESCE(SUM(delta), 0) AS n FROM points_log WHERE user_id = ? AND reason = 'rank'`).get(dadUser.id).n;
+  srv.db.prepare('DELETE FROM rank_points WHERE key = ?').run('overall');
+  put(799);
+  assert.equal(await ranked('m-tier'), 'tier-up');
+  assert.equal(rankPay(), 100 + 250 + 500, 'Iron and Bronze are paid along with Silver');
+  put(799);
+  assert.equal(await ranked('m-tier-2'), 'tier-up');
+  assert.equal(rankPay(), 850, 'never twice');
+  const owned = (await dad('GET', '/progress/me')).owned;
+  assert.ok(owned.includes('frame:rank-silver') && !owned.includes('frame:rank-gold'));
+  assert.deepEqual((await dad('POST', '/progress/equip', { item: 'frame:rank-silver' })).look.frame, 'rank');
+  const { posts } = await dad('GET', '/feed?kind=ranks');
+  assert.deepEqual(posts.map((p) => [p.user.name, p.data.tier, p.data.game]), [['Dad', 'Silver', 'Skyline Syndicate']]);
+  assert.deepEqual(await dad('GET', '/ranks/season').then((x) => [typeof x.number, x.last]), ['number', null]);
 });

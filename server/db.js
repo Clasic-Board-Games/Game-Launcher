@@ -80,6 +80,20 @@ CREATE TABLE IF NOT EXISTS rank_points (
   updated_at INTEGER NOT NULL,
   PRIMARY KEY (user_id, key)
 );
+-- One row per ladder a player was placed on and played in a finished season: their best points in it, and
+-- their seat among the Masters when it ended.
+CREATE TABLE IF NOT EXISTS rank_seasons (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  key TEXT NOT NULL,
+  season INTEGER NOT NULL,
+  points INTEGER NOT NULL,
+  seat INTEGER,
+  PRIMARY KEY (user_id, key, season)
+);
+CREATE TABLE IF NOT EXISTS rank_season_now (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  season INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS skill_ratings (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   key TEXT NOT NULL,

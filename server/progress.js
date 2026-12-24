@@ -736,8 +736,29 @@ function createProgress({ db, games = new Map(), casino = null, timeZone = proce
     return reply[userId];
   }
 
+  /**
+   * Ranked tiers (docs/RANKS.md): pays each tier in the list once per player, ever, whichever game it came from.
+   * Returns { points, frame } for what was new (the best new tier's frame), or null. The rank screen shows it.
+   */
+  function awardTiers(userId, tiers) {
+    if (!tiers.length || !user(userId)) return null;
+    const won = tx(db, () => {
+      row(userId);
+      const fresh = K.RANK_REWARDS.filter((r) => tiers.includes(r.tier) && setFlag(userId, `rank-tier:${r.tier}`));
+      for (const r of fresh) {
+        addPoints(userId, r.points, 'rank', `Reached ${r.name}`);
+        giveItem(userId, r.item, 'rank', null);
+      }
+      return fresh;
+    });
+    if (!won.length) return null;
+    if (io) io.to(`user:${userId}`).emit('progress:update', { ...summary(userId), rewards: [], quiet: true });
+    const top = won[won.length - 1];
+    return { points: won.reduce((a, r) => a + r.points, 0), frame: { id: top.item, name: top.name, color: top.color }, frames: won.length };
+  }
+
   return {
-    router, recordMatch, recordCasinoRound, award, onMatch: (fn) => matchListeners.push(fn), summary, full, look, looks, lookFor, gameLook, publicProfile, equip, pin, buy, swapQuest, activeEvent, local,
+    router, recordMatch, awardTiers, recordCasinoRound, award, onMatch: (fn) => matchListeners.push(fn), summary, full, look, looks, lookFor, gameLook, publicProfile, equip, pin, buy, swapQuest, activeEvent, local,
     setIo: (x) => { io = x; },
     log,
   };

@@ -40,7 +40,7 @@ function signatureOk(header, rawBody, secret) {
   return crypto.timingSafeEqual(want, Buffer.from(m[2], 'hex'));
 }
 
-function createSyncApi({ getIo = () => null, db, games, tokens, casino = createCasino({ db }), progress = null, log = console, tvPlayer = () => null }) {
+function createSyncApi({ getIo = () => null, db, games, tokens, casino = createCasino({ db }), progress = null, feed = null, log = console, tvPlayer = () => null }) {
   const api = express.Router();
   const external = () => [...games.values()].filter((g) => g.manifest.kind === 'external');
 
@@ -216,10 +216,25 @@ function createSyncApi({ getIo = () => null, db, games, tokens, casino = createC
     next();
   }
 
+  // A new tier also goes in the family feed, and the first time in any game it pays a frame and Moon Points.
   function announceRanks(g, ratings) {
     const io = getIo();
-    if (!io) return;
-    for (const r of ratings) if (r.rank) io.to(`user:${r.playerId}`).emit('rank:update', { gameId: g.manifest.id, game: g.manifest.name, ...r.rank });
+    const { id, name } = g.manifest;
+    for (const r of ratings) {
+      if (!r.rank) continue;
+      const userId = Number(r.playerId);
+      const { after, change } = r.rank;
+      let reward = null;
+      try {
+        const reached = [after, ranks.rankOf(db, userId, skill.OVERALL)].flatMap(ranks.tiersUpTo);
+        reward = progress?.awardTiers(userId, reached) || null;
+        if (change === 'tier-up') {
+          feed?.post({ userId, kind: 'rank', ref: `rank:${userId}:${id}:${after.tier}:${ranks.currentSeason(db) ?? 1}`,
+            data: { gameId: id, game: name, tier: after.tier[0].toUpperCase() + after.tier.slice(1), icon: after.badge, still: after.still } });
+        }
+      } catch (e) { log.error('[sync] could not reward a rank', e); }
+      io?.to(`user:${userId}`).emit('rank:update', { gameId: id, game: name, ...r.rank, reward });
+    }
   }
 
   api.post('/matches', signed, (req, res) => {

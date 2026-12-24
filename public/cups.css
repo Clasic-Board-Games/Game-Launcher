@@ -251,6 +251,7 @@ body.cup-guest .view { padding-top: 20px; }
 .fd-art { border-radius: 16px; padding: 18px; display: flex; align-items: center; gap: 16px; color: #fff; }
 .fd-art.cup { background: radial-gradient(circle at 20% 0%, #2E3F6E, #1F2340 70%); flex-wrap: wrap; }
 .fd-art.level { background: linear-gradient(135deg, #7C3AED, #1F2340); flex-direction: column; gap: 2px; font-weight: 800; letter-spacing: .14em; font-size: 13px; }
+.fd-art.rank { background: radial-gradient(circle at 20% 50%, #2E3F6E, #1F2340 70%); padding: 8px 18px; }
 .fd-art.badge { background: linear-gradient(135deg, #FEF3C7, #F5C46B); color: #7C2D12; font-size: 18px; }
 .fd-art.record { background: linear-gradient(135deg, #0F766E, #134E4A); flex-direction: column; gap: 2px; font-weight: 800; letter-spacing: .14em; font-size: 13px; }
 .fd-art.streak { background: linear-gradient(135deg, #F97316, #B91C1C); }

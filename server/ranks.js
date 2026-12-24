@@ -7,6 +7,7 @@
 // OpenSkill (server/skill.js) keeps running underneath. It places new players and it still rates each
 // mode of a game (Classic, Quick...) on the game's own ladder pages.
 const skill = require('./skill');
+const { tx } = require('./db');
 
 const TIERS = [
   { id: 'iron', name: 'Iron', color: '#6B7079', textColor: '#FFFFFF' },
@@ -58,11 +59,11 @@ const unranked = (games = 0) => ({
   icon: null, badge: null, still: null, placement: { played: Math.min(games, PLACEMENT_GAMES), of: PLACEMENT_GAMES },
 });
 
-/** Points for finishing `place` (1 = first) of `n`, when everyone has the same rank. */
+/** Points for finishing `place` (1 = first) of `n`, when everyone has the same rank. Only last place loses. */
 function basePoints(n, place) {
-  if (n === 2) return place === 1 ? 22 : -15;
-  if (n === 4) return [25, 8, -6, -15][place - 1];
-  return Math.round(25 - 40 * ((place - 1) / (n - 1)) ** 0.8);
+  if (place === n) return -15;
+  if (n === 2) return 22;
+  return Math.max(2, Math.round(25 - 30 * ((place - 1) / (n - 1)) ** 0.8));
 }
 
 /** Where an OpenSkill rating (1200 = brand new) lands on the ladder. */
@@ -149,6 +150,64 @@ function changeOf(before, after) {
   return after.level < before.level ? 'level-up' : 'level-down';
 }
 
+// ---- Seasons: every 3 months, on the site's calendar (January, April, July, October) ----
+// Season 1 is everything up to the end of March 2027, so the ladder's first season isn't cut short.
+const timeZone = process.env.CASINO_TIME_ZONE || process.env.TZ || 'America/Denver';
+let fmt;
+try { fmt = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: 'numeric' }); }
+catch { fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'UTC', year: 'numeric', month: 'numeric' }); }
+/** The season number at a time. */
+function seasonAt(ms = Date.now()) {
+  const p = Object.fromEntries(fmt.formatToParts(new Date(ms)).map((x) => [x.type, Number(x.value)]));
+  return Math.max(1, (p.year - 2027) * 4 + Math.floor((p.month - 1) / 3) + 1);
+}
+/** The last day of a season, 'YYYY-MM-DD'. */
+const seasonEnds = (n) => new Date(Date.UTC(2027, n * 3, 0)).toISOString().slice(0, 10);
+const currentSeason = (db) => db.prepare('SELECT season FROM rank_season_now').get()?.season ?? null;
+
+/** Where a new season starts you: one tier down at the same level. Master and better start at Diamond 1. */
+const softReset = (points) => (points >= MASTER ? MASTER - PER_LEVEL : Math.max(0, points - PER_TIER));
+
+/**
+ * Start the new season if the calendar says so: keep everyone's best badge from the one that ended, then
+ * move every ladder position down a tier. Safe to call any time. Returns the season that just started, or null.
+ */
+function rollSeason(db, now = Date.now()) {
+  const target = seasonAt(now);
+  if ((currentSeason(db) ?? 0) >= target) return null;
+  return tx(db, () => {
+    const from = currentSeason(db);
+    db.prepare('INSERT INTO rank_season_now (id, season) VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET season = excluded.season').run(target);
+    if (from == null) return null; // the first start with seasons: nothing has ended yet
+    const keep = db.prepare('INSERT OR IGNORE INTO rank_seasons (user_id, key, season, points, seat) VALUES (?, ?, ?, ?, ?)');
+    const move = db.prepare('UPDATE rank_points SET points = ?, peak = ? WHERE user_id = ? AND key = ?');
+    const rows = db.prepare('SELECT * FROM rank_points WHERE points IS NOT NULL').all();
+    const seats = new Map([...new Set(rows.map((r) => r.key))].map((key) => [key, masterSeats(db, key)]));
+    for (const r of rows) {
+      if (seasonAt(r.updated_at) >= from) keep.run(r.user_id, r.key, from, Math.max(r.points, r.peak ?? 0), seats.get(r.key).get(r.user_id) || null);
+      let points = r.points;
+      for (let s = from; s < target; s++) points = softReset(points); // more than one if the server was off
+      move.run(points, points, r.user_id, r.key);
+    }
+    return target;
+  });
+}
+
+/** A player's best badges from finished seasons, newest first: [{ season, overall, games: [{ gameId, rank }] }]. */
+function pastSeasons(db, userId) {
+  const out = new Map();
+  for (const r of db.prepare('SELECT * FROM rank_seasons WHERE user_id = ? ORDER BY season DESC, points DESC').all(userId)) {
+    if (!out.has(r.season)) out.set(r.season, { season: r.season, overall: null, games: [] });
+    const rank = badgeFor(r.points, r.seat);
+    if (r.key === skill.OVERALL) out.get(r.season).overall = rank;
+    else out.get(r.season).games.push({ gameId: r.key, rank });
+  }
+  return [...out.values()];
+}
+
+/** Every tier up to and including this badge's, lowest first (what the tier rewards are paid on). */
+const tiersUpTo = (badge) => (badge?.placed ? ORDER.slice(0, ORDER.indexOf(badge.tier) + 1) : []);
+
 /** The overall ladder's board rows get each player's badge; best first. */
 function overallBoard(db, familyId = null, limit = 100) {
   const ranks = ranksOn(db, skill.OVERALL);
@@ -173,4 +232,5 @@ function seed(db, games) {
   }
 }
 
-module.exports = { TIERS, TOP, MASTER, PLACEMENT_GAMES, usesRanks, badgeFor, unranked, basePoints, pointsFromRating, rankOf, ranksOn, applyMatch, overallBoard, seed };
+module.exports = { TIERS, TOP, MASTER, PLACEMENT_GAMES, usesRanks, badgeFor, unranked, basePoints, pointsFromRating, rankOf, ranksOn, applyMatch, overallBoard, seed,
+  seasonAt, seasonEnds, currentSeason, rollSeason, pastSeasons, tiersUpTo };
