@@ -19,6 +19,9 @@
 .cup-avs { display: inline-flex; }
 .cup-avs > span { margin-left: -8px; border-radius: 999px; box-shadow: 0 0 0 2px #fff; display: inline-flex; }
 .cup-avs > span:first-child { margin-left: 0; }
+/* A team: its players' pictures, overlapping. */
+.cup-team { display: inline-flex; flex: none; }
+.cup-team > * + * { margin-left: var(--gap, -10px); box-shadow: 0 0 0 2px #fff; }
 .cup-avs.big { flex-wrap: wrap; gap: 18px; }
 .cup-avs.big > span { margin: 0; box-shadow: none; flex-direction: column; align-items: center; gap: 6px; color: #fff; font-size: 18px; }
 

@@ -13,6 +13,9 @@ the after-game moment), `public/ranks/` (pictures).
 - **What counts.** Ranked games with two or more people. Bots, guests and casual games never count.
 - **Only last place loses.** With even players: 2 players +22 / −15; 3 players +25 / +8 / −15; 4 players
   +25 / +13 / +3 / −15; bigger tables follow the same curve. Ties share. People who left early are last. Up to 10 points more or less for how strong the others are.
+- **Team games** (`"teams"` in the manifest, like Chalkline). Your rank is your own, whoever you partner with. A 2v2
+  counts as two sides: both partners get +22 or both get −15, moved up to 10 by the gap between the two teams' average
+  ranks. Leaving early is a loss even if your team goes on to win. People have to be on both teams.
 - **Losing** can cost a level, never a tier.
 - **New players** get a badge after 3 ranked games, Gold 4 at most.
 - **Grandmaster and Challenger are seats.** The best 3 Masters on a ladder are Challenger, the next 5

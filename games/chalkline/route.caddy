@@ -1,0 +1,5 @@
+# Chalkline: https://<site>/play/chalkline/ goes to its container, prefix stripped.
+redir /play/chalkline /play/chalkline/ 308
+handle_path /play/chalkline/* {
+	reverse_proxy chalkline:2567
+}

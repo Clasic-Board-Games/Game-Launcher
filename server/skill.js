@@ -7,21 +7,37 @@ const { rate, rating, ordinal } = require('openskill');
 const OVERALL = 'overall';
 const display = (r) => Math.round(1200 + 40 * ordinal(r));
 
+/** The entries grouped by team, as lists of indexes, or null when this isn't a team game. */
+function teamsOf(entries) {
+  if (!entries.every((e) => Number.isInteger(e.team))) return null;
+  const map = new Map();
+  entries.forEach((e, i) => { if (!map.has(e.team)) map.set(e.team, []); map.get(e.team).push(i); });
+  return [...map.values()];
+}
+
 function get(db, userId, key) {
   return db.prepare('SELECT * FROM skill_ratings WHERE user_id = ? AND key = ?').get(userId, key) || null;
 }
 
 /**
  * Rate one finished match on one key. `entries` is [{ userId, place }] for the
- * humans only (place 1 = winner, ties share a place). Needs at least two people;
- * returns [] otherwise. Call inside a transaction. Returns [{ userId, before, after }].
+ * humans only (place 1 = winner, ties share a place). In a team game every entry also
+ * has a `team` and partners are rated together. Needs at least two people (or teams with
+ * people in them); returns [] otherwise. Call inside a transaction. Returns [{ userId, before, after }].
  */
 function rateMatch(db, key, entries) {
   if (entries.length < 2) return [];
+  const teams = teamsOf(entries);
+  if (teams && teams.length < 2) return [];
   const now = Date.now();
   const rows = entries.map((e) => get(db, e.userId, key));
   const before = rows.map((r) => (r ? { mu: r.mu, sigma: r.sigma } : rating()));
-  const after = rate(before.map((r) => [r]), { rank: entries.map((e) => e.place) }).map((t) => t[0]);
+  const sides = teams || entries.map((_, i) => [i]);
+  const rated = rate(sides.map((side) => side.map((i) => before[i])), { rank: sides.map((side) => Math.min(...side.map((i) => entries[i].place))) });
+  const after = [];
+  sides.forEach((side, s) => side.forEach((i, k) => { after[i] = rated[s][k]; }));
+  // Someone who left early gains nothing from the partner (or computer) who finished the win.
+  if (teams) for (const side of teams) for (const i of side) if (entries[i].leftEarly && display(after[i]) > display(before[i])) after[i] = before[i];
   const best = Math.min(...entries.map((e) => e.place));
   const upsert = db.prepare(`INSERT INTO skill_ratings (user_id, key, mu, sigma, games, wins, losses, updated_at)
     VALUES (?, ?, ?, ?, 1, ?, ?, ?)
@@ -55,4 +71,4 @@ function board(db, key, familyId = null, limit = 100) {
 /** A family's score on any board is the average of its best TOP_N players, so big families don't win on headcount. */
 const TOP_N = 3;
 
-module.exports = { OVERALL, TOP_N, display, rateMatch, summary, board, START: display(rating()) };
+module.exports = { OVERALL, TOP_N, display, teamsOf, rateMatch, summary, board, START: display(rating()) };

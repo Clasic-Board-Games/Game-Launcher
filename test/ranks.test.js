@@ -145,3 +145,29 @@ test('a new season drops everyone one tier and keeps their best badge', () => {
   assert.deepEqual(ranks.pastSeasons(db, ids[4]), []);
   assert.deepEqual(ranks.pastSeasons(db, ids[0]).map((s) => s.season), [2, 1]);
 });
+
+test('team games: partners move together, by how strong each team is on average', () => {
+  const { ids, put, play, db } = setup(4);
+  // Rank gaps inside a team don't matter, only the two averages (here equal).
+  [1500, 500, 1100, 900].forEach((p, i) => put(ids[i], p, 0));
+  const match = (places, extra = {}) => ranks.applyMatch(db, 'g', ids.map((userId, i) => ({ userId, place: places[i], team: i < 2 ? 0 : 1, ...extra[i] })));
+  assert.deepEqual(match([1, 1, 2, 2]).map((x) => x.delta), [22, 22, -15, -15]);
+  // An underdog team gains more and the favourites lose more.
+  [500, 700, 1100, 900].forEach((p, i) => put(ids[i], p, 0));
+  assert.deepEqual(match([1, 1, 2, 2]).map((x) => x.delta), [26, 26, -19, -19]);
+  // Leaving is a loss even when your team goes on to win.
+  ids.forEach((id) => put(id, 1000, 0));
+  assert.deepEqual(match([1, 3, 2, 2], { 1: { leftEarly: true } }).map((x) => x.delta), [22, -15, -15, -15]);
+  // One team against computers: nobody to play against.
+  assert.deepEqual(ranks.applyMatch(db, 'g', [{ userId: ids[0], place: 1, team: 0 }, { userId: ids[1], place: 1, team: 0 }]), []);
+  void play;
+});
+
+test('team games: OpenSkill rates partners as a team', () => {
+  const { db, ids } = setup(4);
+  const e = ids.map((userId, i) => ({ userId, place: i < 2 ? 1 : 2, team: i < 2 ? 0 : 1 }));
+  const [a, b, c, d] = skill.rateMatch(db, 'g:doubles', e);
+  assert.ok(a.after > a.before && a.after === b.after && c.after === d.after && c.after < a.after);
+  assert.deepEqual([skill.summary(db, ids[1], 'g:doubles').wins, skill.summary(db, ids[2], 'g:doubles').losses], [1, 1]);
+  assert.deepEqual(skill.rateMatch(db, 'g:doubles', e.slice(0, 2)), []);
+});

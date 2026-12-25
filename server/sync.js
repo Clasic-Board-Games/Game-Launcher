@@ -40,7 +40,7 @@ function signatureOk(header, rawBody, secret) {
   return crypto.timingSafeEqual(want, Buffer.from(m[2], 'hex'));
 }
 
-function createSyncApi({ getIo = () => null, db, games, tokens, casino = createCasino({ db }), progress = null, feed = null, log = console, tvPlayer = () => null }) {
+function createSyncApi({ getIo = () => null, db, games, tokens, casino = createCasino({ db }), progress = null, feed = null, log = console, tvPlayer = () => null, cupMatch = () => null }) {
   const api = express.Router();
   const external = () => [...games.values()].filter((g) => g.manifest.kind === 'external');
 
@@ -265,12 +265,17 @@ function createSyncApi({ getIo = () => null, db, games, tokens, casino = createC
     // player's own stats and ranks count wherever they played.
     const familyId = humans[0]?.user.family_id ?? null;
 
+    // Team games ("teams" in the manifest) say which team each seat is on.
+    const teamOf = (s) => (g.manifest.teams && Number.isInteger(s.team) && s.team >= 0 && s.team < 16 ? s.team : null);
+    if (g.manifest.teams && r.ranked && r.seats.some((s) => teamOf(s) == null)) return bad(res, 'Every seat in a ranked team game needs its team.', 422);
     // Rating order: people who left early count as last.
     const lastPlace = Math.max(0, ...humans.map((h) => h.place)) + 1;
     // Guest passes (docs/COUCH.md) play, but never count on ladders.
-    const rated = humans.filter((h) => h.user.role !== 'guest').map((h) => ({ userId: h.user.id, place: h.seat.leftEarly ? lastPlace : h.place }));
+    const rated = humans.filter((h) => h.user.role !== 'guest').map((h) => ({ userId: h.user.id, place: h.seat.leftEarly ? lastPlace : h.place,
+      ...(teamOf(h.seat) != null ? { team: teamOf(h.seat), leftEarly: !!h.seat.leftEarly } : {}) }));
     const bestPlace = Math.min(...humans.map((h) => h.place));
-    const rateIt = !!r.ranked && rated.length >= 2;
+    // Two people on the same team against computers isn't a ranked game: nobody was playing against them.
+    const rateIt = !!r.ranked && rated.length >= 2 && (!g.manifest.teams || new Set(rated.map((x) => x.team)).size >= 2);
     const endedAt = Date.parse(r.endedAt) || Date.now();
     const startedAt = Date.parse(r.startedAt) || endedAt;
 
@@ -295,7 +300,7 @@ function createSyncApi({ getIo = () => null, db, games, tokens, casino = createC
         const summary = {
           matchId: r.matchId, ladder: r.ranked ? r.ladder : null, text: r.endReason ? String(r.endReason).slice(0, 200) : undefined,
           tableName: r.tableName, rounds: r.rounds,
-          seats: r.seats.map((s) => ({ seat: s.seat, playerId: s.playerId ?? null, name: s.displayName, bot: !!s.bot, botLevel: s.botLevel ?? null, place: s.place, finalCash: s.finalCash })),
+          seats: r.seats.map((s) => ({ seat: s.seat, playerId: s.playerId ?? null, name: s.displayName, bot: !!s.bot, botLevel: s.botLevel ?? null, place: s.place, finalCash: s.finalCash, ...(teamOf(s) != null ? { team: s.team } : {}) })),
         };
         const m = db.prepare(`INSERT INTO matches (family_id, game_id, room_code, ranked, options, summary, started_at, ended_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
           .run(familyId, id, null, rateIt ? 1 : 0, JSON.stringify(r.rules || {}), JSON.stringify(summary), startedAt, endedAt);
@@ -342,6 +347,8 @@ function createSyncApi({ getIo = () => null, db, games, tokens, casino = createC
       try {
         const got = progress.recordMatch({
           gameId: id, ref: key, startedAt, endedAt,
+          // The cup match a team game was played for (tournaments.js); everyone else's cups are matched by who played.
+          cupMatch: g.manifest.teams && /^\d+$/.test(String(r.cupMatch ?? '')) ? Number(r.cupMatch) : null,
           players: humans.filter((h) => h.user.role !== 'guest').map((h) => ({ userId: h.user.id, place: h.place, leftEarly: !!h.seat.leftEarly, bots: r.seats.filter((s) => s.bot).length })),
         });
         xp = Object.entries(got).map(([uid, v]) => ({ playerId: String(uid), gained: v.gained, level: v.level, levelsReached: v.levelsReached, breakdown: v.breakdown }));
@@ -354,6 +361,14 @@ function createSyncApi({ getIo = () => null, db, games, tokens, casino = createC
       return res.status(201).json(full);
     }
     res.status(201).json(reply);
+  });
+
+  // A team game asks who plays in a cup match, and for the bracket to show around it (docs/LAUNCHER_SYNC.md "Team cups").
+  api.post('/cup-match', signed, (req, res) => {
+    const id = String(req.body?.matchId ?? '');
+    const out = /^\d{1,15}$/.test(id) ? cupMatch(req.game.manifest.id, Number(id)) : null;
+    if (!out) return bad(res, 'That cup match isn’t for this game.', 404);
+    res.json(out);
   });
 
   api.post('/reports', signed, (req, res) => {

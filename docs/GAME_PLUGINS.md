@@ -59,6 +59,11 @@ sockets or accounts.
     "position": "center 38%",      // optional CSS background-position for the crop (cards are about 2:1)
     "colors": ["#1D4ED8", "#B91C1C", "#15803D"]   // stripes shown while the image loads, or when there is none
   },
+  // Optional. A game played in fixed teams: see "Team games" in LAUNCHER_SYNC.md.
+  // "teams": { "size": 2 },
+  // Optional. "portrait" for a game held upright on a phone; the rest turn sideways in full screen.
+  // "phone": "portrait",
+
   "server": "server.js",           // default
   "client": "client/index.html",   // default; the whole client/ folder is served
 

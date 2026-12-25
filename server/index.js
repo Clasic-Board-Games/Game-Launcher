@@ -74,7 +74,8 @@ function createApp({
   // The sync API external games call (player tokens, settings, stats, results). See docs/LAUNCHER_SYNC.md.
   // Couch play (TVs, guest passes, the What's next? vote): docs/COUCH.md. Made once sockets exist, below.
   let couch = null;
-  app.use('/api/v1', createSyncApi({ db, games, tokens, casino, progress, feed, log, getIo: () => io, tvPlayer: (sub) => couch?.tvPlayer(sub) || null }));
+  app.use('/api/v1', createSyncApi({ db, games, tokens, casino, progress, feed, log, getIo: () => io, tvPlayer: (sub) => couch?.tvPlayer(sub) || null,
+    cupMatch: (gameId, matchId) => tournaments.forGame(gameId, matchId) }));
   // Auto-update: the updater container asks who is playing and reports updates here
   // (internal network only, UPDATER_SECRET). See docs/AUTO_UPDATE.md.
   let io = null;

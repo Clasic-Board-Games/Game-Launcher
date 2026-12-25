@@ -914,11 +914,14 @@ async function pagePlayExternal(id) {
   const scanned = new URLSearchParams(location.search).get('scan') === '1';
   // ?watch=<table> (Watch button): open a friend's table from a spectator seat, if they allow it.
   const watch = join ? null : new URLSearchParams(location.search).get('watch');
-  if (join || watch) history.replaceState(history.state, '', location.pathname);
+  // ?cup=<match> (Play now in a team cup): the game opens the table for that cup match.
+  const cup = new URLSearchParams(location.search).get('cup');
+  if (join || watch || cup) history.replaceState(history.state, '', location.pathname);
   let url;
   try {
     ({ url } = await api('POST', `/games/${g.id}/launch`, watch ? { watch } : undefined));
     if (join) url += `&join=${encodeURIComponent(join)}${scanned ? '&quiet=1' : ''}`;
+    else if (cup && !watch) url += `&cup=${encodeURIComponent(cup)}`;
   } catch (e) {
     show(`<div class="card stack" style="max-width:520px"><h2>Can't open ${esc(g.name)}</h2><p class="muted" style="margin:0">${esc(e.message)}</p><a class="btn primary" href="/game/${esc(g.id)}" style="align-self:flex-start">Back</a></div>`);
     return;
@@ -951,7 +954,7 @@ function isPhone() {
 async function enterPhoneFullscreen() {
   const stage = document.getElementById('gameStage');
   try { if (!document.fullscreenElement && stage?.requestFullscreen) await stage.requestFullscreen({ navigationUI: 'hide' }); } catch { /* not allowed (iPhone Safari) */ }
-  try { await screen.orientation?.lock?.('landscape'); } catch { /* only works in full screen, on some phones */ }
+  try { await screen.orientation?.lock?.(S.playingGame?.phone === 'portrait' ? 'portrait' : 'landscape'); } catch { /* only works in full screen, on some phones */ }
 }
 
 function setupPhonePlay() {

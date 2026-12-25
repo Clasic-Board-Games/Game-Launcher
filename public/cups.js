@@ -125,7 +125,8 @@ export function attachCupsSocket(s) {
 }
 
 // ---- Pieces ----
-const person = (p, size = 28) => (p ? C.av({ id: p.userId, name: p.name, color: p.color }, size) : '');
+const person = (p, size = 28) => (!p ? '' : p.team ? `<span class="cup-team" style="--gap:${Math.round(size * -0.38)}px">${p.team.map((x) => C.av({ id: x.userId, name: x.name, color: x.color }, size)).join('')}</span>`
+  : C.av({ id: p.userId, name: p.name, color: p.color }, size));
 const chip = (text, cls = '', ic = '') => `<span class="cup-chip ${cls}">${ic ? icon(ic, 13, 'currentColor', 2.6) : ''}${text}</span>`;
 function gameTile(c, size = 54) {
   if (c.mode === 'open') return openTile(c, size);
@@ -136,9 +137,10 @@ function gameTile(c, size = 54) {
 function avStack(list, size = 28) {
   return `<span class="cup-avs">${list.map((p) => `<span>${person(p, size)}</span>`).join('')}</span>`;
 }
-function prizeRows(p, format) {
+function prizeRows(p, format, team = 1) {
+  const each = team > 1 ? ' each' : '';
   const rows = [[3, 'Champion', 'Gold Cup', p.first], [2, 'Runner-up', 'Silver Cup', p.second], [1, format === 'single' ? 'Semifinalists' : 'Third', 'Bronze Cup', p.third]];
-  return rows.map(([t, a, b, pts]) => `<div class="cup-prize">${cupSvg(t, 34)}<div><b>${a}</b><div class="tiny muted">${b}</div></div><span class="cup-pts">${icon('moon', 14, '#B45309', 2.4)}+${fmtN(pts)}</span></div>`).join('')
+  return rows.map(([t, a, b, pts]) => `<div class="cup-prize">${cupSvg(t, 34)}<div><b>${a}</b><div class="tiny muted">${b}</div></div><span class="cup-pts">${icon('moon', 14, '#B45309', 2.4)}+${fmtN(pts)}${each}</span></div>`).join('')
     + `<div class="cup-prize every">${icon('gift', 22, '#0F766E')}<div><b>Everyone who plays</b><div class="tiny muted">+${fmtN(p.everyone)} Moon Points and +${fmtN(p.xp)} XP</div></div></div>`;
 }
 function statusChip(c) {
@@ -177,7 +179,7 @@ export async function pageCups() {
   const feat = featured ? `<section class="cup-feature">
       <div class="cup-feature-art" style="--c:${esc((featured.gameColors || ['#0E7490'])[0])}">${gameTile(featured, 64)}<span>${modeChip(featured)}</span><h2>${esc(featured.name)}</h2><div class="small">${esc(featured.gameName)}${featured.startsAt ? ` · ${esc(when(featured.startsAt))}` : ''}</div></div>
       <div class="cup-feature-body">
-        <div class="row" style="gap:6px">${chip(FORMAT[featured.format], '', 'map')}${chip(`${featured.size} players`, '', 'users')}${featured.mode === 'online' ? chip(featured.seeding === 'rank' ? `Seeded by ${esc(featured.gameName)} rank` : featured.seeding === 'random' ? 'Random seeds' : 'Organizer seeds', '', 'star') : ''}${chip(featured.access === 'relatives' ? 'Family + relatives' : 'Family only', '', 'heart')}</div>
+        <div class="row" style="gap:6px">${chip(FORMAT[featured.format], '', 'map')}${chip(`${featured.size} players`, '', 'users')}${featured.mode === 'online' ? chip(featured.teamSize > 1 ? `Even teams of ${featured.teamSize}` : featured.seeding === 'rank' ? `Seeded by ${esc(featured.gameName)} rank` : featured.seeding === 'random' ? 'Random seeds' : 'Organizer seeds', '', 'star') : ''}${chip(featured.access === 'relatives' ? 'Family + relatives' : 'Family only', '', 'heart')}</div>
         <div class="cup-stats">
           <div><span class="label">${featured.startsAt ? 'STARTS IN' : 'STARTS'}</span><b>${featured.startsAt ? `<span data-until="${featured.startsAt}">${span(featured.startsAt - serverNow())}</span>` : 'When the organizer says go'}</b></div>
           <div><span class="label">SPOTS</span><b>${featured.count} of ${featured.size}</b><span class="cup-bar"><span style="width:${Math.round((100 * featured.count) / featured.size)}%"></span></span></div>
@@ -224,7 +226,7 @@ export async function pageCupNew() {
       <div class="cup-create-main">
         ${sec(1, 'Where are you playing?', `<div class="cup-grid2">${opt('mode', 'online', 'Online, in the launcher', 'Pick a launcher game. Each match is played at a table in that game, and the game reports who won.', true, 'play')}${opt('mode', 'table', 'At the table, in person', 'Any game you own. Players check in on their phones and report results there.', false, 'users')}</div>`)}
         ${sec(2, 'Game and name', `<div class="cup-grid3">
-          <span data-only="online">${fld('GAME', `<select name="gameId" class="cup-input">${games.map((g) => `<option value="${esc(g.id)}" data-score="${g.score ? 1 : 0}">${esc(g.name)}</option>`).join('')}</select>`)}</span>
+          <span data-only="online">${fld('GAME', `<select name="gameId" class="cup-input">${games.map((g) => `<option value="${esc(g.id)}" data-score="${g.score ? 1 : 0}" data-team="${g.team || 1}">${esc(g.name)}</option>`).join('')}</select>`)}</span>
           <span data-only="table" hidden>${fld('GAME YOU ARE PLAYING', '<input class="cup-input" name="gameName" maxlength="60" placeholder="Checkers, Spades, Dominoes…">')}</span>
           ${fld('NAME', '<input class="cup-input" name="name" maxlength="60" placeholder="Weekend Cup">')}
           <span data-only="online">${fld('MATCHES', `<select name="bestOf" class="cup-input"><option value="1">Best of 1</option><option value="3">Best of 3</option></select>`)}</span>
@@ -235,9 +237,10 @@ export async function pageCupNew() {
         ${sec(4, 'Players and seeding', `<div class="cup-grid4">
           ${fld('SPOTS', `<select name="size" class="cup-input">${[4, 6, 8, 12, 16, 24, 32].map((n) => `<option value="${n}"${n === 8 ? ' selected' : ''}>${n} players</option>`).join('')}</select>`)}
           ${fld('WHO CAN JOIN', '<select name="access" class="cup-input"><option value="relatives">Family + relatives</option><option value="family">Our family only</option></select>')}
-          ${fld('SEEDING', '<select name="seeding" class="cup-input"><option value="rank">By the game’s rank</option><option value="random">Random</option><option value="manual">I’ll set them</option></select>')}
+          <span data-solo>${fld('SEEDING', '<select name="seeding" class="cup-input"><option value="rank">By the game’s rank</option><option value="random">Random</option><option value="manual">I’ll set them</option></select>')}</span>
           <span data-show="score" hidden>${fld('ROUNDS', `<select name="scoreRounds" class="cup-input">${[1, 2, 3, 4, 5].map((n) => `<option${n === 3 ? ' selected' : ''}>${n}</option>`).join('')}</select>`)}</span>
-        </div>`)}
+        </div>
+        <p class="cup-note" data-team-note hidden>This one is played in teams. Everyone signs up on their own, and when the cup starts the teams are drawn by rank, highest with lowest, so they come out even. With an odd number, one player gets a computer partner. Prizes go to everyone on the team.</p>`)}
         ${sec(5, 'Schedule', `<div data-only="online"><div class="cup-grid4">${[[1, 'All at once', 'Everyone online together. 1 hour a match.', 'bolt'], [4, 'Evening', 'Play each match within 4 hours.', 'clock'], [24, 'Weekend rounds', 'Each match within a day. Play when it suits you.', 'map'], [48, 'Slow', 'Each match within 2 days.', 'clock']].map(([h, t, s, ic]) => opt('matchHours', h, t, s, h === 24, ic)).join('')}</div>
             <div class="cup-grid3" style="margin-top:10px">${fld('STARTS', '<input class="cup-input" type="datetime-local" name="startsAt">')}${fld('FINAL', '<select name="finalBestOf" class="cup-input"><option value="1">Best of 1</option><option value="3">Best of 3</option></select>')}</div>
             <p class="cup-note">No start time: you start it yourself. When a match window closes, a player who never showed up loses that match. If neither showed, the higher seed goes through. You can always add time.</p></div>
@@ -273,7 +276,10 @@ export async function pageCupNew() {
     const noScore = mode === 'online' && sel && sel.dataset.score !== '1';
     form.querySelector('[data-score-note]').hidden = !(noScore && format === 'score');
     const size = Number(form.size.value);
-    const pool = Number(form.first.value) + Number(form.second.value) + Number(form.third.value) * (format === 'single' ? 2 : 1) + Number(form.everyone.value) * size;
+    const team = mode === 'online' ? Number(sel?.dataset.team) || 1 : 1;
+    form.querySelector('[data-team-note]').hidden = team < 2;
+    form.querySelector('[data-solo]').hidden = team > 1;
+    const pool = (Number(form.first.value) + Number(form.second.value) + Number(form.third.value) * (format === 'single' ? 2 : 1)) * team + Number(form.everyone.value) * size;
     document.getElementById('cupPool').textContent = `These prizes need up to ${fmtN(pool)}.`;
   };
   form.addEventListener('input', sync);
@@ -408,12 +414,14 @@ function renderCup(v) {
   const guest = !C.S.me;
   document.body.classList.toggle('cup-guest', guest);
   const header = `<div class="cup-head-row">${gameTile(v, 54)}<div class="spacer" style="min-width:0"><div class="row" style="gap:10px"><h1 style="font-size:30px">${esc(v.name)}</h1>${modeChip(v)}${statusChip(v)}${v.paused ? chip('Paused', 'warn', 'pause') : ''}</div>
-      <div class="small muted" style="font-weight:700">${[v.gameName, FORMAT[v.format], `${v.entries.filter((e) => e.status === 'in').length} players`, v.placeName, v.organizer ? `organizer ${v.organizer.name}` : null].filter(Boolean).map(esc).join(' · ')}</div></div>
+      <div class="small muted" style="font-weight:700">${[v.gameName, FORMAT[v.format], countText(v), v.placeName, v.organizer ? `organizer ${v.organizer.name}` : null].filter(Boolean).map(esc).join(' · ')}</div></div>
       <div class="row" style="gap:8px">${v.mode === 'table' && v.canManage && v.status !== 'done' ? `<a class="btn sm dark" href="/cups/${v.id}/desk">${icon('users', 16)}Event desk</a><a class="btn sm soft" href="/cups/${v.id}/tv">${icon('tv', 16)}TV mode</a>` : ''}${guest ? '' : '<a class="btn sm soft" href="/cups">All cups</a>'}</div></div>`;
   const body = v.status === 'signup' ? signupHtml(v) : v.status === 'cancelled' ? '<div class="card"><h2>This cup was cancelled</h2><p class="muted">Nothing was paid out, and its prize points went back to the family budget.</p></div>' : runningHtml(v);
   C.show(`${guest ? `<div class="cup-guest-top">${icon('trophy', 18, '#F5C46B')} Guest pass</div>` : ''}${header}${v.status === 'done' ? championHtml(v) : ''}${body}`, handlersFor(v));
 }
 
+/** "8 players", or "4 teams" once a team cup is drawn. */
+const countText = (v) => { const n = v.entries.filter((e) => e.status === 'in').length; return `${n} ${v.teamSize > 1 && v.status !== 'signup' ? 'teams' : 'players'}`; };
 function signupHtml(v) {
   const ins = v.entries.filter((e) => e.status === 'in');
   const alts = v.entries.filter((e) => e.status === 'alternate');
@@ -436,10 +444,11 @@ function signupHtml(v) {
       </div>
       ${v.canManage ? `<div class="card row" style="justify-content:space-between"><div><b>Ready?</b><div class="small muted">${v.mode === 'online' ? (v.startsAt ? `Starts by itself ${esc(when(v.startsAt))}, or start it now.` : 'Start it when everyone is in.') : 'Only people who checked in play. Everyone else becomes an alternate.'}</div></div>
         <div class="row"><button class="btn link danger" data-act="cancel">Cancel cup</button><button class="btn amber" data-act="start">${icon('play', 18)}${startText}</button></div></div>` : ''}
-    </div><aside class="cup-side stack">${code}${aboutHtml(v)}<div class="card"><h2 style="font-size:17px">Prizes</h2><div class="stack" style="gap:10px;margin-top:10px">${prizeRows(v.prizes, v.format)}</div></div></aside></div>`;
+    </div><aside class="cup-side stack">${code}${aboutHtml(v)}<div class="card"><h2 style="font-size:17px">Prizes</h2><div class="stack" style="gap:10px;margin-top:10px">${prizeRows(v.prizes, v.format, v.teamSize)}</div></div></aside></div>`;
 }
 function aboutHtml(v) {
   const lines = v.mode === 'online' ? [
+    ...(v.teamSize > 1 ? [['users', v.status === 'signup' ? `Sign up on your own. When it starts, teams of ${v.teamSize} are drawn by rank, highest with lowest, so they come out even.` : 'Teams were drawn by rank, highest with lowest. A computer plays for anyone who isn’t there.']] : []),
     ['bolt', 'The game reports the winner the moment it ends. No typing scores.'],
     ['clock', `Each match has ${hoursText(v.matchHours)} to be played. When it closes, whoever showed up goes through.`],
     ['shield', 'The organizer can add time or settle a match.'],
@@ -464,13 +473,14 @@ function myMatchHtml(v) {
   const meA = m.a?.entryId === v.me.entryId;
   const me = meA ? m.a : m.b; const opp = meA ? m.b : m.a;
   if (!opp || m.status === 'pending') return `<div class="cup-mine"><div class="label gold">YOUR NEXT MATCH</div><p style="margin:6px 0 0">Waiting for the match before to finish${m.notBefore ? `. Opens ${esc(whenShort(m.notBefore))}` : ''}.</p></div>`;
-  const faces = `<div class="cup-vs"><div>${person(me, 64)}<b>You</b><span class="tiny">Seed ${me.seed ?? ''}</span></div><span class="vs">vs</span><div>${person(opp, 64)}<b>${esc(opp.name)}</b><span class="tiny">${v.mode === 'online' ? presenceText(v) : `Seed ${opp.seed ?? ''}`}</span></div></div>`;
+  const faces = `<div class="cup-vs"><div>${person(me, 64)}<b>${me.team ? esc(me.name) : 'You'}</b><span class="tiny">Seed ${me.seed ?? ''}</span></div><span class="vs">vs</span><div>${person(opp, 64)}<b>${esc(opp.name)}</b><span class="tiny">${v.mode === 'online' ? presenceText(v) : `Seed ${opp.seed ?? ''}`}</span></div></div>`;
   if (v.mode === 'online') {
     const o = v.opponent;
-    const joinText = o?.here && (o.tableId || o.roomCode) ? `Join ${esc(opp.name)}’s table` : 'Play now';
+    const team = v.teamSize > 1;
+    const joinText = !team && o?.here && (o.tableId || o.roomCode) ? `Join ${esc(opp.name)}’s table` : 'Play now';
     return `<div class="cup-mine"><div class="row" style="justify-content:space-between"><span class="label gold">${esc(m.roundName).toUpperCase()}</span>${m.deadline ? `<span class="cup-chip dark">${icon('clock', 13, 'currentColor', 2.6)}Closes ${esc(whenShort(m.deadline))} · <span data-until="${m.deadline}">${span(m.deadline - serverNow())}</span> left</span>` : ''}</div>
       ${faces}
-      <div class="cup-mine-note">${m.bestOf > 1 ? `Best of ${m.bestOf}${m.aWins || m.bWins ? ` · games ${meA ? m.aWins : m.bWins} to ${meA ? m.bWins : m.aWins}` : ''}<br>` : ''}Play ${esc(v.gameName)} with ${esc(opp.name)}. Start a table and invite them, or join theirs. The game sends the winner to the bracket.${m.note ? `<br><b>${esc(m.note)}</b>` : ''}</div>
+      <div class="cup-mine-note">${m.bestOf > 1 ? `Best of ${m.bestOf}${m.aWins || m.bWins ? ` · games ${meA ? m.aWins : m.bWins} to ${meA ? m.bWins : m.aWins}` : ''}<br>` : ''}${team ? `You play ${esc(opp.name)}. Everyone taps Play now and lands at the same table. A computer covers for anyone who isn’t there.` : `Play ${esc(v.gameName)} with ${esc(opp.name)}. Start a table and invite them, or join theirs.`} The game sends the winner to the bracket.${m.note ? `<br><b>${esc(m.note)}</b>` : ''}</div>
       <button class="btn amber cup-big" data-act="play" data-id="${m.id}">${icon('play', 18)}${joinText}</button></div>`;
   }
   // At the table.
@@ -496,14 +506,14 @@ function presenceText(v) {
 
 function runningHtml(v) {
   const tabsFor = v.format === 'robin' || v.format === 'score' ? 'Standings' : 'Bracket';
-  const prizeStrip = `<div class="cup-prize-strip">${[[3, 'Champion', v.prizes.first], [2, 'Runner-up', v.prizes.second], [1, v.format === 'single' ? 'Semifinalists' : 'Third', v.prizes.third]].map(([t, a, p]) => `<div class="row" style="gap:10px;flex-wrap:nowrap">${cupSvg(t, 38)}<div><b class="small">${a}</b><div class="tiny muted">${t === 3 ? 'Gold' : t === 2 ? 'Silver' : 'Bronze'} Cup + ${fmtN(p)} points</div></div></div>`).join('')}</div>`;
+  const prizeStrip = `<div class="cup-prize-strip">${[[3, 'Champion', v.prizes.first], [2, 'Runner-up', v.prizes.second], [1, v.format === 'single' ? 'Semifinalists' : 'Third', v.prizes.third]].map(([t, a, p]) => `<div class="row" style="gap:10px;flex-wrap:nowrap">${cupSvg(t, 38)}<div><b class="small">${a}</b><div class="tiny muted">${t === 3 ? 'Gold' : t === 2 ? 'Silver' : 'Bronze'} Cup + ${fmtN(p)} points${v.teamSize > 1 ? ' each' : ''}</div></div></div>`).join('')}</div>`;
   const mine = myMatchHtml(v);
   const watchBtn = v.mode === 'online' && v.status === 'running' ? v.matches.filter((m) => m.status === 'ready' && m.showed.length && !m.mine).slice(0, 1).map((m) => `<span class="small muted">${esc(m.a?.name)} vs ${esc(m.b?.name)} are playing now</span>`).join('') : '';
   return `<div class="cup-cols"><div class="cup-main">${mine ? `<div class="cup-mine-phone">${mine}</div>` : ''}<div class="card cup-bracket-card"><div class="row" style="justify-content:space-between;margin-bottom:12px"><h2 style="font-size:19px">${tabsFor}</h2>${watchBtn}</div>${bracketHtml(v)}${v.format === 'robin' || v.format === 'score' ? '' : prizeStrip}</div></div>
     <aside class="cup-side stack">${mine ? `<div class="cup-mine-desk">${mine}</div>` : ''}${v.mode === 'table' && v.code && v.status === 'running' ? `<div class="card cup-code small-code"><img src="/api/cups/${v.id}/qr.svg" alt="QR code to check in" width="84" height="84"><div><div class="tiny muted" style="font-weight:800">LATE? CHECK IN WITH</div><div class="cup-code-big">${esc(v.code)}</div></div></div>` : ''}
       ${v.status === 'running' && v.canManage && (v.format === 'robin' || v.format === 'score') ? `<div class="card row" style="justify-content:space-between"><span class="small">Done for the night?</span><button class="btn sm amber" data-act="finish">Finish and give prizes</button></div>` : ''}
       ${v.status === 'running' && v.canManage && v.mode === 'online' ? manageOnlineHtml(v) : ''}
-      ${aboutHtml(v)}${v.format === 'robin' || v.format === 'score' ? `<div class="card"><h2 style="font-size:17px">Prizes</h2><div class="stack" style="gap:10px;margin-top:10px">${prizeRows(v.prizes, v.format)}</div></div>` : ''}</aside></div>`;
+      ${aboutHtml(v)}${v.format === 'robin' || v.format === 'score' ? `<div class="card"><h2 style="font-size:17px">Prizes</h2><div class="stack" style="gap:10px;margin-top:10px">${prizeRows(v.prizes, v.format, v.teamSize)}</div></div>` : ''}</aside></div>`;
 }
 function manageOnlineHtml(v) {
   const open = v.matches.filter((m) => m.status === 'ready' || m.status === 'dispute');
@@ -521,11 +531,11 @@ function championHtml(v) {
   const mineLine = v.me?.place ? `You finished ${placeWord(v.me.place).toLowerCase()}: ${v.me.place === 1 ? 'Gold' : v.me.place === 2 ? 'Silver' : 'Bronze'} Cup and ${fmtN((v.me.place === 1 ? v.prizes.first : v.me.place === 2 ? v.prizes.second : v.prizes.third) + v.prizes.everyone)} Moon Points.`
     : v.me ? `You got ${fmtN(v.prizes.everyone)} Moon Points and ${fmtN(v.prizes.xp)} XP for playing.` : '';
   return `<section class="cup-champion">${Array.from({ length: 8 }, (_, i) => `<span class="cup-conf" style="left:${8 + i * 11}%;animation-delay:${(i * 0.37) % 1.6}s;background:${['#F59E0B', '#5EEAD4', '#F43F5E', '#A78BFA', '#FDE68A', '#38BDF8'][i % 6]}"></span>`).join('')}
-    <div class="cup-champ-main"><div class="label gold">${esc(v.name).toUpperCase()} · FINAL</div><h2 class="cup-pop">${esc(ch.name)} is the champion!</h2>
-      <div class="cup-champ-sub">${esc(v.gameName)} · ${v.entries.filter((e) => e.status === 'in').length} players${v.finishedAt ? ` · ${esc(when(v.finishedAt))}` : ''}</div>
+    <div class="cup-champ-main"><div class="label gold">${esc(v.name).toUpperCase()} · FINAL</div><h2 class="cup-pop">${esc(ch.name)} ${ch.team?.length > 1 ? 'are the champions' : 'is the champion'}!</h2>
+      <div class="cup-champ-sub">${esc(v.gameName)} · ${countText(v)}${v.finishedAt ? ` · ${esc(when(v.finishedAt))}` : ''}</div>
       <div class="cup-podium">${pod(byPlace(2)[0], 2, 120)}${pod(ch, 1, 170)}${pod(thirds[0], 3, 92)}</div>
       ${thirds.length > 1 ? `<div class="tiny" style="color:#9FC7CF;font-weight:700">${esc(thirds.slice(1).map((e) => e.name).join(', '))} also takes a Bronze Cup</div>` : ''}</div>
-    <div class="cup-champ-side"><div class="label" style="color:#FDE68A">WHAT ${esc(ch.name).toUpperCase()} WON</div>
+    <div class="cup-champ-side"><div class="label" style="color:#FDE68A">${ch.team?.length > 1 ? 'WHAT THEY EACH WON' : `WHAT ${esc(ch.name).toUpperCase()} WON`}</div>
       <div class="cup-reward">${cupSvg(3, 40)}<div><b>Gold Cup</b><div class="tiny muted">On the profile and at the seat</div></div></div>
       <div class="cup-reward"><span class="cup-ic amber">${icon('moon', 22, '#B45309')}</span><div><b>+${fmtN(v.prizes.first + v.prizes.everyone)} Moon Points</b><div class="tiny muted">Spend at the Paper Moon Prize Counter</div></div></div>
       <div class="cup-reward"><span class="cup-ic teal">${icon('star', 20, '#0F766E')}</span><div><b>Cup Champion title</b><div class="tiny muted">Pick it in the Locker</div></div></div>
