@@ -37,6 +37,7 @@ This page says how the launcher implements it and how to connect the two.
 | `GET /leaderboards/all/overall` | game page, Bearer | Overall rank across all games (same `scope` option) |
 | `GET /ranks?ids=1,2,3` | game page, Bearer | Rank badges for the people at the table ([RANKS.md](RANKS.md)) |
 | `POST /matches` | game server, signed | Match result (schema 1) |
+| `POST /cup-match` | game server, signed | Who plays a team cup match, and its bracket ([Team games](#team-games-and-team-cups)) |
 | `POST /reports` | game server, signed | A player report; stored in the `reports` table |
 
 The launcher's own page also has `POST /api/games/:id/launch` (signed-in cookie) which returns the
@@ -95,6 +96,30 @@ See [COUCH.md](COUCH.md). Two more hash values can arrive with `#lt=<token>`:
   `sub` = `tv-<n>` and no account; `GET /api/v1/me` answers for it with `role: 'tv'`.
 
 A dropped player's seat waits **5 minutes** (Cade, 2026-12-17) before a bot covers it.
+
+## Team games and team cups
+
+For a game played in fixed teams, like Chalkline (2v2 pool). Its manifest has `"teams": { "size": 2 }`.
+
+- **Results.** Every seat in a ranked result needs `team` (0, 1, ...), and partners share a `place`. Partners are
+  rated as a team and get the same rank points ([RANKS.md](RANKS.md)). It only counts as ranked when people played on
+  at least two teams.
+- **Cups.** People sign up alone and the launcher draws the teams ([TOURNAMENTS.md](TOURNAMENTS.md)). **Play now** opens
+  the game with `&cup=<match id>` after `#lt=<token>`. Keep one table for each match id: the first person there opens
+  it, and everyone else in the match lands at the same one. Put `"cupMatch": "<match id>"` in the result.
+- **Who plays.** The game server asks, signed like a result:
+
+```
+POST /api/v1/cup-match   { "matchId": "42" }
+200 { "cup": { "id": "7", "name": "Friday Cup", "status": "running" }, "matchId": "42", "roundName": "Semifinals",
+      "rounds": ["Semifinals", "Final"],
+      "matches": [ { "id": "42", "round": 0, "pos": 0, "a": { "name": "Ana & Teo", "players": [ { "id": "12", "name": "Ana" }, ... ] },
+                     "b": null, "winner": null, "score": "" } ] }
+404 { "error": "..." }   // not a team cup match of this game
+```
+
+  `round` is an index into `rounds`, `winner` is `"a"`, `"b"` or null, and a match with nobody on one side has
+  `bye: true`. A team with fewer players than its size gets computer partners.
 
 ## Audio & video (one settings page for every game)
 

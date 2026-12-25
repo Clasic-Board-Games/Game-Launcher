@@ -27,6 +27,14 @@ elimination (grand final with a reset), round robin (draws allowed) and score ra
 per round using the game's first `max` stat whose label mentions score or points).
 Seeding: by the game's rank, random, or manual.
 
+**Team cups.** An online cup for a team game (`"teams"` in its manifest, like Chalkline) works the same way with
+teams. People sign up one by one, never as a pair (Cade, 2026-12-24). When it starts, the teams are drawn by rank,
+highest with lowest, so they come out even, and seeded by their average rank. A player left over gets a computer
+partner. A team is one `cup_entries` row (`team_id` = its own id, `members` = the names) and its players' rows point
+at it with status `team`. **Play now** takes everyone in the match to the same table, and the game says which cup
+match a result is for. Everyone on a team gets the trophy and the prize, so the prize pool counts each prize once per
+player. It needs at least 3 people. No score race.
+
 ## Prizes
 
 Gold/Silver/Bronze Cup trophies, Moon Points (defaults 1,000 / 500 / 250, plus 100 for

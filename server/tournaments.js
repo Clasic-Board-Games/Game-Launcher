@@ -18,6 +18,10 @@
 //           With format 'score' everyone bowls round one on one score sheet, no byes. bowl_keep says
 //           what the scores decide: 'pairs' = everyone has an opponent and the higher score moves on
 //           (an odd bowler makes a group of 3), 'all' = totals add up, 'half' = the top half moves on.
+// Team cups: an online cup for a team game ("teams" in its manifest). People sign up one by one; when it
+// starts the teams are drawn by rank, highest with lowest, so they come out even. A team is its own entry
+// (team_id = its own id); its players' entries point at it and wait in status 'team'. Someone left over
+// plays with a computer partner. Trophies and prizes go to every player on the team.
 // Prizes: Gold/Silver/Bronze Cup trophies, Moon Points from the family's monthly event budget (admins
 // set it; nobody pays to enter), XP and the Cup Champion title. Only adults and admins create cups.
 const crypto = require('node:crypto');
@@ -28,6 +32,7 @@ const { tx } = require('./db');
 const { linkedFamilyIds } = require('./relatives');
 const B = require('./bracket');
 const { scoreStat } = require('./feed');
+const ranks = require('./ranks');
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS cups (
@@ -154,7 +159,7 @@ const OPEN_COLUMNS = {
   cups: ['icon TEXT', "win_mode TEXT NOT NULL DEFAULT 'pick'", 'points_to INTEGER', 'sets_best_of INTEGER NOT NULL DEFAULT 3', 'team_size INTEGER NOT NULL DEFAULT 1',
     'group_size INTEGER NOT NULL DEFAULT 4', 'advance INTEGER NOT NULL DEFAULT 2', 'heat_size INTEGER NOT NULL DEFAULT 6', 'swiss_rounds INTEGER', 'stage TEXT',
     'signup_open INTEGER NOT NULL DEFAULT 0', 'announce TEXT', 'announce_at INTEGER', 'hcp_base INTEGER', 'hcp_pct INTEGER', "bowl_keep TEXT NOT NULL DEFAULT 'all'", 'bowl_round INTEGER NOT NULL DEFAULT 1', 'losers INTEGER NOT NULL DEFAULT 0'],
-  cup_entries: ['members TEXT', 'grp INTEGER', 'avg INTEGER', 'hcp INTEGER', 'out_round INTEGER', 'lost_round INTEGER'],
+  cup_entries: ['members TEXT', 'grp INTEGER', 'avg INTEGER', 'hcp INTEGER', 'out_round INTEGER', 'lost_round INTEGER', 'team_id INTEGER'],
   cup_scores: ['pins INTEGER'],
   cup_matches: ['a_score REAL', 'b_score REAL', 'sets TEXT', 'grp INTEGER', 'heat TEXT', 'result TEXT', 'want_court TEXT', 'a_pins INTEGER', 'b_pins INTEGER'],
 };
@@ -201,6 +206,16 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
   const matchByKey = (cupId, key) => db.prepare('SELECT * FROM cup_matches WHERE cup_id = ? AND key = ?').get(cupId, key);
   const matchById = (id) => db.prepare('SELECT * FROM cup_matches WHERE id = ?').get(Number(id));
   const gameOf = (id) => games.get(id)?.manifest || null;
+  // ---- Team cups ----
+  const isTeams = (cup) => cup.mode === 'online' && cup.team_size > 1;
+  const isTeam = (e) => !!e && e.team_id === e.id;
+  /** The players behind an entry: the people on a team, or just that person. */
+  const playersOf = (e) => (!e ? [] : isTeam(e) ? db.prepare('SELECT * FROM cup_entries WHERE team_id = ? AND id != ? ORDER BY seed').all(e.id, e.id) : [e]);
+  /** The user ids to tell, pay or look for behind an entry. */
+  const usersOf = (e) => playersOf(e).map((p) => p.user_id).filter(Boolean);
+  /** The entry someone plays as: their team once the teams are drawn. */
+  const entryOf = (es, userId) => { const e = es.find((x) => x.user_id === userId); return e?.team_id ? es.find((x) => x.id === e.team_id) || e : e; };
+  const fewest = (cup) => (isTeams(cup) ? cup.team_size + 1 : 2);
 
   // ---- Who may do what ----
   const canCreate = (u) => !!u && (u.site_admin || u.role === 'parent' || u.role === 'player');
@@ -226,9 +241,9 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
     const spent = db.prepare(`SELECT COALESCE(SUM(reserved), 0) AS n FROM cups WHERE family_id = ? AND status != 'cancelled' AND substr(datetime(created_at / 1000, 'unixepoch'), 1, 7) = ?`).get(familyId, m).n;
     return { monthly, spent, left: Math.max(0, monthly - spent), month: m };
   }
-  function prizePool(p, size, format) {
+  function prizePool(p, size, format, team = 1) {
     const thirds = format === 'single' ? 2 : 1;
-    return p.first + p.second + p.third * (size >= 3 ? thirds : 0) + p.everyone * size;
+    return (p.first + p.second + p.third * (size / team >= 3 ? thirds : 0)) * team + p.everyone * size;
   }
 
   // ---- Names and pictures ----
@@ -236,6 +251,7 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
     if (!e) return null;
     const extra = e.members ? { members: e.members } : {};
     if (e.grp) extra.group = e.grp;
+    if (isTeam(e)) extra.team = playersOf(e).map((p) => user(p.user_id)).filter(Boolean).map((u) => ({ userId: u.id, name: u.name, color: u.color }));
     if (e.user_id) {
       let u = cache?.get(e.user_id);
       if (!u) { u = user(e.user_id); cache?.set(e.user_id, u); }
@@ -273,7 +289,10 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
     const size = num(body.size, 2, MAX_SIZE, 8);
     const prizes = {};
     for (const [k, d] of Object.entries(DEFAULT_PRIZES)) prizes[k] = Math.round(num(body.prizes?.[k], 0, 10000, d));
-    const pool = prizePool(prizes, size, format);
+    const team = (mode === 'online' && gameOf(gameId).teams?.size) || 1;
+    if (team > 1 && size <= team) throw httpError(422, `${gameName} is played in teams of ${team}, so a cup needs more than ${team} spots.`);
+    if (team > 1 && format === 'score') throw httpError(422, `${gameName} is played in teams, so a score race won’t work. Pick another format.`);
+    const pool = prizePool(prizes, size, format, team);
     const bud = budget(u.family_id);
     if (pool > bud.left) throw httpError(422, `Prizes would use ${pool.toLocaleString('en-US')} Moon Points but the family's event budget has ${bud.left.toLocaleString('en-US')} left this month. Lower the prizes or ask an admin to raise the budget.`);
     const tables = mode === 'table'
@@ -295,6 +314,8 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
       JSON.stringify(tables), clean(body.placeName, 60) || null, mode === 'table' ? newCode() : null, JSON.stringify(prizes), pool,
       signupCloses, startsAt, t);
     const id = Number(r.lastInsertRowid);
+    // Teams are always drawn by rank, so they come out even.
+    if (team > 1) db.prepare(`UPDATE cups SET team_size = ?, seeding = 'rank' WHERE id = ?`).run(team, id);
     if (body.join !== false) join(u, cupRow(id), { checkIn: false });
     if (feed) feed.post({ userId: u.id, kind: 'cup-open', ref: `cup-open:${id}`, data: { cupId: id, name, game: gameName, mode, format, size } });
     changed(id);
@@ -632,6 +653,30 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
     if (!gameId || !userId) return null;
     return db.prepare('SELECT score FROM ratings WHERE game_id = ? AND user_id = ?').get(gameId, userId)?.score ?? null;
   }
+  /**
+   * Draw even teams: strongest with weakest, second strongest with second weakest, and so on. Whoever is left
+   * over is a team of one and gets a computer partner. Returns the team entries, strongest team first.
+   */
+  function drawTeams(cup, list) {
+    const t = now();
+    const left = shuffle(list).map((e) => ({ e, r: ranks.strengthOf(db, e.user_id, cup.game_id) })).sort((x, y) => y.r - x.r);
+    const teams = [];
+    while (left.length) {
+      const team = [left.shift()];
+      while (team.length < cup.team_size && left.length) team.push(left.pop());
+      teams.push(team);
+    }
+    const names = (team) => team.map((p) => user(p.e.user_id)?.name || 'Player');
+    return teams.map((team) => ({ team, r: team.reduce((a, p) => a + p.r, 0) / team.length })).sort((x, y) => y.r - x.r).map(({ team }) => {
+      const ppl = names(team);
+      const label = ppl.length > 1 ? `${ppl.slice(0, -1).join(', ')} & ${ppl.at(-1)}` : `${ppl[0]} & computer`;
+      const id = Number(db.prepare(`INSERT INTO cup_entries (cup_id, guest_name, members, status, checked_in, joined_at) VALUES (?, ?, ?, 'in', ?, ?)`)
+        .run(cup.id, label, ppl.join(', '), t, t).lastInsertRowid);
+      db.prepare('UPDATE cup_entries SET team_id = ? WHERE id = ?').run(id, id);
+      team.forEach((p, i) => db.prepare(`UPDATE cup_entries SET status = 'team', team_id = ?, seed = ? WHERE id = ?`).run(id, i + 1, p.e.id));
+      return entry(id);
+    });
+  }
   function start(cup) {
     if (cup.status !== 'signup') throw httpError(409, 'Already started.');
     let list = entries(cup.id).filter((e) => e.status === 'in');
@@ -641,15 +686,17 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
       for (const e of list) if (!e.checked_in) db.prepare(`UPDATE cup_entries SET status = 'alternate' WHERE id = ?`).run(e.id);
       list = here;
     }
-    if (list.length < 2) throw httpError(422, cup.mode === 'table' ? 'At least 2 players have to check in first.' : 'At least 2 players have to sign up first.');
+    if (list.length < fewest(cup)) throw httpError(422, cup.mode === 'table' ? 'At least 2 players have to check in first.' : `At least ${fewest(cup)} players have to sign up first.`);
     if (isOpen(cup)) return startOpen(cup, list);
-    if (cup.seeding === 'random') list = shuffle(list);
+    if (isTeams(cup)) { /* the draw below also seeds the teams */ }
+    else if (cup.seeding === 'random') list = shuffle(list);
     else if (cup.seeding === 'rank') {
       list = shuffle(list).map((e) => ({ e, r: ratingOf(cup.game_id, e.user_id) }))
         .sort((x, y) => (y.r ?? -Infinity) - (x.r ?? -Infinity)).map((x) => x.e);
     } // manual: the order the organizer set (seed, then join order)
     const t = now();
     tx(db, () => {
+      if (isTeams(cup)) list = drawTeams(cup, list);
       list.forEach((e, i) => db.prepare('UPDATE cup_entries SET seed = ? WHERE id = ?').run(i + 1, e.id));
       const bySeed = new Map(list.map((e, i) => [i + 1, e.id]));
       const specs = B.build(cup.format, list.length);
@@ -1048,6 +1095,7 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
 
   /** Swap a player who left for someone else (an alternate or a late arrival), in matches not played yet. */
   function swap(cup, outId, inId) {
+    if (isTeams(cup)) throw httpError(409, 'Players can’t be swapped in a team cup. A computer covers for anyone who can’t play.');
     const out = entry(outId); const inn = entry(inId);
     if (!out || !inn || out.cup_id !== cup.id || inn.cup_id !== cup.id) throw httpError(404, 'Pick two players from this cup.');
     if (!['alternate', 'pending'].includes(inn.status) && inn.status !== 'in') throw httpError(409, 'That player can’t come in.');
@@ -1065,7 +1113,7 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
   // ---- Online: results come from the game ----
   /** progress.onMatch: every finished game. Moves any cup match those two players had in that game. */
   function onMatch(match) {
-    const { gameId, ref, players = [], endedAt } = match;
+    const { gameId, ref, players = [], endedAt, cupMatch = null } = match;
     const ids = new Set(players.filter((p) => p.userId).map((p) => Number(p.userId)));
     if (ids.size < 1) return;
     const cups = db.prepare(`SELECT * FROM cups WHERE status = 'running' AND mode = 'online' AND game_id = ?`).all(gameId);
@@ -1074,6 +1122,7 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
       const byUser = new Map(entries(cup.id).filter((e) => e.user_id).map((e) => [e.user_id, e]));
       let used = false;
       tx(db, () => {
+        if (isTeams(cup)) { used = teamResult(cup, match, cupMatch); return; }
         if (cup.format === 'score') { used = scoreFromGame(cup, match, byUser); return; }
         for (const m of matches(cup.id).filter((x) => x.status === 'ready' || x.status === 'dispute')) {
           const ea = entry(m.a); const eb = entry(m.b);
@@ -1093,6 +1142,45 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
       });
       if (used) changed(cup.id);
     }
+  }
+  /**
+   * A finished game in a team cup. The game says which cup match it was, and at least one of the people who
+   * played has to be on one of its teams. One side may have been computers all through (nobody turned up).
+   */
+  function teamResult(cup, { ref, players = [], endedAt }, matchId) {
+    const m = matchId ? matchById(matchId) : null;
+    if (!m || m.cup_id !== cup.id || !['ready', 'dispute'].includes(m.status)) return false;
+    if ((Number(endedAt) || now()) < (m.ready_at || 0) - 60e3) return false;
+    const placeOf = (id) => {
+      const on = usersOf(entry(id));
+      const got = players.filter((p) => on.includes(Number(p.userId))).map((p) => Number(p.place) || 1);
+      return got.length ? Math.min(...got) : null;
+    };
+    let a = placeOf(m.a); let b = placeOf(m.b);
+    if (a == null && b == null) return false;
+    a ??= b === 1 ? 2 : 1; b ??= a === 1 ? 2 : 1;
+    const games = J(m.games, []);
+    games.push({ ref: String(ref), at: now(), a, b });
+    db.prepare('UPDATE cup_matches SET games = ? WHERE id = ?').run(JSON.stringify(games), m.id);
+    resolveGame(cup, matchById(m.id), a < b ? m.a : b < a ? m.b : 0, a === b ? 'Draw' : null);
+    db.prepare('INSERT OR IGNORE INTO cup_seen (cup_id, ref) VALUES (?, ?)').run(cup.id, String(ref));
+    return true;
+  }
+  /** What a team game needs to run a cup match: who is on each side, and the bracket (sync.js POST /v1/cup-match). */
+  function forGame(gameId, matchId) {
+    const m = matchById(matchId);
+    const cup = m && cupRow(m.cup_id);
+    if (!cup || !isTeams(cup) || cup.game_id !== gameId || cup.status === 'cancelled') return null;
+    const ms = matches(cup.id);
+    const totalW = Math.max(0, ...ms.filter((x) => x.bracket === 'W').map((x) => x.round));
+    const nameOf = (x) => B.roundName(cup.format, x.bracket, x.round, totalW);
+    const rounds = [...new Set(ms.map(nameOf))];
+    const side = (id) => { const e = entry(id); return e ? { name: who(e).name, players: who(e).team.map((p) => ({ id: String(p.userId), name: p.name })) } : null; };
+    return {
+      cup: { id: String(cup.id), name: cup.name, status: cup.status }, matchId: String(m.id), roundName: nameOf(m), rounds,
+      matches: ms.map((x) => ({ id: String(x.id), round: rounds.indexOf(nameOf(x)), pos: x.slot, a: side(x.a), b: side(x.b),
+        winner: x.winner > 0 ? (x.winner === x.a ? 'a' : 'b') : null, score: x.best_of > 1 ? `${x.a_wins}-${x.b_wins}` : '', ...(x.a === -1 || x.b === -1 ? { bye: true } : {}) })),
+    };
   }
   function scoreRoundNow(cup, t = now()) {
     if (!cup.started_at) return 0;
@@ -1136,7 +1224,7 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
   }
   /** "Play now": marks that you showed up, tells your opponent, and says where to go. */
   function play(u, cup, m) {
-    const mine = entries(cup.id).find((e) => e.user_id === u.id);
+    const mine = entryOf(entries(cup.id), u.id);
     if (!mine || (m.a !== mine.id && m.b !== mine.id)) throw httpError(403, 'That isn’t your match.');
     if (m.status !== 'ready') throw httpError(409, 'That match isn’t ready.');
     const showed = J(m.showed, {});
@@ -1146,11 +1234,13 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
     const g = gameOf(cup.game_id);
     let url = g?.kind === 'plugin' ? `/game/${cup.game_id}` : `/game/${cup.game_id}/play`;
     const pres = opp?.user_id ? friends()?.rawPresence(opp.user_id) : null;
+    // A team game keeps a table for each cup match: whoever comes first opens it, everyone else lands there.
+    if (isTeams(cup)) url = `/game/${cup.game_id}/play?cup=${m.id}`;
     if (pres && pres.gameId === cup.game_id) {
       if (pres.roomCode) url = `/room/${pres.roomCode}`;
       else if (pres.tableId) url = `/game/${cup.game_id}/play?join=${encodeURIComponent(pres.tableId)}`;
     }
-    if (opp?.user_id && io) io.to(`user:${opp.user_id}`).emit('cup:nudge', { cupId: cup.id, cup: cup.name, game: cup.game_name, from: u.name, matchId: m.id });
+    if (io) for (const id of [...(isTeam(mine) ? usersOf(mine) : []), ...usersOf(opp)]) if (id !== u.id) io.to(`user:${id}`).emit('cup:nudge', { cupId: cup.id, cup: cup.name, game: cup.game_name, from: u.name, matchId: m.id });
     changed(cup.id);
     return { url };
   }
@@ -1163,7 +1253,7 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
         if (cup.status === 'signup') {
           if (cup.mode === 'online' && cup.starts_at && cup.starts_at <= t) {
             const n = db.prepare(`SELECT COUNT(*) AS n FROM cup_entries WHERE cup_id = ? AND status = 'in'`).get(cup.id).n;
-            if (n >= 2) start(cup); else cancel(cup, 'Not enough players signed up');
+            if (n >= fewest(cup)) start(cup); else cancel(cup, 'Not enough players signed up');
           }
           continue;
         }
@@ -1297,12 +1387,15 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
     for (const e of entries(cup.id).filter((x) => x.status === 'in')) {
       const p = places.get(e.id) || null;
       db.prepare('UPDATE cup_entries SET place = ? WHERE id = ?').run(p, e.id);
-      if (!e.user_id || isOpen(cup)) continue; // open brackets give no trophies or points
+      if (isOpen(cup)) continue; // open brackets give no trophies or points
       const pts = prizes.everyone + (p === 1 ? prizes.first : p === 2 ? prizes.second : p === 3 ? prizes.third : 0);
       const xp = prizes.xp + (p === 1 ? prizes.championXp : 0);
-      if (p) db.prepare('INSERT OR IGNORE INTO cup_trophies (user_id, cup_id, tier, place, at) VALUES (?, ?, ?, ?, ?)').run(e.user_id, cup.id, TIER[p], p, t);
-      paid += pts;
-      toPay.push({ userId: e.user_id, pts, xp, place: p });
+      if (isTeam(e)) db.prepare('UPDATE cup_entries SET place = ? WHERE team_id = ?').run(p, e.id);
+      for (const userId of usersOf(e)) {
+        if (p) db.prepare('INSERT OR IGNORE INTO cup_trophies (user_id, cup_id, tier, place, at) VALUES (?, ?, ?, ?, ?)').run(userId, cup.id, TIER[p], p, t);
+        paid += pts;
+        toPay.push({ userId, pts, xp, place: p });
+      }
     }
     const champ = [...places].find(([, p]) => p === 1)?.[0] ?? null;
     db.prepare(`UPDATE cups SET status = 'done', finished_at = ?, champion = ?, reserved = ? WHERE id = ?`).run(t, champ, paid, cup.id);
@@ -1318,7 +1411,7 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
         const ppl = [...places].sort((a, b) => a[1] - b[1]).map(([id, p]) => ({ ...who(entry(id)), place: p }));
         try {
           feed.post({ userId: ce.user_id || null, familyId: cup.family_id, kind: cup.mode === 'table' ? 'table-cup' : 'cup', ref: `cup:${cup.id}:win`,
-            data: { cupId: cup.id, name: cup.name, game: cup.game_name, winner: who(ce).name, players: entries(cup.id).filter((e) => e.status === 'in').length, place: cup.place_name, podium: ppl.slice(0, 3).map((p) => ({ name: p.name, userId: p.userId, place: p.place })), prize: prizes.first } });
+            data: { cupId: cup.id, name: cup.name, game: cup.game_name, winner: who(ce).name, players: entries(cup.id).filter((e) => e.status === (isTeams(cup) ? 'team' : 'in')).length, place: cup.place_name, podium: ppl.slice(0, 3).map((p) => ({ name: p.name, userId: p.userId, place: p.place })), prize: prizes.first } });
         } catch (e) { log.error('[cups] feed post failed', e); }
       }
       if (io) for (const x of toPay) io.to(`user:${x.userId}`).emit('cup:done', { cupId: cup.id, name: cup.name, place: x.place });
@@ -1335,7 +1428,7 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
     if (!io) return;
     for (const id of sidesOf(m)) {
       const e = entry(id);
-      if (e?.user_id) io.to(`user:${e.user_id}`).emit('cup:ready', { cupId: cup.id, cup: cup.name, game: cup.game_name, mode: cup.mode, table: m.table_name || null, matchId: m.id });
+      for (const userId of usersOf(e)) io.to(`user:${userId}`).emit('cup:ready', { cupId: cup.id, cup: cup.name, game: cup.game_name, mode: cup.mode, table: m.table_name || null, matchId: m.id });
     }
   }
   function changed(cupId) {
@@ -1346,7 +1439,7 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
   function view(cup, { u = null, guest = null } = {}) {
     const es = entries(cup.id);
     const byId = new Map(es.map((e) => [e.id, e]));
-    const me = u ? es.find((e) => e.user_id === u.id) : guest;
+    const me = u ? entryOf(es, u.id) : guest;
     const ms = matches(cup.id);
     const totalW = Math.max(0, ...ms.filter((m) => m.bracket === 'W').map((m) => m.round));
     const uc = new Map();
@@ -1391,9 +1484,12 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
     let opponent = null;
     if (next && cup.mode === 'online') {
       const oe = byId.get(next.a === me.id ? next.b : next.a);
-      if (oe?.user_id) {
-        const p = friends()?.rawPresence(oe.user_id);
-        opponent = { userId: oe.user_id, status: p?.status || 'offline', here: p?.gameId === cup.game_id, tableId: p?.gameId === cup.game_id ? p.tableId || null : null, roomCode: p?.gameId === cup.game_id ? p.roomCode || null : null };
+      // Against a team, whoever of them is closest to playing speaks for it.
+      const on = usersOf(oe).map((id) => ({ id, p: friends()?.rawPresence(id) }))
+        .sort((x, y) => (y.p?.gameId === cup.game_id) - (x.p?.gameId === cup.game_id) || (x.p?.status === 'offline' || !x.p) - (y.p?.status === 'offline' || !y.p))[0];
+      if (on) {
+        const { p } = on;
+        opponent = { userId: on.id, status: p?.status || 'offline', here: p?.gameId === cup.game_id, tableId: p?.gameId === cup.game_id ? p.tableId || null : null, roomCode: p?.gameId === cup.game_id ? p.roomCode || null : null };
       }
     }
     const creator = user(cup.created_by);
@@ -1401,6 +1497,7 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
     return {
       id: cup.id, name: cup.name, mode: cup.mode, gameId: cup.game_id, gameName: cup.game_name, gameIcon: g?.icon || null, gameColors: g?.cover?.colors || null,
       format: cup.format, size: cup.size, access: cup.access, seeding: cup.seeding, bestOf: cup.best_of, finalBestOf: cup.final_best_of,
+      teamSize: cup.team_size,
       matchHours: cup.match_hours, matchMinutes: cup.match_minutes, scoreRounds: cup.score_rounds, tables: J(cup.tables, []), placeName: cup.place_name,
       code: open || canManage(u, cup) || me || (u && u.family_id === cup.family_id) ? showCode(cup.code) : null,
       ...(open ? {
@@ -1415,7 +1512,7 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
       signupCloses: cup.signup_closes, startsAt: cup.starts_at, startedAt: cup.started_at, finishedAt: cup.finished_at, createdAt: cup.created_at,
       organizer: creator ? { id: creator.id, name: creator.name } : null, familyId: cup.family_id,
       champion: cup.champion ? whoC(byId.get(cup.champion)) : null,
-      entries: es.filter((e) => e.status !== 'out' && (e.status !== 'pending' || canManage(u, cup) || (guest && guest.id === e.id))).map(whoC),
+      entries: es.filter((e) => !['out', 'team'].includes(e.status) && (e.status !== 'pending' || canManage(u, cup) || (guest && guest.id === e.id))).map(whoC),
       matches: ms.map(mv),
       standings: ['robin', 'score', 'swiss'].includes(cup.format) ? standings(cup).map((s) => ({ ...s, player: whoC(byId.get(s.entryId)) })) : null,
       scoreRound: cup.format === 'score' && cup.mode === 'online' ? scoreRoundNow(cup) : null,
@@ -1431,13 +1528,14 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
     const me = u ? es.find((e) => e.user_id === u.id) : null;
     const g = cup.game_id ? gameOf(cup.game_id) : null;
     const ms = cup.status === 'running' ? matches(cup.id) : [];
+    const ppl = es.filter((e) => e.user_id ? ['in', 'team'].includes(e.status) : e.status === 'in' && !isTeam(e));
     const live = ms.filter((m) => m.status === 'ready' && (cup.mode === 'table' ? m.table_name : J(m.showed, {}) && Object.keys(J(m.showed, {})).length)).length;
     const open = ms.filter((m) => m.status !== 'done');
     const round = open.length ? B.roundName(cup.format, open[0].bracket, open[0].round, Math.max(0, ...ms.filter((m) => m.bracket === 'W').map((m) => m.round))) : null;
     return {
       id: cup.id, name: cup.name, mode: cup.mode, gameId: cup.game_id, gameName: cup.game_name, gameIcon: g?.icon || null, gameColors: g?.cover?.colors || null,
       format: cup.format, size: cup.size, status: cup.status, access: cup.access, seeding: cup.seeding, placeName: cup.place_name,
-      players: es.filter((e) => e.status === 'in').slice(0, 12).map((e) => who(e)), count: es.filter((e) => e.status === 'in').length,
+      players: ppl.slice(0, 12).map((e) => who(e)), count: ppl.length, teamSize: cup.team_size,
       checkedIn: es.filter((e) => e.status === 'in' && e.checked_in).length,
       startsAt: cup.starts_at, signupCloses: cup.signup_closes, startedAt: cup.started_at, finishedAt: cup.finished_at, matchHours: cup.match_hours,
       prizes: { ...DEFAULT_PRIZES, ...J(cup.prizes, {}) }, champion: cup.champion ? who(entry(cup.champion)) : null,
@@ -1511,7 +1609,7 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
   router.post('/cups', auth.requireUser, wrap((req) => ({ id: create(req.user, req.body || {}) })));
   router.get('/cups/games', auth.requireUser, wrap(() => ({
     games: [...games.values()].map((g) => g.manifest).filter((g) => g.playable && !/casino/i.test(g.category || ''))
-      .map((g) => ({ id: g.id, name: g.name, icon: g.icon || null, players: g.players, score: !!scoreStat(g) })),
+      .map((g) => ({ id: g.id, name: g.name, icon: g.icon || null, players: g.players, score: !!scoreStat(g) && !g.teams, team: g.teams?.size || 1 })),
   })));
   router.post('/cups/budget', auth.requireUser, wrap((req) => {
     if (!req.user.site_admin) throw httpError(403, 'Only an admin can change the prize budget.');
@@ -1642,7 +1740,7 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
   router.post('/cups/:id/matches/:mid/report', wrap((req) => {
     const { cup, guest } = loadCup(req);
     const m = loadMatch(cup, req.params.mid);
-    const manager = !!req.user && canManage(req.user, cup) && (req.body?.asOrganizer || !entries(cup.id).some((e) => e.user_id === req.user.id && (e.id === m.a || e.id === m.b)));
+    const manager = !!req.user && canManage(req.user, cup) && (req.body?.asOrganizer || ![m.a, m.b].some((id) => usersOf(entry(id)).includes(req.user.id)));
     const mine = guest || (req.user ? entries(cup.id).find((e) => e.user_id === req.user.id) : null);
     if (isOpen(cup)) {
       const asManager = !!req.user && canManage(req.user, cup) && (req.body?.asOrganizer || !mine || (mine.id !== m.a && mine.id !== m.b));
@@ -1776,7 +1874,7 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
   timer.unref?.();
 
   return {
-    router, onMatch, tick, start, finalize, view, listFor, create, join, report, guestJoin, approveGuest, swap, play, pause, budget, standings, trophiesOf,
+    router, onMatch, forGame, tick, start, finalize, view, listFor, create, join, report, guestJoin, approveGuest, swap, play, pause, budget, standings, trophiesOf,
     reportOpen: (cupId, matchId, by, input) => { const cup = cupRow(cupId); tx(db, () => reportOpen(cup, matchById(matchId), by, input)); changed(cupId); },
     vote: (u, cupId, matchId, side) => vote(u, cupRow(cupId), matchById(matchId), side), addHelper: (cupId, body) => addHelper(cupRow(cupId), body),
     setPins: (cupId, entryId, round, pins) => setPins(cupRow(cupId), entry(entryId), round, pins), closeRound: (cupId, o) => tx(db, () => closeRound(cupRow(cupId), o)),

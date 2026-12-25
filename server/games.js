@@ -108,6 +108,15 @@ function normalizeManifest(raw, folderName, folder) {
     if (m[k] != null && typeof m[k] !== 'boolean') fail(id, `${k} must be true or false`);
     m[k] = m[k] === true;
   }
+  // "teams": { "size": 2 } is for games played in fixed teams (docs/GAME_PLUGINS.md "Team games"): the game
+  // sends each seat's team with a result, both partners' ranks move together, and cups draw the teams by rank.
+  if (m.teams != null) {
+    const size = Number(m.teams.size);
+    if (!Number.isInteger(size) || size < 2 || size > 4) fail(id, 'teams.size must be 2, 3 or 4');
+    m.teams = { size };
+  }
+  // "phone": "portrait" is for games held upright on a phone. The rest turn sideways in full screen.
+  if (m.phone != null && !['portrait', 'landscape'].includes(m.phone)) fail(id, 'phone must be portrait or landscape');
   if (m.howToPlay != null) {
     const h = m.howToPlay;
     const str = (v, max, field) => {

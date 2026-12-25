@@ -78,6 +78,9 @@ function seedRating(db, userId, key) {
   return r ? (r.rating ?? skill.display(r)) : skill.START;
 }
 
+/** Where a player stands on a ladder in points, whether or not they are placed yet. For drawing even teams. */
+const strengthOf = (db, userId, key) => row(db, userId, key)?.points ?? pointsFromRating(seedRating(db, userId, key));
+
 /** People who are Master or better on a ladder, best first: { userId: seat }. */
 function masterSeats(db, key) {
   const rows = db.prepare(`SELECT r.user_id FROM rank_points r JOIN users u ON u.id = r.user_id
@@ -97,17 +100,26 @@ function ranksOn(db, key) {
 
 /**
  * Move one ladder after a ranked match. `entries` is [{ userId, place }], people only (ties share a place).
- * Call it after skill.rateMatch, inside the same transaction. Needs at least two people.
+ * In a team game every entry also has a `team`: partners get the same points for the same result, and the
+ * comparison is between the teams' average ranks. Call it after
+ * skill.rateMatch, inside the same transaction. Needs at least two people, or two teams with people in them.
  * Returns [{ userId, before, after, delta, change }]: before/after are badges, delta is null while
  * placing, and change is 'placed', 'tier-up', 'level-up', 'level-down' or null.
  */
 function applyMatch(db, key, entries) {
   if (entries.length < 2) return [];
+  const teams = skill.teamsOf(entries);
+  if (teams && teams.length < 2) return [];
   const now = Date.now();
-  const n = entries.length;
+  // In a team game a side is a team; otherwise everyone is their own side.
+  const sides = teams || entries.map((_, i) => [i]);
+  const sideOf = entries.map((_, i) => sides.findIndex((side) => side.includes(i)));
+  const n = sides.length;
   const seatsBefore = masterSeats(db, key);
   const rows = entries.map((e) => row(db, e.userId, key));
-  const strength = entries.map((e, i) => rows[i]?.points ?? pointsFromRating(seedRating(db, e.userId, key)));
+  const strength = entries.map((e) => strengthOf(db, e.userId, key));
+  const power = sides.map((side) => side.reduce((a, i) => a + strength[i], 0) / side.length);
+  const places = sides.map((side) => Math.min(...side.map((i) => entries[i].place)));
   const save = db.prepare(`INSERT INTO rank_points (user_id, key, points, peak, games, updated_at) VALUES (?, ?, ?, ?, ?, ?)
     ON CONFLICT (user_id, key) DO UPDATE SET points = excluded.points, peak = excluded.peak, games = excluded.games, updated_at = excluded.updated_at`);
   const deltas = entries.map((e, i) => {
@@ -118,13 +130,15 @@ function applyMatch(db, key, entries) {
       return null;
     }
     // People who tie share the average of the places they cover.
-    const ahead = entries.filter((x) => x.place < e.place).length;
-    const tied = entries.filter((x) => x.place === e.place).length;
+    const me = sideOf[i];
+    const ahead = places.filter((p) => p < places[me]).length;
+    const tied = places.filter((p) => p === places[me]).length;
     let base = 0;
     for (let k = 1; k <= tied; k++) base += basePoints(n, ahead + k) / tied;
+    if (teams && e.leftEarly) base = basePoints(n, n); // leaving is a loss, even when the team went on to win
     // Up to 10 more or fewer points for how strong the others are: one point per level of difference.
-    const others = strength.reduce((a, s, j) => (j === i ? a : a + s), 0) / (n - 1);
-    let delta = Math.round(base + Math.max(-10, Math.min(10, (others - strength[i]) / PER_LEVEL)));
+    const others = power.reduce((a, s, j) => (j === me ? a : a + s), 0) / (n - 1);
+    let delta = Math.round(base + Math.max(-10, Math.min(10, (others - power[me]) / PER_LEVEL)));
     if (tied < n) delta = base > 0 ? Math.max(1, delta) : Math.min(-1, delta);
     // A tier you reached is yours to keep: levels can drop, tiers can't.
     const { points, peak } = rows[i];
@@ -232,5 +246,5 @@ function seed(db, games) {
   }
 }
 
-module.exports = { TIERS, TOP, MASTER, PLACEMENT_GAMES, usesRanks, badgeFor, unranked, basePoints, pointsFromRating, rankOf, ranksOn, applyMatch, overallBoard, seed,
+module.exports = { TIERS, TOP, MASTER, PLACEMENT_GAMES, usesRanks, badgeFor, unranked, basePoints, pointsFromRating, rankOf, ranksOn, strengthOf, applyMatch, overallBoard, seed,
   seasonAt, seasonEnds, currentSeason, rollSeason, pastSeasons, tiersUpTo };

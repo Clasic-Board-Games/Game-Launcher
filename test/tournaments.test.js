@@ -52,7 +52,7 @@ function setup() {
     return progress.recordMatch({ gameId, ref, startedAt: clock.t - 20 * 60e3, endedAt: clock.t, players: Object.entries(places).map(([uid, place]) => ({ userId: Number(uid), place })) });
   };
   const flush = () => new Promise((r) => setImmediate(r));
-  return { db, T, feed, progress, clock, user, played, flush };
+  return { db, T, feed, progress, clock, user, played, flush, games };
 }
 const byName = (v, name) => v.entries.find((e) => e.name === name);
 const open = (v) => v.matches.filter((m) => m.status === 'ready');
@@ -335,4 +335,84 @@ test('family feed: only good news, six fixed reactions, kid switches, relatives 
   db.prepare('INSERT INTO feed_prefs (user_id, posts_off) VALUES (8, 1)').run();
   for (let i = 0; i < 3; i++) played('kingfall', { 8: 1, 3: 2 });
   assert.ok(!feed.list(user(1)).posts.some((p) => p.user?.id === 8));
+});
+
+// ---- Team cups: games played in fixed teams (2v2) ----
+function teamSetup() {
+  const s = setup();
+  const g = { manifest: { id: 'chalkline', name: 'Chalkline', category: 'Table game', playable: true, kind: 'external', teams: { size: 2 } } };
+  s.games.set('chalkline', g);
+  // Ana is the strongest, then Bo, and so on down.
+  const rank = s.db.prepare('INSERT INTO rank_points (user_id, key, points, peak, games, updated_at) VALUES (?, ?, ?, ?, 5, 0)');
+  for (let i = 1; i <= 8; i++) rank.run(i, 'chalkline', 1000 - i * 100, 1000 - i * 100);
+  s.teamGame = (cupMatch, places) => s.progress.recordMatch({ gameId: 'chalkline', ref: `t:${s.ref = (s.ref || 0) + 1}`, cupMatch, startedAt: s.clock.t, endedAt: s.clock.t,
+    players: Object.entries(places).map(([uid, place]) => ({ userId: Number(uid), place })) });
+  return s;
+}
+
+test('a team cup draws even teams by rank and pays everyone on the team', async () => {
+  const { T, user, db, teamGame, flush } = teamSetup();
+  assert.throws(() => T.create(user(1), { mode: 'online', gameId: 'chalkline', size: 2 }), /teams of 2/);
+  assert.throws(() => T.create(user(1), { mode: 'online', gameId: 'chalkline', size: 8, prizes: { first: 2000 } }), /budget/, 'a prize counts once for each player on the team');
+  const id = T.create(user(1), { mode: 'online', gameId: 'chalkline', size: 8, seeding: 'random' });
+  const cup = () => db.prepare('SELECT * FROM cups WHERE id = ?').get(id);
+  assert.equal(cup().seeding, 'rank');
+  T.join(user(2), cup());
+  assert.throws(() => T.start(cup()), /At least 3/);
+  for (let i = 3; i <= 8; i++) T.join(user(i), cup());
+  T.start(cup());
+  const v = T.view(cup(), { u: user(8) });
+  assert.deepEqual(v.entries.map((e) => e.name).sort(), ['Ana & Hal', 'Bo & Gus', 'Cy & Fay', 'Di & Ed']);
+  assert.equal(v.me.entryId, byName(v, 'Ana & Hal').entryId, 'you are your team');
+  assert.equal(v.matches.length, 3);
+  assert.ok(v.myMatch.mine);
+
+  // Play now: the same table for everyone in the match, and nobody else.
+  const mine = v.matches.find((m) => m.mine);
+  assert.equal(T.play(user(1), cup(), db.prepare('SELECT * FROM cup_matches WHERE id = ?').get(mine.id)).url, `/game/chalkline/play?cup=${mine.id}`);
+  const other = open(v).find((m) => !m.mine);
+  assert.throws(() => T.play(user(1), cup(), db.prepare('SELECT * FROM cup_matches WHERE id = ?').get(other.id)), /isn’t your match/);
+
+  // What the game server gets.
+  const info = T.forGame('chalkline', mine.id);
+  assert.equal(info.matchId, String(mine.id));
+  assert.deepEqual(info.rounds, ['Semifinals', 'Final']);
+  const box = info.matches.find((m) => m.id === info.matchId);
+  assert.deepEqual([box.a, box.b].find((x) => x.name === 'Ana & Hal').players, [{ id: '1', name: 'Ana' }, { id: '8', name: 'Hal' }]);
+  assert.equal(T.forGame('kingfall', mine.id), null);
+
+  // A game that isn't for a cup match, or is played by other people, moves nothing.
+  teamGame(null, { 1: 1, 8: 1, 2: 2, 7: 2 });
+  teamGame(mine.id, { 20: 1 });
+  assert.equal(open(T.view(cup())).length, 2);
+  const names = (m) => [m.a, m.b].map((x) => x.name);
+  const ids = { 'Ana & Hal': [1, 8], 'Bo & Gus': [2, 7], 'Cy & Fay': [3, 6], 'Di & Ed': [4, 5] };
+  const win = (m, name) => teamGame(m.id, Object.fromEntries(names(m).flatMap((n) => ids[n].map((u) => [u, n === name ? 1 : 2]))));
+  win(mine, 'Ana & Hal');
+  win(other, 'Bo & Gus');
+  const final = open(T.view(cup()))[0];
+  assert.deepEqual(names(final).sort(), ['Ana & Hal', 'Bo & Gus']);
+  // Hal's side never turned up as a whole team: Ana played with a computer covering, and that still counts.
+  teamGame(final.id, { 1: 1, 2: 2, 7: 2 });
+  await flush();
+  const done = T.view(cup());
+  assert.equal(done.status, 'done');
+  assert.equal(done.champion.name, 'Ana & Hal');
+  const cups = db.prepare('SELECT user_id, tier FROM cup_trophies WHERE cup_id = ? ORDER BY user_id').all(id).map((r) => [r.user_id, r.tier]);
+  assert.deepEqual(cups, [[1, 3], [2, 2], [3, 1], [4, 1], [5, 1], [6, 1], [7, 2], [8, 3]]);
+  assert.equal(cup().reserved, 8 * 100 + 2 * 1000 + 2 * 500 + 4 * 250);
+});
+
+test('an odd player in a team cup gets a computer partner', () => {
+  const { T, user, db, teamGame } = teamSetup();
+  const id = T.create(user(1), { mode: 'online', gameId: 'chalkline', size: 8 });
+  const cup = () => db.prepare('SELECT * FROM cups WHERE id = ?').get(id);
+  T.join(user(2), cup()); T.join(user(3), cup());
+  T.start(cup());
+  const v = T.view(cup(), { u: user(2) });
+  assert.deepEqual(v.entries.map((e) => e.name).sort(), ['Ana & Cy', 'Bo & computer']);
+  const m = open(v)[0];
+  // Nobody from Ana's team came: computers played for them, and won.
+  teamGame(m.id, { 2: 2 });
+  assert.equal(T.view(cup()).champion.name, 'Ana & Cy');
 });

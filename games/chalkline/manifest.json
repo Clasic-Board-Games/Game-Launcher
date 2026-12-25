@@ -1,0 +1,166 @@
+{
+  "id": "chalkline",
+  "name": "Chalkline",
+  "version": "0.1.0",
+  "status": "beta",
+  "tagline": "Two against two at the pool table. The table is on the TV, your phone is the cue.",
+  "playsLike": "2v2 eight-ball pool",
+  "description": "Eight-ball for two teams of two on a 3D table. Put the table on the TV and everyone shoots from their phone: turn the dial to aim, set the spin, pull back and let go. Partners alternate every shot, so you have to leave your partner something. Official games (one rack) are ranked on the 2v2 ladder, and both partners' ranks move together. Casual tables add best of 3 or 5, shoot until you miss, and a shorter aim line or none. Computers fill empty seats at four levels. Cups draw even teams by rank. It also plays on a computer with the table on your own screen. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
+  "category": "Table game",
+  "shelf": "party",
+  "tags": [
+    "kid-friendly"
+  ],
+  "players": {
+    "min": 1,
+    "max": 4
+  },
+  "teams": {
+    "size": 2
+  },
+  "phone": "portrait",
+  "durationMinutes": 15,
+  "cover": {
+    "image": "assets/cover.jpg",
+    "position": "center",
+    "colors": [
+      "#0B6F8C",
+      "#E0A33A",
+      "#1B120D"
+    ]
+  },
+  "external": {
+    "url": "/play/chalkline",
+    "$comment": "The game runs on the same server: Caddy sends this path to the chalkline container. GAME_URL_CHALKLINE overrides it (a path or a full address)."
+  },
+  "stats": [
+    {
+      "key": "racksWon",
+      "label": "Racks won",
+      "aggregate": "sum"
+    },
+    {
+      "key": "potted",
+      "label": "Balls potted",
+      "aggregate": "sum"
+    },
+    {
+      "key": "eights",
+      "label": "8-balls sunk to win",
+      "aggregate": "sum"
+    },
+    {
+      "key": "bestRun",
+      "label": "Best run",
+      "aggregate": "max"
+    },
+    {
+      "key": "cleanMatch",
+      "label": "Matches without a foul",
+      "aggregate": "sum"
+    },
+    {
+      "key": "fouls",
+      "label": "Fouls",
+      "aggregate": "sum"
+    }
+  ],
+  "ranking": {
+    "type": "openskill",
+    "label": "2v2 rating",
+    "description": "From official 2v2 games: one rack, partners alternate every shot, people on both teams. Your rank is your own whoever you partner with, and partners always win or lose the same points. Computers never count.",
+    "ladders": [
+      {
+        "key": "doubles",
+        "label": "2v2"
+      }
+    ],
+    "primaryLadder": "doubles",
+    "tiers": [
+      {
+        "min": 0,
+        "name": "Rookie",
+        "color": "#E0E7FF",
+        "textColor": "#3730A3"
+      },
+      {
+        "min": 1300,
+        "name": "Shot Maker",
+        "color": "#CCFBF1",
+        "textColor": "#115E59"
+      },
+      {
+        "min": 1450,
+        "name": "Table Runner",
+        "color": "#FEF3C7",
+        "textColor": "#92400E"
+      },
+      {
+        "min": 1600,
+        "name": "Hustler",
+        "color": "#1F2340",
+        "textColor": "#FBBF24"
+      }
+    ]
+  },
+  "leaderboard": {
+    "columns": [
+      "rank",
+      "score",
+      "played",
+      "wins",
+      "winRate",
+      "stat:potted",
+      "stat:bestRun"
+    ],
+    "sortBy": "score"
+  },
+  "icon": "assets/icon.svg",
+  "profileStats": [
+    "stat:potted",
+    "stat:bestRun",
+    "winRate"
+  ],
+  "familyTotals": [
+    {
+      "stat": "potted",
+      "aggregate": "sum",
+      "label": "Balls potted"
+    },
+    {
+      "stat": "racksWon",
+      "aggregate": "sum",
+      "label": "Racks won"
+    }
+  ],
+  "banner": "assets/banner-wide.jpg",
+  "howToPlay": {
+    "goal": "Clear your team's balls, then sink the 8 in the pocket you call.",
+    "steps": [
+      {
+        "title": "Aim on your phone",
+        "text": "Turn the dial to line up the shot. The table on the TV shows the line."
+      },
+      {
+        "title": "Pull back and let go",
+        "text": "The further you pull, the harder you hit. Tap the cue ball to add spin."
+      },
+      {
+        "title": "Take turns",
+        "text": "Partners alternate every shot, even after a good one. While you wait, point out a ball to your partner."
+      },
+      {
+        "title": "Fouls",
+        "text": "Scratch or hit the wrong ball first and the other team puts the cue ball anywhere."
+      },
+      {
+        "title": "The 8",
+        "text": "When your balls are gone, call a pocket. The 8 in the wrong pocket loses the rack."
+      }
+    ],
+    "tip": "Leave your partner an easy shot. They're up next, not you."
+  },
+  "tv": true,
+  "watch": true,
+  "walkIn": true
+}
