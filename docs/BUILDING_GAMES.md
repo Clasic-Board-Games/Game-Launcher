@@ -315,7 +315,7 @@ Create the LiveKit `Room` with `adaptiveStream: false` (and `dynacast: true`). C
 
 ## Full-screen and phone layouts
 
-The game runs in a frame that fills the launcher's play page. The launcher provides the Full screen button, the phone's "Tap to play full screen" cover and the landscape lock (`"phone": "portrait"` in the manifest locks it upright instead), so the game must look right at any frame size from a sideways phone to a large monitor.
+The game runs in a frame that fills the launcher's play page. The launcher provides the Full screen button, the phone's "Tap to play full screen" cover and the landscape lock (`"phone": "portrait"` in the manifest locks it upright instead, and `"any"` lets the player turn the phone; see `phone-menu` in [LAUNCHER_SYNC.md](LAUNCHER_SYNC.md) for a game with its own phone bar), so the game must look right at any frame size from a sideways phone to a large monitor.
 
 What the launcher gives the frame: `allow="fullscreen; microphone; camera; autoplay; clipboard-write; display-capture; screen-wake-lock"`. Never send `X-Frame-Options: DENY`, and any `frame-ancestors` must include the launcher's site.
 

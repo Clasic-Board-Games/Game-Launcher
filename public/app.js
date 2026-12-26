@@ -180,7 +180,7 @@ const routes = [
 async function route() {
   const path = location.pathname;
   // Leaving a game page: drop the playing layout, and close an in-launcher game unless we're on its room.
-  document.body.classList.remove('playing', 'phone-play', 'phone-top', 'cup-guest');
+  document.body.classList.remove('playing', 'phone-play', 'phone-top', 'game-menu', 'cup-guest');
   S.playingGame = null;
   leaveCupPages();
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -954,7 +954,9 @@ function isPhone() {
 async function enterPhoneFullscreen() {
   const stage = document.getElementById('gameStage');
   try { if (!document.fullscreenElement && stage?.requestFullscreen) await stage.requestFullscreen({ navigationUI: 'hide' }); } catch { /* not allowed (iPhone Safari) */ }
-  try { await screen.orientation?.lock?.(S.playingGame?.phone === 'portrait' ? 'portrait' : 'landscape'); } catch { /* only works in full screen, on some phones */ }
+  const hold = S.playingGame?.phone;
+  if (hold === 'any') return; // plays upright and sideways: turning the phone turns the game
+  try { await screen.orientation?.lock?.(hold === 'portrait' ? 'portrait' : 'landscape'); } catch { /* only works in full screen, on some phones */ }
 }
 
 function setupPhonePlay() {

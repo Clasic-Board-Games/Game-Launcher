@@ -61,7 +61,7 @@ sockets or accounts.
   },
   // Optional. A game played in fixed teams: see "Team games" in LAUNCHER_SYNC.md.
   // "teams": { "size": 2 },
-  // Optional. "portrait" for a game held upright on a phone; the rest turn sideways in full screen.
+  // Optional. "portrait" for a game held upright on a phone, "any" for one that plays upright and sideways; the rest turn sideways in full screen.
   // "phone": "portrait",
 
   "server": "server.js",           // default

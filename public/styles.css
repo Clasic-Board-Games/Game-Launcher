@@ -199,15 +199,24 @@ body.phone-play .topbar-inner { padding: 6px 10px; gap: 6px; flex-wrap: nowrap; 
 body.phone-play .brand span, body.phone-play .me-chip, body.phone-play .playing-chip, body.phone-play .fs-btn { display: none; }
 body.phone-play .nav { flex-wrap: nowrap; gap: 2px; }
 body.phone-play .nav a { padding: 8px 10px; }
+/* The game shows its own bar and menu on phones (its 'phone-menu' message), so nothing of ours floats over it. */
+body.game-menu:not(.phone-top) .corner-menu, body.game-menu .av-layer.bubble-on .av-bubble, body.game-menu .friends-layer.bubble-on .friends-bubble { display: none; }
 .corner-menu[aria-pressed="true"] { opacity: 1; background: var(--amber, #F59E0B); color: var(--ink); }
-/* On phones, keep the header to one slim row while a game is open. */
-@media (max-width: 640px) {
+/* On phones, fold phones opened up included, keep the header to one slim row while a game is open. */
+@media (max-width: 640px), (pointer: coarse) and (max-width: 1000px) {
   body.playing .topbar-inner, body.in-game .topbar-inner { padding: 6px 10px; gap: 6px; flex-wrap: nowrap; }
   body.playing .brand span, body.in-game .brand span, body.playing .me-chip span, body.in-game .me-chip span { display: none; }
   body.playing .nav a, body.in-game .nav a { padding: 8px 10px; }
   body.playing .nav, body.in-game .nav { flex-wrap: nowrap; gap: 2px; }
   body.playing .me-chip, body.in-game .me-chip { display: none; }
   body.playing .fs-btn { padding: 8px 10px; }
+}
+/* A fold phone opened up: the row fits because the page links scroll sideways. */
+@media (pointer: coarse) and (min-width: 641px) and (max-width: 1000px) {
+  body.playing .nav { flex: 1 1 60px; min-width: 60px; overflow-x: auto; scrollbar-width: none; }
+  body.playing .nav a { white-space: nowrap; }
+  body.playing .playing-chip { display: none; }
+  body.playing .topbar .btn, body.playing .fs-btn { white-space: nowrap; }
 }
 
 /* Friends: top-bar button, drawer, rows, invite pop-ups and the in-game bubble */
