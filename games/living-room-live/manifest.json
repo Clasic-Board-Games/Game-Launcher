@@ -16,6 +16,7 @@
     "url": "/play/living-room-live",
     "$comment": "The game runs on the same server: Caddy sends this path to the living-room-live container. GAME_URL_LIVING_ROOM_LIVE overrides it (a path or a full address)."
   },
+  "phone": "any",
   "stats": [
     { "key": "points", "label": "Points scored", "aggregate": "sum" },
     { "key": "votesWon", "label": "Votes won", "aggregate": "sum" },
