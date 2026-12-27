@@ -12,7 +12,7 @@
   "inPerson": { "score": "high", "rounds": true, "ranked": "All ten rounds" },
   "players": {
     "min": 2,
-    "max": 6
+    "max": 8
   },
   "durationMinutes": 30,
   "icon": "assets/icon.svg",
