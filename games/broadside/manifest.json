@@ -9,6 +9,7 @@
   "category": "Board game",
   "shelf": "two-player",
   "tags": ["kid-friendly"],
+  "inPerson": { "score": "winner", "ranked": "Classic rules, one shot a turn" },
   "players": {
     "min": 2,
     "max": 2

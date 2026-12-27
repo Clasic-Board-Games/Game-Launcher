@@ -286,6 +286,7 @@ Keep stat `key`s stable between versions. Renaming a stat starts its totals from
 - [ ] Original name and art (no trademarked names)
 - [ ] `shelf` and `tags` set, so the game lands on the right library tab and filters (see "Library shelf and tags")
 - [ ] `playsLike` names the classic it's modeled on, in plain words (the sign-in page lists every game with it)
+- [ ] `inPerson` says how the real-life version is scored, or `false` if there isn't one ([IN_PERSON.md](IN_PERSON.md))
 - [ ] `status` set to `beta` when the family can try it
 
 ## Library shelf and tags

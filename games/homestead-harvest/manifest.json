@@ -9,6 +9,7 @@
   "category": "Board game",
   "shelf": "board",
   "tags": [],
+  "inPerson": { "score": "high", "unit": "dollars", "ranked": "The full $250,000 game" },
   "players": {
     "min": 2,
     "max": 6

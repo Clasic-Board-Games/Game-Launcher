@@ -100,7 +100,7 @@ function createFeed({ db, games = new Map(), now = () => Date.now(), log = conso
       for (const rw of r.rewards || []) {
         if (rw.kind === 'badge' && rw.tier === 3 && rw.id) post({ userId: uid, kind: 'badge', ref: `badge:${uid}:${rw.id}`, data: { badge: rw.id, name: rw.name || rw.text } });
       }
-      const won = !p.leftEarly && (Number(p.place) || 1) === best && humans.length + (p.bots || 0) > 1;
+      const won = p.won ?? (!p.leftEarly && (Number(p.place) || 1) === best && humans.length + (p.bots || 0) > 1);
       if (won) {
         // Wins in this game, newest first: a run of wins, and the very first win.
         const rows = db.prepare(`SELECT mp.is_winner AS w FROM match_players mp JOIN matches m ON m.id = mp.match_id

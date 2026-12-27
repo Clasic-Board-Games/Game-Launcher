@@ -50,6 +50,27 @@ function rateMatch(db, key, entries) {
   });
 }
 
+/** A player's stored rating on one key (null when never rated), to give back later with undoMatch. */
+function snapshot(db, userId, key) {
+  const r = get(db, userId, key);
+  return r && { mu: r.mu, sigma: r.sigma, games: r.games, wins: r.wins, losses: r.losses };
+}
+/**
+ * Take one match back out of a rating. `before` and `after` are snapshots around it. With nothing played since,
+ * the rating goes back exactly; otherwise only what that match changed comes off.
+ */
+function undoMatch(db, userId, key, before, after) {
+  const now = snapshot(db, userId, key);
+  if (!now || !after) return;
+  const same = Object.keys(after).every((k) => now[k] === after[k]);
+  const was = before || { ...rating(), games: 0, wins: 0, losses: 0 };
+  const next = same ? was : { mu: now.mu - (after.mu - was.mu), sigma: Math.min(rating().sigma, now.sigma * (was.sigma / after.sigma)),
+    games: now.games - 1, wins: now.wins - (after.wins - was.wins), losses: now.losses - (after.losses - was.losses) };
+  if (next.games <= 0) db.prepare('DELETE FROM skill_ratings WHERE user_id = ? AND key = ?').run(userId, key);
+  else db.prepare('UPDATE skill_ratings SET mu = ?, sigma = ?, games = ?, wins = ?, losses = ? WHERE user_id = ? AND key = ?')
+    .run(next.mu, next.sigma, next.games, Math.max(0, next.wins), Math.max(0, next.losses), userId, key);
+}
+
 /** { rating, games, wins, losses } for one player on one key, or null if never rated. */
 function summary(db, userId, key) {
   const r = get(db, userId, key);
@@ -71,4 +92,4 @@ function board(db, key, familyId = null, limit = 100) {
 /** A family's score on any board is the average of its best TOP_N players, so big families don't win on headcount. */
 const TOP_N = 3;
 
-module.exports = { OVERALL, TOP_N, display, teamsOf, rateMatch, summary, board, START: display(rating()) };
+module.exports = { OVERALL, TOP_N, display, teamsOf, rateMatch, snapshot, undoMatch, summary, board, START: display(rating()) };

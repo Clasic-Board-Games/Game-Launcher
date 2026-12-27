@@ -9,6 +9,7 @@
   "category": "Board game",
   "shelf": "board",
   "tags": ["kid-friendly"],
+  "inPerson": { "score": "order", "ladder": "classic", "ranked": "All four pawns home" },
   "players": {
     "min": 2,
     "max": 4

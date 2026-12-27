@@ -9,6 +9,7 @@
   "category": "Strategy game",
   "shelf": "two-player",
   "tags": ["kid-friendly"],
+  "inPerson": { "score": "winner", "draws": true, "ranked": "One game on the standard board" },
   "players": {
     "min": 2,
     "max": 2

@@ -351,6 +351,10 @@ function createApi({ db, games, tokens, casino = createCasino({ db }), secureCoo
       familyTotals: stats.familyTotals(db, g.manifest, req.user.family_id),
       me: mine ? stats.profileCard(g.manifest, mine) : null,
       recent: stats.recentMatches(db, null, games, 8, { gameId: g.manifest.id }),
+      // The Online and In person filters on Recent games, and how many of each you have played.
+      recentOnline: stats.recentMatches(db, null, games, 8, { gameId: g.manifest.id, inPerson: false }),
+      recentInPerson: stats.recentMatches(db, null, games, 8, { gameId: g.manifest.id, inPerson: true }),
+      myCounts: stats.whereCounts(db, g.manifest.id, req.user.id),
     });
   });
 

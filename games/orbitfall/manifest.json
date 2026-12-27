@@ -9,6 +9,7 @@
   "category": "Board game",
   "shelf": "board",
   "tags": [],
+  "inPerson": { "score": "high", "ranked": "All five years" },
   "players": {
     "min": 2,
     "max": 5

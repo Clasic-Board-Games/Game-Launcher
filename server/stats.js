@@ -278,22 +278,31 @@ function profileCard(manifest, summary) {
   };
 }
 
-/** Latest matches: ones a family played in (familyId), or everyone's (null). */
-function recentMatches(db, familyId, games, limit = 10, { gameId = null, userId = null } = {}) {
+// Games logged by hand (server/in-person.js) carry inPerson in their summary.
+const IN_PERSON = `COALESCE(json_extract(summary, '$.inPerson'), 0)`;
+/** How many of a player's games in one game were online, and how many in person. */
+function whereCounts(db, gameId, userId) {
+  const r = db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(${IN_PERSON}), 0) AS p FROM matches m JOIN match_players mp ON mp.match_id = m.id
+    WHERE m.game_id = ? AND mp.user_id = ?`).get(gameId, userId);
+  return { online: r.n - r.p, inPerson: r.p };
+}
+
+/** Latest matches: ones a family played in (familyId), or everyone's (null). inPerson: true or false for just those. */
+function recentMatches(db, familyId, games, limit = 10, { gameId = null, userId = null, inPerson = null } = {}) {
   const matches = userId != null
     ? db.prepare(`SELECT m.* FROM matches m JOIN match_players mp ON mp.match_id = m.id WHERE mp.user_id = ? ORDER BY m.ended_at DESC LIMIT ?`).all(userId, limit)
     : familyId == null
-    ? db.prepare('SELECT * FROM matches WHERE (? IS NULL OR game_id = ?) ORDER BY ended_at DESC LIMIT ?').all(gameId, gameId, limit)
+    ? db.prepare(`SELECT * FROM matches WHERE (? IS NULL OR game_id = ?) AND (? OR ${IN_PERSON} = ?) ORDER BY ended_at DESC LIMIT ?`).all(gameId, gameId, inPerson == null ? 1 : 0, inPerson ? 1 : 0, limit)
     : db.prepare(`SELECT * FROM matches WHERE id IN (${FAMILY_MATCHES}) AND (? IS NULL OR game_id = ?) ORDER BY ended_at DESC LIMIT ?`).all(familyId, gameId, gameId, limit);
   const players = db.prepare(`SELECT mp.*, u.name, u.color, u.role, u.family_id, f.name AS family_name FROM match_players mp
     JOIN users u ON u.id = mp.user_id JOIN families f ON f.id = u.family_id WHERE mp.match_id = ? ORDER BY mp.place`);
-  return matches.map((m) => ({
-    id: m.id, gameId: m.game_id, game: games.get(m.game_id)?.manifest.name || m.game_id,
-    ranked: !!m.ranked, startedAt: m.started_at, endedAt: m.ended_at, summary: JSON.parse(m.summary),
+  return matches.map((m) => ({ m, summary: JSON.parse(m.summary) })).map(({ m, summary }) => ({
+    id: m.id, gameId: m.game_id, game: games.get(m.game_id)?.manifest.name || summary.title || m.game_id,
+    ranked: !!m.ranked, inPerson: !!summary.inPerson, startedAt: m.started_at, endedAt: m.ended_at, summary,
     players: players.all(m.id).map((p) => ({ id: p.user_id, name: p.name, color: p.color, place: p.place, winner: !!p.is_winner,
       familyId: p.family_id, familyName: p.family_name, role: p.role,
       stats: JSON.parse(p.stats), delta: p.score_after != null && p.score_before != null ? Math.round(p.score_after - p.score_before) : null })),
   }));
 }
 
-module.exports = { eloDeltas, aggregate, rankFor, recordMatch, playerSummaries, leaderboard, familyTotals, familyBoard, profileCard, recentMatches };
+module.exports = { eloDeltas, aggregate, rankFor, recordMatch, playerSummaries, leaderboard, familyTotals, familyBoard, profileCard, recentMatches, whereCounts };

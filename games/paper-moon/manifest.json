@@ -9,6 +9,7 @@
   "category": "Casino",
   "shelf": "casino",
   "tags": [],
+  "inPerson": false,
   "players": {
     "min": 1,
     "max": 7

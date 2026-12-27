@@ -9,6 +9,7 @@
   "category": "Board game",
   "shelf": "board",
   "tags": [],
+  "inPerson": { "score": "high", "ranked": "First to 10 points" },
   "players": {
     "min": 3,
     "max": 6

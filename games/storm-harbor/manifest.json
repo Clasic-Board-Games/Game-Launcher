@@ -9,6 +9,7 @@
   "category": "Co-op game",
   "shelf": "party",
   "tags": ["co-op", "kid-friendly"],
+  "inPerson": { "score": "together", "casualBecause": "Everyone wins or loses together here, so there are no ranks." },
   "players": {
     "min": 2,
     "max": 5

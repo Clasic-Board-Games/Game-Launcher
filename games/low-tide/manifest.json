@@ -9,6 +9,7 @@
   "category": "Card game",
   "shelf": "card",
   "tags": [],
+  "inPerson": { "score": "low", "rounds": true, "endsAt": 100, "ranked": "Play until someone reaches 100 points" },
   "players": {
     "min": 2,
     "max": 8

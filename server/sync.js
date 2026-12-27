@@ -12,6 +12,7 @@ const skill = require('./skill');
 const ranks = require('./ranks');
 const { avatarUrl } = require('./avatar');
 const { createCasino, casinoAllowed, isCasinoGame } = require('./casino');
+const { createRankNews } = require('./rank-news');
 
 const SIGNATURE_WINDOW_S = 300;
 // Audio & video settings every game uses (set on the launcher's Audio & video page).
@@ -41,6 +42,7 @@ function signatureOk(header, rawBody, secret) {
 }
 
 function createSyncApi({ getIo = () => null, db, games, tokens, casino = createCasino({ db }), progress = null, feed = null, log = console, tvPlayer = () => null, cupMatch = () => null }) {
+  const rankNews = createRankNews({ db, progress, feed, getIo, log });
   const api = express.Router();
   const external = () => [...games.values()].filter((g) => g.manifest.kind === 'external');
 
@@ -216,27 +218,6 @@ function createSyncApi({ getIo = () => null, db, games, tokens, casino = createC
     next();
   }
 
-  // A new tier also goes in the family feed, and the first time in any game it pays a frame and Moon Points.
-  function announceRanks(g, ratings) {
-    const io = getIo();
-    const { id, name } = g.manifest;
-    for (const r of ratings) {
-      if (!r.rank) continue;
-      const userId = Number(r.playerId);
-      const { after, change } = r.rank;
-      let reward = null;
-      try {
-        const reached = [after, ranks.rankOf(db, userId, skill.OVERALL)].flatMap(ranks.tiersUpTo);
-        reward = progress?.awardTiers(userId, reached) || null;
-        if (change === 'tier-up') {
-          feed?.post({ userId, kind: 'rank', ref: `rank:${userId}:${id}:${after.tier}:${ranks.currentSeason(db) ?? 1}`,
-            data: { gameId: id, game: name, tier: after.tier[0].toUpperCase() + after.tier.slice(1), icon: after.badge, still: after.still } });
-        }
-      } catch (e) { log.error('[sync] could not reward a rank', e); }
-      io?.to(`user:${userId}`).emit('rank:update', { gameId: id, game: name, ...r.rank, reward });
-    }
-  }
-
   api.post('/matches', signed, (req, res) => {
     const r = req.body;
     const g = req.game;
@@ -340,7 +321,7 @@ function createSyncApi({ getIo = () => null, db, games, tokens, casino = createC
       return out;
     });
     // Everyone who played sees their badge move, on the launcher page around the game (public/ranks.js).
-    announceRanks(g, reply.ratings);
+    rankNews(g.manifest, reply.ratings);
     // Site-wide XP, quests and badges (docs/PROGRESS.md). Its own transaction; never fails the result.
     let xp;
     if (progress && humans.length) {

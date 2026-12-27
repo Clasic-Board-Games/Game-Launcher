@@ -9,6 +9,7 @@
   "category": "Co-op game",
   "shelf": "board",
   "tags": ["co-op"],
+  "inPerson": false,
   "players": {
     "min": 1,
     "max": 8

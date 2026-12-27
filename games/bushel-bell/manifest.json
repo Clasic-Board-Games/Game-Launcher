@@ -9,6 +9,7 @@
   "category": "Card game",
   "shelf": "card",
   "tags": [],
+  "inPerson": { "score": "high", "rounds": true, "endsAt": 500, "ranked": "The full 500 point game" },
   "players": {
     "min": 3,
     "max": 8

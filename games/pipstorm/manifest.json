@@ -9,6 +9,7 @@
   "category": "Dice game",
   "shelf": "dice-tile",
   "tags": ["kid-friendly"],
+  "inPerson": { "score": "high", "rounds": true, "ranked": "One full score sheet each" },
   "players": {
     "min": 2,
     "max": 6
