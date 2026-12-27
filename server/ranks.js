@@ -154,6 +154,33 @@ function applyMatch(db, key, entries) {
     return { userId: e.userId, before, after, delta: deltas[i], change: changeOf(before, after), seat: seats.get(e.userId) || null };
   });
 }
+/** A player's stored place on a ladder (null when they have none), to give back later with undoMatch. */
+function snapshot(db, userId, key) {
+  const r = row(db, userId, key);
+  return r && { points: r.points, peak: r.peak, games: r.games };
+}
+/**
+ * Take one match back out of a ladder. `before` and `after` are snapshots around it. With nothing played since,
+ * the badge goes back exactly (a tier won in that match included); otherwise only that match's points come off.
+ */
+function undoMatch(db, userId, key, before, after) {
+  const now = snapshot(db, userId, key);
+  if (!now || !after) return;
+  let next;
+  if (now.points === after.points && now.peak === after.peak && now.games === after.games) next = before || { points: null, peak: null, games: 0 };
+  else {
+    const games = now.games - 1;
+    next = { points: now.points, peak: now.peak, games };
+    if (games < PLACEMENT_GAMES) next.points = next.peak = null;
+    else if (before?.points != null && after.points != null) {
+      const delta = after.points - before.points;
+      next.points = Math.max(0, now.points - delta);
+      next.peak = Math.max(next.points, now.peak > after.peak ? now.peak - Math.max(0, delta) : Math.min(now.peak, before.peak));
+    }
+  }
+  if (next.games <= 0) db.prepare('DELETE FROM rank_points WHERE user_id = ? AND key = ?').run(userId, key);
+  else db.prepare('UPDATE rank_points SET points = ?, peak = ?, games = ? WHERE user_id = ? AND key = ?').run(next.points, next.peak, next.games, userId, key);
+}
 const ORDER = [...TIERS.map((t) => t.id), 'master', 'grandmaster', 'challenger'];
 function changeOf(before, after) {
   if (!after.placed) return null;
@@ -246,5 +273,5 @@ function seed(db, games) {
   }
 }
 
-module.exports = { TIERS, TOP, MASTER, PLACEMENT_GAMES, usesRanks, badgeFor, unranked, basePoints, pointsFromRating, rankOf, ranksOn, strengthOf, applyMatch, overallBoard, seed,
+module.exports = { TIERS, TOP, MASTER, PLACEMENT_GAMES, usesRanks, badgeFor, unranked, basePoints, pointsFromRating, rankOf, ranksOn, strengthOf, applyMatch, snapshot, undoMatch, overallBoard, seed,
   seasonAt, seasonEnds, currentSeason, rollSeason, pastSeasons, tiersUpTo };

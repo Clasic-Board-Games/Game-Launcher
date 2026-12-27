@@ -10,6 +10,7 @@
   "category": "Card game",
   "shelf": "card",
   "tags": [],
+  "inPerson": { "score": "order", "ranked": "Free-for-all, last one standing" },
   "players": {
     "min": 2,
     "max": 8

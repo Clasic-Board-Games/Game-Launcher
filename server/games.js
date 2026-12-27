@@ -50,6 +50,22 @@ function assetUrl(id, value, field, folder) {
   }
 }
 
+const IN_PERSON_SCORES = ['high', 'low', 'order', 'winner', 'teams', 'together'];
+/** The in-person rules with defaults filled in. Games that say nothing are scored by highest score. */
+function inPersonRules(m, bad) {
+  if (m.inPerson === false || m.casino) return false;
+  const p = m.inPerson ?? {};
+  if (typeof p !== 'object' || Array.isArray(p)) bad('inPerson must be false or an object');
+  const score = p.score || (m.teams ? 'teams' : (m.tags || []).includes('co-op') ? 'together' : 'high');
+  if (!IN_PERSON_SCORES.includes(score)) bad(`inPerson.score must be one of ${IN_PERSON_SCORES.join(', ')}`);
+  const players = { min: Math.max(2, m.players.min), max: Math.max(2, m.players.max), ...(p.players || {}) };
+  if (score === 'winner') players.min = players.max = 2;
+  if (!(Number.isInteger(players.min) && Number.isInteger(players.max) && players.min >= 1 && players.max >= players.min && players.max <= 20)) bad('inPerson.players needs a min and a max');
+  for (const k of ['ranked', 'casualBecause']) if (p[k] != null && (typeof p[k] !== 'string' || p[k].length > 120)) bad(`inPerson.${k} must be text of 120 characters or fewer`);
+  return { score, unit: p.unit === 'dollars' ? 'dollars' : 'points', rounds: p.rounds === true, endsAt: Number(p.endsAt) > 0 ? Number(p.endsAt) : null,
+    draws: p.draws === true, players, ladder: p.ladder || null, ranked: p.ranked || null, casualBecause: p.casualBecause || null };
+}
+
 /** Validate a manifest and fill in defaults. Throws on a broken manifest. */
 function normalizeManifest(raw, folderName, folder) {
   const m = { ...raw };
@@ -115,6 +131,8 @@ function normalizeManifest(raw, folderName, folder) {
     if (!Number.isInteger(size) || size < 2 || size > 4) fail(id, 'teams.size must be 2, 3 or 4');
     m.teams = { size };
   }
+  // "inPerson": how the real-life version is scored when someone logs it (docs/IN_PERSON.md). false leaves the game out.
+  m.inPerson = inPersonRules(m, (msg) => fail(id, msg));
   // "phone": "portrait" is for games held upright on a phone, "any" for games that play both ways. The rest turn sideways in full screen.
   if (m.phone != null && !['portrait', 'landscape', 'any'].includes(m.phone)) fail(id, 'phone must be portrait, landscape or any');
   if (m.howToPlay != null) {
@@ -158,6 +176,7 @@ function normalizeManifest(raw, folderName, folder) {
     if (!r.ladders.some((l) => l.key === r.primaryLadder)) fail(id, 'ranking.primaryLadder must be one of the ladders');
     r.start = 1200;
   }
+  if (m.inPerson?.ladder && !(r.ladders || []).some((l) => l.key === m.inPerson.ladder)) fail(id, 'inPerson.ladder must be one of the ladders');
   if (r.badges !== undefined && typeof r.badges !== 'boolean') fail(id, 'ranking.badges must be true or false');
   r.tiers = Array.isArray(r.tiers) ? [...r.tiers].sort((a, b) => a.min - b.min) : [];
   if (r.levelEvery != null && !(r.levelEvery > 0)) fail(id, 'ranking.levelEvery must be a positive number');

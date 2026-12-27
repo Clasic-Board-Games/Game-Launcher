@@ -9,6 +9,7 @@
   "category": "Board game",
   "shelf": "board",
   "tags": [],
+  "inPerson": { "score": "high", "ranked": "Full game with tickets and longest route" },
   "players": {
     "min": 2,
     "max": 5

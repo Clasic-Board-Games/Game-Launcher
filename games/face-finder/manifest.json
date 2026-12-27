@@ -9,6 +9,7 @@
   "category": "Guessing game",
   "shelf": "two-player",
   "tags": ["kid-friendly"],
+  "inPerson": { "score": "winner", "ranked": "A wrong guess loses" },
   "players": {
     "min": 2,
     "max": 2

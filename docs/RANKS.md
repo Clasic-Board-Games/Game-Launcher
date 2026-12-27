@@ -73,3 +73,8 @@ When a result arrives the launcher sends `rank:update` to each player who was ra
 around the game shows it: a full-screen rank-up for a new level or tier, otherwise a small card with the
 points. Games need no code for this. The page also posts `{ fgl: 1, type: 'ranks' }` to the game so the
 badges beside names refresh.
+
+## Games played in person
+
+A ranked game logged by hand moves the same ladders once another player confirms it, and can be undone
+(`ranks.undoMatch`, `skill.undoMatch`). See [IN_PERSON.md](IN_PERSON.md).

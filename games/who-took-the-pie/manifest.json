@@ -9,6 +9,7 @@
   "category": "Mystery game",
   "shelf": "party",
   "tags": ["kid-friendly"],
+  "inPerson": { "score": "order", "ranked": "A wrong accusation puts you out" },
   "players": {
     "min": 2,
     "max": 6

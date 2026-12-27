@@ -8,6 +8,7 @@ import { initCouch, attachCouchSocket, couchTopbar, bindCouchTop, setWatching, h
 import { initCups, attachCupsSocket, pageCups, pageCupNew, pageCup, pageCupDesk, pageCupTv, pageEventCode, leaveCupPages } from './cups.js';
 import { pageOpenPublic, pageKeeper } from './open.js';
 import { initFeed, pageFeed, feedUnread } from './feed.js';
+import { initInPerson, attachInPersonSocket, inPersonTopbar, loadInPersonNeeds, pageInPerson, pageInPersonNew, pageInPersonGame, pageInPersonEdit } from './in-person.js';
 import { initLibrary, pageLibrary } from './library.js';
 import { initPeople, pagePlayers, pageRelativeInvite, loadRelatives, relativesMain, relativesForm, relativesHandlers, presetLink, mountLobbies } from './people.js';
 const S = {
@@ -175,12 +176,17 @@ const routes = [
   [/^\/e$/, () => pageEventCode(''), { public: true }],
   [/^\/e\/([A-Za-z0-9]+)$/, (m) => pageEventCode(m[1].toUpperCase()), { public: true }],
   [/^\/feed$/, () => pageFeed()],
+  [/^\/in-person$/, () => pageInPerson()],
+  [/^\/in-person\/new$/, () => pageInPersonNew()],
+  [/^\/in-person\/(\d+)$/, (m) => pageInPersonGame(Number(m[1]))],
+  [/^\/in-person\/(\d+)\/edit$/, (m) => pageInPersonEdit(Number(m[1]))],
 ];
 
 async function route() {
   const path = location.pathname;
   // Leaving a game page: drop the playing layout, and close an in-launcher game unless we're on its room.
   document.body.classList.remove('playing', 'phone-play', 'phone-top', 'game-menu', 'cup-guest');
+  document.body.classList.toggle('slim-top', path.startsWith('/in-person'));
   S.playingGame = null;
   leaveCupPages();
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -219,7 +225,7 @@ function renderTop() {
     ${S.playingGame ? `<span class="playing-chip">Playing ${esc(S.playingGame.name)}</span>
       <button type="button" class="fs-btn av-top-btn" id="gameAvBtn" aria-label="Audio and video settings" title="Audio and video settings">${gearSvg(18)}<span class="label">Audio &amp; video</span></button>
       ${couchTopbar()}
-      <button type="button" class="fs-btn" id="gameFsBtn">Full screen</button>` : ''}
+      <button type="button" class="fs-btn" id="gameFsBtn">Full screen</button>` : inPersonTopbar()}
     ${partyTopbar()}
     ${topbarButton()}
     ${levelChip()}
@@ -457,7 +463,7 @@ async function pageGame(id) {
   const tiles = me ? [
     { k: 'Your rank', v: rankBadge(me.rank) },
     { k: onLadder(g) ? 'Points' : g.ranking.label, v: me.rank.placed === false ? '—' : fmt('number', me.rank.score) },
-    { k: 'Games played', v: me.played }, { k: 'Wins', v: me.wins },
+    ...(d.myCounts.inPerson ? [{ k: 'Online games', v: d.myCounts.online }, { k: 'In-person games', v: d.myCounts.inPerson }] : [{ k: 'Games played', v: me.played }]), { k: 'Wins', v: me.wins },
     ...me.stats.slice(0, 2).map((s) => ({ k: s.label, v: cell(s) })),
   ] : [];
   const notSetUp = g.kind === 'external' && !g.playable && g.status !== 'coming-soon';
@@ -465,6 +471,7 @@ async function pageGame(id) {
     ${g.banner ? `<div class="game-banner" style="background:url('${g.banner}') center/cover no-repeat,${cover(g)}" aria-hidden="true"></div>` : ''}
     <div class="section-head"><div><h1 class="game-title" style="font-size:40px">${gameIcon(g, 56)}${esc(g.name)}</h1><p class="muted" style="margin:4px 0 0">${esc(gameMeta(g))}</p>${g.playsLike ? `<p class="plays-like" style="margin:4px 0 0">Plays like ${esc(g.playsLike)}</p>` : ''}</div>
       <div class="row">${g.playable ? `<button class="btn primary" data-act="host">${g.kind === 'external' ? 'Play' : 'Host a room'}</button>` : `<span class="badge" style="background:#F3EADB;color:#565B7A;font-size:15px;padding:8px 14px">${notSetUp ? 'Not set up yet' : 'Coming soon'}</span>`}
+      ${g.inPerson && S.me.role !== 'guest' ? `<a class="btn amber" href="/in-person/new?game=${esc(g.id)}">Played in person? Log it</a>` : ''}
       <a class="btn outline" href="/family">Invite someone to play</a></div></div>
     ${g.description ? `<p style="max-width:760px;margin:-6px 0 22px;line-height:1.5">${esc(g.description)}</p>` : ''}
     <div class="stat-tiles">${tiles.map((t) => `<div class="stat-tile"><div class="k">${esc(t.k)}</div><div class="v">${t.v}</div></div>`).join('')}</div>
@@ -491,9 +498,7 @@ async function pageGame(id) {
           ${d.ladders.map((l) => (l.rows.length ? l.rows : [null]).map((r, i) => `<tr>${i === 0 ? `<td rowspan="${Math.max(1, l.rows.length)}" style="font-weight:800">${esc(l.label)}</td>` : ''}
             ${r ? `<td>${i + 1}</td><td><a class="player-btn" href="/players/${esc(r.playerId)}">${av({ name: r.displayName, color: r.color })}${esc(r.displayName)}</a>${addFriendSlot({ id: Number(r.playerId), name: r.displayName })}</td><td class="fam-tag">${esc(r.familyName)}</td><td style="font-weight:800">${r.rating}</td><td>${r.games}</td><td>${r.wins}</td>` : '<td colspan="6" class="muted">No ranked games yet</td>'}</tr>`).join('')).join('')}
           </tbody></table></div></div>` : ''}
-        ${d.recent.length ? `<div class="card"><h2 style="margin-bottom:6px">Recent games</h2>${d.recent.map((m) => `<div class="list-row">
-          <div style="flex:1"><div style="font-weight:800">${matchPlayers(m)}</div>
-          <div class="tiny muted">${relDate(m.endedAt)}${m.ranked ? '' : ' · unranked'}${m.summary?.text ? ' · ' + esc(m.summary.text) : ''}</div></div></div>`).join('')}</div>` : ''}
+        ${d.recent.length ? recentGames(d) : ''}
       </div>
       <aside class="side card stack">
         <h2>What this game reports</h2>
@@ -504,6 +509,10 @@ async function pageGame(id) {
       </aside>
     </div>`, {
     host: () => (g.kind === 'external' ? launchExternal(g) : hostRoom(g.id)),
+    whereTab: (el) => {
+      for (const t of $view.querySelectorAll('[data-act="whereTab"]')) t.setAttribute('aria-selected', String(t === el));
+      for (const pane of $view.querySelectorAll('[data-where]')) pane.hidden = pane.dataset.where !== el.dataset.tab;
+    },
     lbTab: (el) => {
       for (const t of $view.querySelectorAll('[data-act="lbTab"]')) t.setAttribute('aria-selected', String(t === el));
       for (const pane of $view.querySelectorAll('[data-lb]')) pane.hidden = pane.dataset.lb !== el.dataset.tab;
@@ -572,9 +581,21 @@ async function pageCasino(g) {
 }
 
 // Names in a match, with each player's family when the table mixed families.
+const whereTag = (m) => `<span class="ip-tag ip-where${m.inPerson ? ' irl' : ''}">${m.inPerson ? 'In person' : 'Online'}</span>`;
+/** A game's latest matches. Once some were played in person there are tabs to tell them apart. */
+function recentGames(d) {
+  const both = d.recentInPerson.length > 0;
+  const rows = (list) => list.map((m) => `<div class="list-row">
+    <div style="flex:1"><div style="font-weight:800">${matchPlayers(m)}</div>
+    <div class="tiny muted">${relDate(m.endedAt)}${m.ranked ? '' : ' · unranked'}${m.summary?.text ? ' · ' + esc(m.summary.text) : ''}</div></div>${both ? whereTag(m) : ''}</div>`).join('') || '<p class="muted" style="margin:0">None yet.</p>';
+  const tabs = [['all', 'All', d.recent], ['online', 'Online', d.recentOnline], ['inPerson', 'In person', d.recentInPerson]];
+  return `<div class="card"><h2 style="margin-bottom:6px">Recent games</h2>${both ? `<div class="tabs" role="tablist" aria-label="Recent games">${tabs.map(([k, label], i) => `<button class="tab" role="tab" data-act="whereTab" data-tab="${k}" aria-selected="${!i}">${label}</button>`).join('')}</div>
+    ${tabs.map(([k, , list], i) => `<div data-where="${k}"${i ? ' hidden' : ''}>${rows(list)}</div>`).join('')}` : rows(d.recent)}</div>`;
+}
 function matchPlayers(m) {
+  const guests = m.summary?.guests ? ` and ${m.summary.guests} guest${m.summary.guests > 1 ? 's' : ''}` : '';
   const mixed = new Set(m.players.map((p) => p.familyId)).size > 1;
-  return m.players.map((p) => `${esc(p.name)}${mixed ? ` <span class="fam-tag">(${esc(p.familyName)})</span>` : ''}${p.winner ? ' (won)' : ''}${mixed ? addFriendSlot(p) : ''}`).join(', ');
+  return m.players.map((p) => `${esc(p.name)}${mixed ? ` <span class="fam-tag">(${esc(p.familyName)})</span>` : ''}${p.winner ? ' (won)' : ''}${mixed ? addFriendSlot(p) : ''}`).join(', ') + guests;
 }
 
 function playerBoard(lb, g, withFamily) {
@@ -632,7 +653,7 @@ async function pagePlayer(id) {
     </div>
     ${d.recent.length ? `<div class="card" style="margin-top:18px"><h2 style="margin-bottom:6px">Recent games</h2>${d.recent.map((m) => `<div class="list-row">
       <div style="flex:1"><div style="font-weight:800">${esc(m.game)}: ${matchPlayers(m)}</div>
-      <div class="tiny muted">${relDate(m.endedAt)}${m.ranked ? '' : ' · unranked'}${m.summary?.text ? ' · ' + esc(m.summary.text) : ''}</div></div></div>`).join('')}</div>` : ''}`, {
+      <div class="tiny muted">${relDate(m.endedAt)}${m.ranked ? '' : ' · unranked'}${m.summary?.text ? ' · ' + esc(m.summary.text) : ''}</div></div>${m.inPerson ? whereTag(m) : ''}</div>`).join('')}</div>` : ''}`, {
   });
   // Site-wide level, title and badges (docs/PROGRESS.md).
   profileLevelHtml(p.id).then((html) => { const el = document.getElementById('lvProfile'); if (el) el.innerHTML = html; }).catch(() => {});
@@ -684,7 +705,7 @@ async function pageFamily(lastInvite) {
       <input id="pin-${m.id}" name="pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="4 digits" required style="width:110px">
       <button class="btn sm primary" type="submit">Save</button></form></details>` : ''}
   </div>`;
-  show(`<h1 style="font-size:36px">${esc(fam.family.name)}</h1>
+  show(`<div class="section-head"><h1 style="font-size:36px">${esc(fam.family.name)}</h1><a class="btn outline" href="/in-person">In-person games</a></div>
     <p class="muted" style="margin:6px 0 24px;font-size:17px">One family account, one profile per person. Everyone here can play every game in the library.</p>
     <div class="split">
       <div class="main stack">
@@ -880,6 +901,7 @@ function socket() {
   attachRewardsSocket(s);
   attachRanksSocket(s);
   attachCupsSocket(s);
+  attachInPersonSocket(s);
   return s;
 }
 
@@ -1199,7 +1221,7 @@ async function boot(path) {
     await Promise.all([refreshFamilyCache(), loadProgress()]);
     if (!S.games.length) S.games = (await api('GET', '/games').catch(() => ({ games: [] }))).games;
     document.title = brand();
-    feedUnread().then(() => renderTop());
+    Promise.all([feedUnread(), loadInPersonNeeds()]).then(() => renderTop());
     if (S.me.role !== 'guest') void seasonNotice(S.me.id);
   }
   // Sign-in links can carry ?next=/somewhere (the tournament check-in page uses it).
@@ -1226,6 +1248,7 @@ if (window.self !== window.top) {
   initCouch({ S, api, emit, esc, av, go, toast, gameById, show });
   initCups({ S, api, esc, av, go, toast, show, renderTop: () => renderTop() });
   initFeed({ S, api, esc, av, go, toast, show, renderTop: () => renderTop() });
+  initInPerson({ S, api, esc, av, go, toast, show, cover, renderTop: () => renderTop() });
   initLibrary({ S, api, esc, av, show, toast, go, cover, gameIcon, updateBadge, whatsNew, hostRoom, relDate, refreshFriends });
   initPeople({ S, api, emit, esc, av, go, toast, show, copy, swatches, pickColor, relDate, boot, addFriendSlot, refreshFriends });
   boot().catch((e) => show(`<div class="card"><h2>Can't reach the server</h2><p class="muted">${esc(e.message)}</p></div>`));

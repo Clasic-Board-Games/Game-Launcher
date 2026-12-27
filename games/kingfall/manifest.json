@@ -9,6 +9,7 @@
   "category": "Board game",
   "shelf": "two-player",
   "tags": [],
+  "inPerson": { "score": "winner", "draws": true, "ladder": "rapid", "ranked": "Checkmate, resign or a draw" },
   "players": {
     "min": 2,
     "max": 2

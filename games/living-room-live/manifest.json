@@ -9,6 +9,7 @@
   "category": "Party game",
   "shelf": "party",
   "tags": [],
+  "inPerson": false,
   "players": { "min": 2, "max": 20 },
   "durationMinutes": 20,
   "cover": { "image": "assets/cover.jpg", "position": "center", "colors": ["#FFB238", "#FF6B57", "#12142E"] },

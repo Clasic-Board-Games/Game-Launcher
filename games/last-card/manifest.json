@@ -9,6 +9,7 @@
   "category": "Card game",
   "shelf": "card",
   "tags": ["kid-friendly"],
+  "inPerson": { "score": "high", "rounds": true, "endsAt": 500, "ranked": "Official rules, first to 500" },
   "players": { "min": 2, "max": 10 },
   "durationMinutes": 15,
   "cover": { "image": "assets/cover.jpg", "position": "left center", "colors": ["#FF5A36", "#E8A91C", "#14161B"] },

@@ -9,6 +9,7 @@
   "category": "Strategy game",
   "shelf": "board",
   "tags": [],
+  "inPerson": { "score": "high", "ranked": "Play to 15 points" },
   "players": {
     "min": 2,
     "max": 4

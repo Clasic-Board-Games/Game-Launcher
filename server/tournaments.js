@@ -1114,6 +1114,7 @@ function createTournaments({ db, games = new Map(), progress = null, feed = null
   /** progress.onMatch: every finished game. Moves any cup match those two players had in that game. */
   function onMatch(match) {
     const { gameId, ref, players = [], endedAt, cupMatch = null } = match;
+    if (match.inPerson) return; // online cups are played online
     const ids = new Set(players.filter((p) => p.userId).map((p) => Number(p.userId)));
     if (ids.size < 1) return;
     const cups = db.prepare(`SELECT * FROM cups WHERE status = 'running' AND mode = 'online' AND game_id = ?`).all(gameId);

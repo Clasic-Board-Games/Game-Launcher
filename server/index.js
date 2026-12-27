@@ -23,6 +23,7 @@ const { createCouch } = require('./couch');
 const { createFeed } = require('./feed');
 const { createTournaments } = require('./tournaments');
 const { createCars } = require('./cars');
+const { createInPerson } = require('./in-person');
 const ranks = require('./ranks');
 const { setLookSource } = require('./avatar');
 const { COLORS } = require('./api');
@@ -93,6 +94,9 @@ function createApp({
   const cars = createCars({ db, games, progress, log, dataDir: defaultDataDir(dbFile), buildDirs: carBuildDirs,
     refresh: carRefresh ?? (dbFile !== ':memory:' && process.env.CAR_GAMES_REFRESH !== '0') });
   app.use('/api', cars.router);
+  // Games played in real life, logged by hand: ranked (one other player confirms) or casual (docs/IN_PERSON.md).
+  const inPerson = createInPerson({ db, games, progress, feed, getIo: () => io, log });
+  app.use('/api', inPerson.router);
   // Relatives (linked families) and the live bits the REST API reads (friends, rooms), filled in below.
   const live = { friends: null };
   app.use('/api', createRelatives({ db, colors: COLORS, secureCookies, onChange: (ids) => live.friends?.familiesChanged(ids) }));
@@ -148,8 +152,8 @@ function createApp({
   party = createParty({ io, db, games, rooms: roomManager.rooms, friends, voice: partyVoice, log });
   const load = createLoadMonitor({ dataDir: defaultDataDir(dbFile), games, io, rooms: roomManager.rooms });
   adminApi = createAdmin({ db, games, io, rooms: roomManager.rooms, friends, load, updates, casino, secureCookies, adminPassword });
-  server.on('close', () => { clearInterval(seasonTimer); load.stop(); tournaments.stop(); cars.stop(); });
-  return { app, server, io, db, games, tokens, roomManager, friends, party, load, hub, updates, progress, casino, couch, feed, tournaments, cars };
+  server.on('close', () => { clearInterval(seasonTimer); load.stop(); tournaments.stop(); cars.stop(); inPerson.stop(); });
+  return { app, server, io, db, games, tokens, roomManager, friends, party, load, hub, updates, progress, casino, couch, feed, tournaments, cars, inPerson };
 }
 
 if (require.main === module) {
