@@ -73,6 +73,9 @@ doesn't call any new endpoint. Each game repo has the same `packages/client/src/
 | `{ fgl: 1, type: 'table', table }` | game | `table = { id, name, status: 'waiting' \| 'playing' \| 'over', openSeats, host?, mode?, ladder? }` the player sits at, or `null`. Send `'over'` when a game ends and the player is still at the table, and `host: true` for the table's host. A game with several modes sends the one that's up as `mode` (its name) and `ladder` (its ladder key, if ranked): the TV's lobby shows both, with everyone's rank |
 | `{ fgl: 1, type: 'invite' }` | game | Open the launcher's Friends drawer (the game's **Invite friends** button) |
 | `{ fgl: 1, type: 'kicked', playerId }` | game | The host removed someone from the table. If they were a guest, their pass ends ([COUCH.md](COUCH.md)) |
+| `{ fgl: 1, type: 'phone-menu', on }` | game | On phones: the game shows its own bar and menu, so the launcher puts its floating buttons (☰, friends, audio & video) away. `on: false` brings them back |
+| `{ fgl: 1, type: 'phone-menu', ok }` | launcher | The answer. Without one (an older launcher), the game keeps clear of the corners |
+| `{ fgl: 1, type: 'open', what }` | game | From the game's own menu: open the launcher's `'friends'` list or its `'menu'` (the top bar). Only while `phone-menu` is on |
 | `{ fgl: 1, type: 'lobby', tableId, members, invites }` | launcher | The family's avatars, and who's invited to this table |
 
 `members` and `invites` entries have `id` (the token's `sub`), `name`, `color`, `initial` and `avatar`

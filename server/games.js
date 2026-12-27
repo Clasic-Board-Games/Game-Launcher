@@ -115,8 +115,8 @@ function normalizeManifest(raw, folderName, folder) {
     if (!Number.isInteger(size) || size < 2 || size > 4) fail(id, 'teams.size must be 2, 3 or 4');
     m.teams = { size };
   }
-  // "phone": "portrait" is for games held upright on a phone. The rest turn sideways in full screen.
-  if (m.phone != null && !['portrait', 'landscape'].includes(m.phone)) fail(id, 'phone must be portrait or landscape');
+  // "phone": "portrait" is for games held upright on a phone, "any" for games that play both ways. The rest turn sideways in full screen.
+  if (m.phone != null && !['portrait', 'landscape', 'any'].includes(m.phone)) fail(id, 'phone must be portrait, landscape or any');
   if (m.howToPlay != null) {
     const h = m.howToPlay;
     const str = (v, max, field) => {

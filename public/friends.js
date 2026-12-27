@@ -114,6 +114,7 @@ window.addEventListener('message', (e) => {
   if (msg.type === 'hello') {
     // The game (re)loaded: it sits at no table until it says so.
     postToGame({ type: 'welcome', launcher: 1 });
+    document.body.classList.remove('game-menu');
     if (F.table) { F.table = null; F.lobby = null; reportPresence(); }
   }
   if (msg.type === 'table') {
@@ -128,6 +129,21 @@ window.addEventListener('message', (e) => {
   // The host removed someone from the table. If they were a guest, their pass ends too (docs/COUCH.md).
   if (msg.type === 'kicked' && F.table?.host && /^\d+$/.test(String(msg.playerId))) {
     C.api('POST', '/guest/remove', { userId: Number(msg.playerId), gameId, tableId: F.table.id }).catch(() => { /* a family member, not a guest */ });
+  }
+  // The game's phone layout has its own bar and menu, so our floating buttons stay off it (styles.css, body.game-menu).
+  if (msg.type === 'phone-menu') {
+    document.body.classList.toggle('game-menu', msg.on === true);
+    postToGame({ type: 'phone-menu', ok: msg.on === true });
+  }
+  // From that menu: the friends list, or our top bar (a guest has no friends list).
+  if (msg.type === 'open' && document.body.classList.contains('game-menu')) {
+    if (msg.what === 'friends' && C?.S.me?.role !== 'guest') toggleDrawer(true);
+    else if (['friends', 'menu'].includes(msg.what)) {
+      const corner = document.getElementById('cornerMenu');
+      if (corner) { if (!document.body.classList.contains('phone-top')) corner.click(); }
+      else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      else C.toast('The launcher menu is at the top of the screen.', { ms: 2500 });
+    }
   }
   if (msg.type === 'invite') {
     F.pickerFor = null;
