@@ -1,4 +1,6 @@
 // Admin panel: families, accounts, game usage, who's on, live server load. No build step.
+import { initLinks, loadConnections, familyLinks, pickCell, friendsCell, drawBar, changeLog, linksClick, linksChange } from './admin-links.js';
+
 const $view = document.getElementById('view');
 const $nav = document.getElementById('nav');
 const $dialog = document.getElementById('dialog');
@@ -113,6 +115,7 @@ $nav.addEventListener('click', (e) => {
 async function route({ quiet = false } = {}) {
   current = pageFromPath();
   renderNav();
+  if (current !== 'users') drawBar(false);
   clearInterval(S.timer);
   try {
     await pageFns[current]({ quiet });
@@ -259,6 +262,7 @@ async function pageLive() {
 async function loadUsers() {
   const [u, f] = await Promise.all([api('GET', '/users'), api('GET', '/families')]);
   S.users = u.users; S.colors = u.colors; S.families = f.families; S.library = f.library;
+  await loadConnections();
 }
 async function pageUsers({ quiet } = {}) {
   if (!quiet) await loadUsers();
@@ -277,19 +281,20 @@ function renderUsers() {
     if (f.status === 'admin' && !u.admin) return false;
     return true;
   });
-  $view.innerHTML = `${head('Players', `${n(S.users.length)} accounts in ${n(S.families.length)} famil${S.families.length === 1 ? 'y' : 'ies'}. Click someone to edit them.`, '<button class="btn primary" data-act="add-user">+ Add a player</button>')}
+  $view.innerHTML = `${head('Players', `${n(S.users.length)} accounts in ${n(S.families.length)} famil${S.families.length === 1 ? 'y' : 'ies'}. Click someone to edit them. Tick two or more to make them friends.`, '<button class="btn primary" data-act="add-user">+ Add a player</button>')}
   <div class="filters">
     <input type="search" id="fq" placeholder="Search name, email, family" value="${esc(f.q)}">
     <select id="ff"><option value="">All families</option>${S.families.map((x) => `<option value="${x.id}"${String(x.id) === f.family ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
     <select id="fs">${[['', 'Everyone'], ['online', 'Online now'], ['pending', 'Waiting for approval'], ['off', 'Switched off'], ['admin', 'Admins']].map(([v, l]) => `<option value="${v}"${v === f.status ? ' selected' : ''}>${l}</option>`).join('')}</select>
   </div>
-  <div class="card table-wrap">${list.length ? `<table><thead><tr><th>Player</th><th>Family</th><th>Type</th><th>Status</th><th>Now</th><th>Games</th><th>Active days (30)</th><th>Last seen</th></tr></thead><tbody>
-  ${list.map((u) => `<tr class="click" data-user="${u.id}">
-    <td><div class="who">${av(u)}<div><b>${esc(u.name)}</b>${u.admin ? ' <span class="badge ink">Admin</span>' : ''}<div class="tiny muted">${esc(u.email || (u.hasPin ? 'PIN sign-in' : ''))}</div></div></div></td>
+  <div class="card table-wrap">${list.length ? `<table><thead><tr><th><span class="sr">Pick</span></th><th>Player</th><th>Friends</th><th>Family</th><th>Type</th><th>Status</th><th>Now</th><th>Games</th><th>Active days (30)</th><th>Last seen</th></tr></thead><tbody>
+  ${list.map((u) => `<tr class="click${S.sel.has(u.id) ? ' sel' : ''}" data-user="${u.id}">
+    ${pickCell(u)}<td><div class="who">${av(u)}<div><b>${esc(u.name)}</b>${u.admin ? ' <span class="badge ink">Admin</span>' : ''}<div class="tiny muted">${esc(u.email || (u.hasPin ? 'PIN sign-in' : ''))}</div></div></div></td>${friendsCell(u)}
     <td>${esc(u.family.name)}</td><td>${roleLabel[u.role]}</td>
     <td>${u.disabled ? '<span class="badge rose">Switched off</span>' : u.status === 'pending' ? '<span class="badge amber">Waiting</span>' : '<span class="badge green">Active</span>'}</td>
     <td>${presenceBadge(u.presence)}</td><td class="num">${n(u.plays)}</td><td class="num">${n(u.activeDays30)}</td><td class="tiny muted">${u.presence.status !== 'offline' ? 'now' : ago(u.lastSeen || u.lastSignIn)}</td></tr>`).join('')}
-  </tbody></table>` : '<div class="empty">No one matches.</div>'}</div>`;
+  </tbody></table>` : '<div class="empty">No one matches.</div>'}</div>${changeLog()}`;
+  drawBar(true);
   const fq = document.getElementById('fq');
   fq.oninput = () => { f.q = fq.value; const pos = fq.selectionStart; renderUsers(); const el = document.getElementById('fq'); el.focus(); el.setSelectionRange(pos, pos); };
   document.getElementById('ff').onchange = (e) => { f.family = e.target.value; history.replaceState(null, '', f.family ? `/admin/users?family=${f.family}` : '/admin/users'); renderUsers(); };
@@ -491,7 +496,10 @@ function confirmInline(form, text, act) {
 // ---------- Families ----------
 async function pageFamilies() {
   await loadUsers();
-  $view.innerHTML = `${head('Families', 'Every family, including ones you add later, gets every game on the server, now and in the future. Families share the same tables, rank against each other on the Rankings page, and can add friends across families. Each family keeps its own family code and family leaderboard.', '<button class="btn primary" data-act="add-family">+ New family</button>')}
+  renderFamilies();
+}
+function renderFamilies() {
+  $view.innerHTML = `${head('Families', 'Every family, including ones you add later, gets every game on the server, now and in the future. Families share the same tables, rank against each other on the Rankings page, and can add friends across families. Link two families and everyone in both is friends right away. Each family keeps its own family code and family leaderboard.', '<button class="btn" data-act="add-family">+ New family</button><button class="btn primary" data-link-act="link">Link families</button>')}
   <div class="grid g2">${S.families.map((f) => {
     const members = S.users.filter((u) => u.family.id === f.id);
     return `<div class="card fam">
@@ -501,14 +509,16 @@ async function pageFamilies() {
       <div class="fam-library">✓ All ${n(S.library?.gamesAvailable ?? 0)} games available${S.library?.gamesComingSoon ? ` · ${n(S.library.gamesComingSoon)} coming soon` : ''}<span class="tiny muted"> · new games show up for every family automatically</span></div>
       ${members.length ? `<div class="row" style="gap:6px">${members.slice(0, 12).map((m) => `<span title="${esc(m.name)}">${av(m, 30)}</span>`).join('')}${members.length > 12 ? `<span class="tiny muted">+${members.length - 12}</span>` : ''}</div>` : '<div class="tiny muted">No one in this family yet.</div>'}
       ${f.pending ? `<div><span class="badge amber">${f.pending} waiting for approval</span></div>` : ''}
+      ${familyLinks(f)}
       <div class="row">
+        <button class="btn small teal" data-link-act="link" data-id="${f.id}" aria-label="Link ${esc(f.name)} to a family">Link</button>
         <button class="btn small primary" data-act="family-add" data-id="${f.id}">+ Add a player</button>
         <button class="btn small" data-act="family-invite" data-id="${f.id}">Invite link</button>
         <a class="btn small" href="/admin/users?family=${f.id}" data-go>See players</a>
         <span class="spacer"></span>
         <button class="btn small" data-act="family-edit" data-id="${f.id}">Edit</button>
       </div></div>`;
-  }).join('') || '<div class="card empty">No families yet.</div>'}</div>`;
+  }).join('') || '<div class="card empty">No families yet.</div>'}</div>${changeLog()}`;
 }
 
 function familyDialog(f) {
@@ -694,7 +704,9 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ---------- clicks ----------
+document.addEventListener('change', linksChange);
 document.addEventListener('click', (e) => {
+  if (linksClick(e)) return;
   const link = e.target.closest('a[data-go]');
   if (link) { e.preventDefault(); go(link.getAttribute('href')); return; }
   const upd = e.target.closest('tr[data-upd]');
@@ -722,4 +734,10 @@ document.addEventListener('click', (e) => {
   })[b.dataset.act]?.();
 });
 
+// After a link or friend change: fetch again and redraw the page underneath.
+async function reload() {
+  await loadUsers();
+  if (current === 'users') renderUsers(); else if (current === 'families') renderFamilies();
+}
+initLinks({ S, api, esc, av, n, ago, toast, openDialog, closeDialog, reload });
 route();

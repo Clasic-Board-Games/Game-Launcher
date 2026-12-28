@@ -171,7 +171,21 @@ async function load() {
     refresh();
     renderCards();
     loadSuggest();
+    showNotices(r.notices);
   } catch { /* signed out */ }
+}
+/** "An admin made you friends with...": each shows once, then the server forgets it. */
+const shownNotices = new Set();
+function showNotices(notices = []) {
+  const fresh = notices.filter((x) => !shownNotices.has(x.id));
+  if (!fresh.length) return;
+  // Nobody is looking at this tab: keep them until someone is.
+  if (document.hidden) { document.addEventListener('visibilitychange', () => load(), { once: true }); return; }
+  for (const x of fresh) {
+    shownNotices.add(x.id);
+    C.toast(C.esc(x.text), { ms: 15000, actions: [{ label: 'See friends', run: () => C.go('/friends') }] });
+  }
+  C.emit('friends:notices-seen', { ids: fresh.map((x) => x.id) }).catch(() => {});
 }
 /** People from other families you could add: at your table now, and played with lately. */
 let suggestTimer = null;
