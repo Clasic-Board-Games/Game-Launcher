@@ -162,7 +162,7 @@ function createInPerson({ db, games = new Map(), progress = null, feed = null, g
     // Who you logged a game with last, so game night starts with the same table.
     const last = db.prepare(`SELECT id FROM in_person_games WHERE logged_by = ? ORDER BY id DESC LIMIT 1`).get(me.id);
     return {
-      games: list.map((m) => ({ id: m.id, name: m.name, playsLike: m.playsLike || '', shelf: m.shelf, cover: m.cover, icon: m.icon || null, minutes: m.durationMinutes || OTHER_MINUTES,
+      games: list.map((m) => ({ id: m.id, name: m.name, playsLike: m.playsLike || '', searchNames: m.searchNames || [], shelf: m.shelf, cover: m.cover, icon: m.icon || null, minutes: m.durationMinutes || OTHER_MINUTES,
         ...m.inPerson, canRank: canRank(m) })),
       other: OTHER_RULES,
       people: folks.map((u) => {

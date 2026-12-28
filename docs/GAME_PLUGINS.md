@@ -44,6 +44,7 @@ sockets or accounts.
   "status": "beta",                // "live", "beta" (shown as Family beta) or "coming-soon" (listed, not playable)
   "tagline": "One line for the library hero.",
   "playsLike": "the classic Uno",  // finishes "Plays like ..." on the sign-in page and game page; plain words, never another company's logo or art
+  "searchNames": ["Uno"],          // other names people might type in the library search (nicknames, other spellings), up to 12
   "showcase": true,                // optional; false keeps a family-only game off the public sign-in page
   "description": "A paragraph for the game page.",
   "category": "Card game",
@@ -299,6 +300,6 @@ The library (home page) sorts games into type tabs and lets players filter by ho
 | `tags` | Extra filters: `co-op` (everyone wins or loses together) and `kid-friendly` (young kids can play it without help). An empty list is fine. Games tagged `kid-friendly` also show on the Kids tab |
 | `players`, `durationMinutes` | The Playing and Time filters |
 | `tv` | The TV mode filter and the Great on the TV shelf |
-| `playsLike` | Search matches it, so typing "Uno" finds Last Card |
+| `playsLike`, `searchNames` | Search matches the game's name, the game it plays like and every search name, ignoring case, spaces and punctuation, with 4 matching four ("Uno" finds Last Card, "Cluedo" and "connect 4" work too). Every bundled game sets `searchNames` (a test checks) |
 
 Shelves like Keep playing, Your favorites, Family favorites this month and the family pick of the week come from play history, not the manifest (`GET /api/library`, server/library.js).
