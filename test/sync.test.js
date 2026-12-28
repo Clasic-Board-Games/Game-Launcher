@@ -103,7 +103,7 @@ test('external game sync: tokens, settings, results, ratings', async (t) => {
 
   // Settings: defaults, merge, unknown keys kept, shared settings visible to the launcher's own page.
   let s = await dadApi('GET', `/me/settings?game=${GAME}`);
-  assert.deepEqual(s.body, { shared: { micVolume: 80, speakerVolume: 70, gameVolume: 80, noiseSuppression: true, echoCancellation: true, autoGainControl: true, pushToTalk: false, pttKey: 'Space', joinMuted: false, joinCamera: false }, game: {} });
+  assert.deepEqual(s.body, { shared: { micVolume: 80, speakerVolume: 70, gameVolume: 80, noiseSuppression: true, echoCancellation: true, autoGainControl: true, pushToTalk: false, pttKey: 'Space', joinMuted: false, joinCamera: false, turnSounds: true, turnVolume: 70, turnPack: 'chime', turnOthers: 'off', turnNames: false, turnVibrate: true, turnBlink: true, turnNudge: 15 }, game: {} });
   s = await dadApi('PUT', `/me/settings?game=${GAME}`, { shared: { micVolume: 40 }, game: { avatar: 'tower', futureKey: [1, 2] } });
   assert.equal(s.body.shared.micVolume, 40);
   assert.equal(s.body.shared.speakerVolume, 70);
@@ -123,6 +123,11 @@ test('external game sync: tokens, settings, results, ratings', async (t) => {
   av = await dad('PUT', '/me/settings', { shared: { pttKey: '<script>' } });
   assert.equal(av.shared.pttKey, 'KeyV');
   assert.equal((await dadApi('GET', `/me/settings?game=${GAME}`)).body.shared.pttKey, 'KeyV');
+  // Turn alerts: only the listed choices are kept.
+  av = await dad('PUT', '/me/settings', { shared: { turnPack: 'marimba', turnOthers: 'name', turnNudge: 30, turnVolume: 55, turnSounds: false } });
+  assert.deepEqual([av.shared.turnPack, av.shared.turnOthers, av.shared.turnNudge, av.shared.turnVolume, av.shared.turnSounds], ['marimba', 'name', 30, 55, false]);
+  av = await dad('PUT', '/me/settings', { shared: { turnPack: 'siren', turnOthers: 1, turnNudge: 7 } });
+  assert.deepEqual([av.shared.turnPack, av.shared.turnOthers, av.shared.turnNudge], ['marimba', 'name', 30]);
 
   // Results: bad signature, then a ranked match with a bot.
   const result = {
@@ -164,7 +169,16 @@ test('external game sync: tokens, settings, results, ratings', async (t) => {
   assert.equal(st.body.overall.rating, dadR.overallAfter);
   assert.deepEqual(st.body.casual, { wins: 1, losses: 0 });
   assert.equal(st.body.recent.length, 2);
-  assert.equal(st.body.recent.find((r) => r.matchId === 'm-1').delta, dadR.after - dadR.before);
+  assert.equal(st.body.recent.find((r) => r.matchId === 'm-1').delta, null, 'placement games move no points');
+  assert.deepEqual([dadR.rank.after.label, dadR.rank.after.placement.played, dadR.rank.delta], ['Unranked', 1, null]);
+  // Badges for the people at a table. Names the launcher doesn't know are left out, and the pictures work on a canvas.
+  const seats = await dadApi('GET', `/ranks?ids=${dadUser.id},${momUser.id},99999,bot-1`);
+  assert.equal(seats.body.enabled, true);
+  assert.deepEqual(Object.keys(seats.body.ranks).sort(), [String(dadUser.id), String(momUser.id)].sort());
+  assert.deepEqual([seats.body.ranks[dadUser.id].label, seats.body.ranks[dadUser.id].placement.played], ['Unranked', 1]);
+  assert.equal((await fetch(`${srv.base}/api/v1/ranks?ids=${dadUser.id}`)).status, 401);
+  const pic = await fetch(`${srv.base}/ranks/m-gold-4.webp`);
+  assert.deepEqual([pic.status, pic.headers.get('access-control-allow-origin')], [200, '*']);
 
   const board = await dadApi('GET', `/leaderboards/${GAME}/classic`);
   assert.deepEqual(board.body.map((r) => r.displayName), ['Dad', 'Mom']);
@@ -200,4 +214,22 @@ test('external game sync: tokens, settings, results, ratings', async (t) => {
   const everyone = await dadApi('GET', `/leaderboards/${GAME}/classic`);
   assert.deepEqual(everyone.body.map((r) => r.familyName).sort(), ['North', 'The Sync family']);
   assert.equal((await dadApi('GET', `/leaderboards/${GAME}/classic?scope=family`)).body.length, 1);
+
+  // A new tier pays its frame and Moon Points once, and goes in the family feed.
+  const put = (points) => srv.db.prepare('UPDATE rank_points SET points = ?, peak = ? WHERE user_id = ? AND key = ?').run(points, points, dadUser.id, GAME);
+  const ranked = async (matchId) => (await signedPost(srv.base, '/matches', { ...result, matchId })).body.ratings.find((r) => r.playerId === String(dadUser.id)).rank.change;
+  const rankPay = () => srv.db.prepare(`SELECT COALESCE(SUM(delta), 0) AS n FROM points_log WHERE user_id = ? AND reason = 'rank'`).get(dadUser.id).n;
+  srv.db.prepare('DELETE FROM rank_points WHERE key = ?').run('overall');
+  put(799);
+  assert.equal(await ranked('m-tier'), 'tier-up');
+  assert.equal(rankPay(), 100 + 250 + 500, 'Iron and Bronze are paid along with Silver');
+  put(799);
+  assert.equal(await ranked('m-tier-2'), 'tier-up');
+  assert.equal(rankPay(), 850, 'never twice');
+  const owned = (await dad('GET', '/progress/me')).owned;
+  assert.ok(owned.includes('frame:rank-silver') && !owned.includes('frame:rank-gold'));
+  assert.deepEqual((await dad('POST', '/progress/equip', { item: 'frame:rank-silver' })).look.frame, 'rank');
+  const { posts } = await dad('GET', '/feed?kind=ranks');
+  assert.deepEqual(posts.map((p) => [p.user.name, p.data.tier, p.data.game]), [['Dad', 'Silver', 'Skyline Syndicate']]);
+  assert.deepEqual(await dad('GET', '/ranks/season').then((x) => [typeof x.number, x.last]), ['number', null]);
 });

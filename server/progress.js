@@ -349,7 +349,7 @@ function createProgress({ db, games = new Map(), casino = null, timeZone = proce
       const tier = b.tiers.filter((t) => v >= t).length;
       if (tier > (have.get(b.id) || 0)) {
         db.prepare('INSERT OR REPLACE INTO user_badges (user_id, badge_id, tier, at) VALUES (?, ?, ?, ?)').run(userId, b.id, tier, now());
-        rewards.push({ kind: 'badge', text: `Badge: ${b.name} (${['', 'bronze', 'silver', 'gold'][tier]})` });
+        rewards.push({ kind: 'badge', id: b.id, name: b.name, tier, text: `Badge: ${b.name} (${['', 'bronze', 'silver', 'gold'][tier]})` });
       }
     }
   }
@@ -366,15 +366,30 @@ function createProgress({ db, games = new Map(), casino = null, timeZone = proce
     return map.get(userId);
   };
 
+  // The running counts one finished game adds to (undoMatch takes them off again).
+  const COUNTED = ['games', 'wins', 'familyGames', 'relativeGames', 'cardGames', 'diceGames', 'taught', 'lateGames'];
+
   /**
    * A finished game. players: the people (not bots) at the table: [{ userId, place, leftEarly }].
    * ref makes it safe to call twice for the same match. Returns { <userId>: summary }.
    */
-  function recordMatch({ gameId, ref, startedAt, endedAt, players }) {
+  // Others that want to know about every finished game (tournaments, the family feed).
+  const matchListeners = [];
+  function recordMatch(match) {
+    const reply = recordMatchXp(match);
+    for (const fn of matchListeners) {
+      try { fn(match, reply); } catch (e) { log.error('[progress] match listener failed', e); }
+    }
+    return reply;
+  }
+  // Games logged by hand (server/in-person.js) also send: `title` (a game the launcher doesn't have), `won` and `noXp`
+  // on a player, and `old` for a game from days ago, which earns XP but no quests, streaks or first-game bonus.
+  function recordMatchXp({ gameId, ref, startedAt, endedAt, players, title = null, old = false }) {
     const manifest = games.get(gameId)?.manifest || null;
     if (isCasinoGame(manifest)) return {};
     const ppl = (players || []).map((p) => ({ ...p, user: user(p.userId) })).filter((p) => p.user && p.user.status === 'active');
     if (!ppl.length) return {};
+    const gameTitle = manifest?.name || title || gameId;
     const end = Number(endedAt) || now();
     const start = Math.min(end, Number(startedAt) || end);
     const minutes = Math.max(0, Math.min(K.XP.maxMinutes, Math.round((end - start) / 60000)));
@@ -388,13 +403,14 @@ function createProgress({ db, games = new Map(), casino = null, timeZone = proce
     tx(db, () => {
       // Who is new to this game: their only match_players row for it is this one.
       const playedCount = (uid) => db.prepare(`SELECT COUNT(*) AS n FROM match_players mp JOIN matches m ON m.id = mp.match_id WHERE m.game_id = ? AND mp.user_id = ?`).get(gameId, uid).n;
-      const newcomers = new Set(ppl.filter((p) => playedCount(p.userId) <= 1).map((p) => p.userId));
+      const newcomers = new Set(title ? [] : ppl.filter((p) => playedCount(p.userId) <= 1).map((p) => p.userId));
       const linked = new Map();
       const linksOf = (fid) => { if (!linked.has(fid)) linked.set(fid, new Set(linkedFamilyIds(db, fid))); return linked.get(fid); };
       // Family goal: every family with 2 or more people at this table.
       const famCount = new Map();
       for (const p of ppl) if (p.user.role !== 'guest') famCount.set(p.user.family_id, (famCount.get(p.user.family_id) || 0) + 1);
       for (const p of ppl) {
+        if (p.noXp) continue;
         const out = outFor(results, p.userId);
         const r = row(p.userId);
         out.stats = { ...r.stats };
@@ -402,9 +418,9 @@ function createProgress({ db, games = new Map(), casino = null, timeZone = proce
         if (db.prepare('SELECT 1 FROM xp_log WHERE user_id = ? AND ref = ?').get(p.userId, xpRef)) { results.delete(p.userId); continue; }
         const family = ppl.some((o) => o !== p && o.user.family_id === p.user.family_id);
         const relative = ppl.some((o) => o !== p && o.user.family_id !== p.user.family_id && linksOf(p.user.family_id).has(o.user.family_id));
-        const win = !p.leftEarly && (Number(p.place) || 1) === best && humans + (p.bots || 0) > 1;
+        const win = p.won ?? (!p.leftEarly && (Number(p.place) || 1) === best && humans + (p.bots || 0) > 1);
         const taught = ppl.some((o) => o !== p && newcomers.has(o.userId)) && !newcomers.has(p.userId);
-        const firstToday = !db.prepare(`SELECT 1 FROM xp_log WHERE user_id = ? AND reason = 'match' AND day = ?`).get(p.userId, L.day);
+        const firstToday = !old && !db.prepare(`SELECT 1 FROM xp_log WHERE user_id = ? AND reason = 'match' AND day = ?`).get(p.userId, L.day);
         const lines = [];
         if (p.leftEarly) lines.push(['Left before the end', 0]);
         else {
@@ -422,10 +438,10 @@ function createProgress({ db, games = new Map(), casino = null, timeZone = proce
           }
         }
         let total = lines.reduce((a, [, n]) => a + n, 0);
-        if (ev?.doubleXp && total > 0) { lines.push([`${ev.name} weekend: double XP`, total]); total *= 2; }
+        if (ev?.doubleXp && !old && total > 0) { lines.push([`${ev.name} weekend: double XP`, total]); total *= 2; }
         out.breakdown = lines.filter(([, n]) => n > 0 || p.leftEarly).map(([text, xp]) => ({ text, xp }));
         // Log even 0 XP (left early) so the ref is used and a retry changes nothing.
-        if (total > 0) addXp(p.userId, total, 'match', manifest?.name || gameId, xpRef, out);
+        if (total > 0) addXp(p.userId, total, 'match', gameTitle, xpRef, out);
         else db.prepare('INSERT OR IGNORE INTO xp_log (user_id, amount, reason, note, ref, day, at) VALUES (?, 0, ?, ?, ?, ?, ?)').run(p.userId, 'left', manifest?.name || gameId, xpRef, L.day, now());
         if (p.leftEarly) continue;
         // Counters behind badges.
@@ -437,14 +453,16 @@ function createProgress({ db, games = new Map(), casino = null, timeZone = proce
         if (category === 'card') s.cardGames = (s.cardGames || 0) + 1;
         if (category === 'dice') s.diceGames = (s.diceGames || 0) + 1;
         if (taught) s.taught = (s.taught || 0) + 1;
-        if (L.hour >= 23 || L.hour < 4) s.lateGames = (s.lateGames || 0) + 1;
+        if (!old && (L.hour >= 23 || L.hour < 4)) s.lateGames = (s.lateGames || 0) + 1;
         s.distinctGames = db.prepare(`SELECT COUNT(DISTINCT m.game_id) AS n FROM match_players mp JOIN matches m ON m.id = mp.match_id WHERE mp.user_id = ?`).get(p.userId).n;
+        out.counts = Object.fromEntries(COUNTED.map((k) => [k, (s[k] || 0) - (r.stats[k] || 0)]).filter(([, n]) => n));
+        if (old) continue;
         questTick(p.userId, { match: true, gameId, category, family, relative, win, minutes, newGame: newcomers.has(p.userId), taught }, out, L);
         streakTick(p.userId, L, out);
         eventTick(p.userId, ev, out);
       }
       for (const [fid, n] of famCount) {
-        if (n < 2) continue;
+        if (n < 2 || old) continue;
         const g = familyGoal(fid, L.week);
         if (g.done_at) continue;
         // Every family member at the table gets the flag (it powers the per-member counts); count the game once.
@@ -477,11 +495,35 @@ function createProgress({ db, games = new Map(), casino = null, timeZone = proce
     const reply = {};
     for (const [uid, out] of results) {
       const s = summary(uid);
-      reply[uid] = { gained: out.gained, breakdown: out.breakdown, levelsReached: out.levels, rewards: out.rewards, ...s };
+      reply[uid] = { gained: out.gained, breakdown: out.breakdown, levelsReached: out.levels, rewards: out.rewards, ...(out.counts ? { counts: out.counts } : {}), ...s };
       if (out.levels.length) announce.push({ userId: uid, name: user(uid)?.name, level: s.level });
     }
-    emit(reply, { game: manifest?.name || gameId, gameId }, announce, ppl.map((p) => p.userId));
+    emit(reply, { game: gameTitle, gameId }, announce, ppl.map((p) => p.userId));
     return reply;
+  }
+
+  /**
+   * Take a finished game's XP back (a game logged by hand that was undone). counts is { <userId>: reply.counts }.
+   * A level that only this game reached goes too, with its Moon Points. Quests, streaks and badges stay.
+   */
+  function undoMatch(ref, counts = {}) {
+    const gone = db.prepare('SELECT * FROM xp_log WHERE ref = ?').all(`match:${ref}`);
+    for (const x of gone) {
+      const r = row(x.user_id);
+      let { level, xp_in: xpIn } = r;
+      xpIn -= x.amount;
+      while (xpIn < 0 && level > 1) {
+        addPoints(x.user_id, -K.levelPoints(level), 'undo', `Level ${level} taken back`);
+        level -= 1;
+        xpIn += K.xpToNext(level);
+      }
+      db.prepare('UPDATE player_progress SET xp = MAX(0, xp - ?), xp_in = ?, level = ? WHERE user_id = ?').run(x.amount, Math.max(0, xpIn), level, x.user_id);
+      const stats = { ...r.stats, level };
+      for (const [k, n] of Object.entries(counts[x.user_id] || {})) stats[k] = Math.max(0, (stats[k] || 0) - n);
+      saveStats(x.user_id, stats);
+      db.prepare('DELETE FROM xp_log WHERE id = ?').run(x.id);
+      io?.to(`user:${x.user_id}`).emit('progress:update', { ...summary(x.user_id), rewards: [], quiet: true });
+    }
   }
 
   /** Casino rounds: 5 XP a round, at most 300 a day, never by bet size. */
@@ -602,7 +644,7 @@ function createProgress({ db, games = new Map(), casino = null, timeZone = proce
   function gameLook(userId, gameId) {
     const r = row(userId);
     const l = look(userId, r);
-    const brief = (it) => it && { id: it.id, name: it.name, art: it.art };
+    const brief = (it) => it && { id: it.id, name: it.name, art: it.art, free: !!it.unlock?.free };
     const slots = ['table-theme', 'card-back', 'dice', 'pawn', 'casino-felt', 'casino-chips', 'casino-dice', 'casino-back'];
     const cosmetics = {};
     for (const slot of slots) cosmetics[slot] = brief(equippedIn(r.equipped, slot));
@@ -705,8 +747,51 @@ function createProgress({ db, games = new Map(), casino = null, timeZone = proce
     res.json({ prizeOff: Object.fromEntries(kids.map((k) => [k.id, !!k.off])) });
   });
 
+  /**
+   * Prizes from outside a game (tournaments): XP, Moon Points and an item, once per ref.
+   * Returns the summary sent to the player, or null when that ref was already paid.
+   */
+  function award(userId, { xp = 0, points = 0, item = null, note = '', ref }) {
+    const u = user(userId);
+    if (!u || !ref) return null;
+    const out = { gained: 0, levels: [], rewards: [] };
+    const paid = tx(db, () => {
+      row(userId);
+      if (!setFlag(userId, `award:${ref}`)) return false;
+      if (points > 0) { addPoints(userId, points, 'prize', note); out.rewards.push({ kind: 'points', points, text: `+${points.toLocaleString('en-US')} Moon Points (${note})` }); }
+      if (xp > 0) addXp(userId, xp, 'prize', note, `award:${ref}`, out);
+      if (item) giveItem(userId, item, 'prize', out.rewards);
+      return true;
+    });
+    if (!paid) return null;
+    const reply = { [userId]: { gained: out.gained, breakdown: xp ? [{ text: note, xp }] : [], levelsReached: out.levels, rewards: out.rewards, ...summary(userId) } };
+    emit(reply, { game: note, gameId: 'cups' }, [], [userId]);
+    return reply[userId];
+  }
+
+  /**
+   * Ranked tiers (docs/RANKS.md): pays each tier in the list once per player, ever, whichever game it came from.
+   * Returns { points, frame } for what was new (the best new tier's frame), or null. The rank screen shows it.
+   */
+  function awardTiers(userId, tiers) {
+    if (!tiers.length || !user(userId)) return null;
+    const won = tx(db, () => {
+      row(userId);
+      const fresh = K.RANK_REWARDS.filter((r) => tiers.includes(r.tier) && setFlag(userId, `rank-tier:${r.tier}`));
+      for (const r of fresh) {
+        addPoints(userId, r.points, 'rank', `Reached ${r.name}`);
+        giveItem(userId, r.item, 'rank', null);
+      }
+      return fresh;
+    });
+    if (!won.length) return null;
+    if (io) io.to(`user:${userId}`).emit('progress:update', { ...summary(userId), rewards: [], quiet: true });
+    const top = won[won.length - 1];
+    return { points: won.reduce((a, r) => a + r.points, 0), frame: { id: top.item, name: top.name, color: top.color }, frames: won.length };
+  }
+
   return {
-    router, recordMatch, recordCasinoRound, summary, full, look, looks, lookFor, gameLook, publicProfile, equip, pin, buy, swapQuest, activeEvent, local,
+    router, recordMatch, undoMatch, awardTiers, recordCasinoRound, award, onMatch: (fn) => matchListeners.push(fn), summary, full, look, looks, lookFor, gameLook, publicProfile, equip, pin, buy, swapQuest, activeEvent, local,
     setIo: (x) => { io = x; },
     log,
   };

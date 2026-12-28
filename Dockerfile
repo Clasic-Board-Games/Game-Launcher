@@ -8,7 +8,7 @@ COPY server ./server
 COPY public ./public
 COPY games ./games
 COPY scripts ./scripts
-COPY games.json ./
+COPY games.json car-games.json ./
 # Fetch the games that live in their own repos (games.json) into .games/.
 # For private game repos: docker build --secret id=github_token,env=GITHUB_TOKEN .
 RUN --mount=type=secret,id=github_token,required=false \

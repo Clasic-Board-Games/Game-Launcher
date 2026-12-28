@@ -3,6 +3,8 @@
 //   - /relatives/<token>: the invite link a cousin opens
 //   - /players: everyone on the site, with tabs (online, in a lobby, played with, relatives...)
 //   - Lobbies: "Tables open now" on the library, "In the lobby" on each game card, the game page's Lobby
+import { rankIcon } from './ranks.js';
+
 let C; // helpers from app.js: S, api, emit, show, esc, av, go, toast, copy, swatches, pickColor, boot, addFriendSlot, refreshFriends
 
 export function initPeople(ctx) { C = ctx; }
@@ -251,6 +253,7 @@ function playerCard(p) {
   if (pr.status === 'lobby' && pr.openSeats && pr.roomCode && (friend || !pr.friendsOnly)) acts.push(`<a class="btn sm primary" href="/room/${esc(pr.roomCode)}">Join table</a>`);
   if (pr.status === 'lobby' && pr.openSeats && pr.tableId) acts.push(`<button class="btn sm primary" data-fr="jointable" data-game="${esc(pr.gameId)}" data-table="${esc(pr.tableId)}">Join table</button>`);
   if (friend && pr.status === 'playing' && pr.canWatch && pr.roomCode) acts.push(`<a class="btn sm soft" href="/room/${esc(pr.roomCode)}">Watch</a>`);
+  else if (pr.status === 'playing' && pr.canWatch && pr.tableId && pr.gameId) acts.push(`<a class="btn sm soft" href="/game/${esc(pr.gameId)}/play?watch=${encodeURIComponent(pr.tableId)}">Watch</a>`);
   if (friend && pr.status && !['offline', 'playing', 'watching'].includes(pr.status) && pr.invites !== false) acts.push(`<button class="btn sm amber" data-fr="invitefriend" data-id="${p.id}">Invite to play</button>`);
   const add = friend ? '' : C.addFriendSlot(p);
   return `<article class="pl-card${pr.status === 'offline' ? ' off' : ''}">
@@ -355,12 +358,15 @@ const LB = { timer: null, tables: [] };
 
 function joinBtn(t, cls = 'btn sm primary') {
   if (t.seated) return t.kind === 'room' ? `<a class="${cls}" href="/room/${esc(t.code)}">Back to your table</a>` : '';
-  if (t.status === 'playing') return t.canWatch && t.kind === 'room' ? `<a class="btn sm soft" href="/room/${esc(t.code)}">Watch</a>` : '';
+  if (t.status === 'playing') {
+    if (!t.canWatch) return '';
+    return t.kind === 'room' ? `<a class="btn sm soft" href="/room/${esc(t.code)}">Watch</a>` : t.tableId ? `<a class="btn sm soft" href="/game/${esc(t.gameId)}/play?watch=${encodeURIComponent(t.tableId)}">Watch</a>` : '';
+  }
   if (!t.openSeats) return '';
   return t.kind === 'room' ? `<a class="${cls}" href="/room/${esc(t.code)}">Join table</a>`
     : `<button type="button" class="${cls}" data-fr="jointable" data-game="${esc(t.gameId)}" data-table="${esc(t.tableId)}">Join table</button>`;
 }
-const whoText = (t) => t.seats.map((s) => `${esc(s.name)}${s.relation === 'me' ? ' (you)' : s.tag ? ` <span class="tiny muted">(${esc(s.tag)})</span>` : ` <span class="tiny muted">(${esc(s.familyName)})</span>`}`).join(', ');
+const whoText = (t) => t.seats.map((s) => `${rankIcon(s.rank, 22)}${esc(s.name)}${s.relation === 'me' ? ' (you)' : s.tag ? ` <span class="tiny muted">(${esc(s.tag)})</span>` : ` <span class="tiny muted">(${esc(s.familyName)})</span>`}`).join(', ');
 const tableTitle = (t) => `${esc(t.host?.relation === 'me' ? 'Your' : `${t.host?.name || 'Someone'}'s`)} table${t.name ? ` · ${esc(t.name)}` : ''}`;
 const statePill = (t) => (t.status === 'playing' ? '<span class="rel-tag playing">Playing</span>'
   : `<span class="rel-tag open-seats">${t.openSeats ? `Waiting · ${plural(t.openSeats, 'seat')} open` : 'Full'}</span>`) + (t.access === 'friends' ? '<span class="rel-tag wait">Friends only</span>' : '');
@@ -408,7 +414,7 @@ function gamePanelHtml(gameId, tables) {
     <p class="tiny muted" style="margin:0">Hosts choose whether their table is open to everyone or friends only.</p>`;
 }
 
-function paintLobbies() {
+export function paintLobbies() {
   const strip = document.getElementById('lobbyStrip');
   if (strip) strip.innerHTML = stripHtml(LB.tables);
   for (const el of document.querySelectorAll('[data-lobby-for]')) el.innerHTML = cardLobbyHtml(el.dataset.lobbyFor, LB.tables);

@@ -102,7 +102,7 @@ function createAdmin({ db, games, io, rooms, friends, load, updates = null, casi
   const validColor = (c) => (COLORS.includes(c) ? c : COLORS[Math.floor(Math.random() * COLORS.length)]);
   const validEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
   const validPin = (p) => /^\d{4}$/.test(String(p ?? ''));
-  const gameName = (id) => games.get(id)?.manifest.name || id;
+  const gameName = (id) => games.get(id)?.manifest.name || (id === 'other-game' ? 'Games not in the launcher' : id);
   const userRow = (id) => db.prepare('SELECT * FROM users WHERE id = ?').get(Number(id));
   const familyRow = (id) => db.prepare('SELECT * FROM families WHERE id = ?').get(Number(id));
 

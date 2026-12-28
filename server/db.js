@@ -70,6 +70,30 @@ CREATE TABLE IF NOT EXISTS ratings (
 );
 -- OpenSkill ratings. key is "<game>:<ladder>" (for example "skyline-syndicate:classic")
 -- or "overall" for the one family-wide rank across every game.
+-- Ladder positions (server/ranks.js): key is a game id or 'overall'. points is null during placement games.
+CREATE TABLE IF NOT EXISTS rank_points (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  key TEXT NOT NULL,
+  points INTEGER,
+  peak INTEGER,
+  games INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, key)
+);
+-- One row per ladder a player was placed on and played in a finished season: their best points in it, and
+-- their seat among the Masters when it ended.
+CREATE TABLE IF NOT EXISTS rank_seasons (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  key TEXT NOT NULL,
+  season INTEGER NOT NULL,
+  points INTEGER NOT NULL,
+  seat INTEGER,
+  PRIMARY KEY (user_id, key, season)
+);
+CREATE TABLE IF NOT EXISTS rank_season_now (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  season INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS skill_ratings (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   key TEXT NOT NULL,
@@ -229,6 +253,21 @@ CREATE TABLE IF NOT EXISTS casino_grants (
 );
 CREATE INDEX IF NOT EXISTS idx_casino_ledger_user ON casino_ledger(user_id, id);
 CREATE INDEX IF NOT EXISTS idx_casino_ledger_at ON casino_ledger(reason, at);
+-- Library (server/library.js): games a player starred, and the game a parent pinned as the
+-- family pick of the week.
+CREATE TABLE IF NOT EXISTS favorites (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  game_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, game_id)
+);
+CREATE TABLE IF NOT EXISTS family_picks (
+  family_id INTEGER PRIMARY KEY REFERENCES families(id) ON DELETE CASCADE,
+  game_id TEXT NOT NULL,
+  set_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  set_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_launch_user ON game_launches(user_id, at);
 CREATE INDEX IF NOT EXISTS idx_friend_b ON friendships(user_b);
 CREATE INDEX IF NOT EXISTS idx_launch_at ON game_launches(at);
 CREATE INDEX IF NOT EXISTS idx_mp_user ON match_players(user_id);

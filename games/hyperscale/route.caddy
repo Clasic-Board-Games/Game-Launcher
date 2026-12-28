@@ -1,0 +1,5 @@
+# Hyperscale: https://<site>/play/hyperscale/ goes to its container, prefix stripped.
+redir /play/hyperscale /play/hyperscale/ 308
+handle_path /play/hyperscale/* {
+	reverse_proxy hyperscale:2567
+}

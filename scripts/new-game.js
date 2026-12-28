@@ -43,8 +43,11 @@ fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify({
   id, name, version: '0.1.0', status: 'beta',
   tagline: 'One line for the library.',
   playsLike,
+  searchNames: [],
   description: 'A paragraph for the game page.',
   category: 'Board game',
+  shelf: 'board',
+  tags: [],
   players: { min: 2, max: 6 },
   durationMinutes: 30,
   cover: { colors: ['#1D4ED8', '#B91C1C', '#15803D'] },
@@ -109,7 +112,7 @@ if (!compose.includes(`games/${id}/compose.yml`) && compose.includes(marker)) {
 console.log(`Made games/${id}/ (manifest.json, compose.yml, route.caddy) and added it to docker-compose.yml.
 
 Next:
-  1. Edit games/${id}/manifest.json (name, playsLike, players, stats, ladders) and commit the folder.${playsLike ? '' : `
+  1. Edit games/${id}/manifest.json (name, playsLike, searchNames, shelf, tags, players, stats, ladders) and commit the folder.${playsLike ? '' : `
      Set "playsLike" to the classic it plays like (e.g. "the classic Uno") so the sign-in page can say so.`}
   2. On the server: git pull && ./scripts/setup.sh
      (clones ${repo} into game-src/${id}, makes its secret, turns it on in .env, starts it)

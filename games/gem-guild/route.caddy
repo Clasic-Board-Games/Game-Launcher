@@ -1,0 +1,5 @@
+# Gem Guild: https://<site>/play/gem-guild/ goes to its container, prefix stripped.
+redir /play/gem-guild /play/gem-guild/ 308
+handle_path /play/gem-guild/* {
+	reverse_proxy gem-guild:2567
+}

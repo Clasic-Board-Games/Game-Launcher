@@ -132,16 +132,19 @@ The launcher learns about a game from `games/<id>/manifest.json` in the game-lau
 | `name`, `version`, `status` | yes | `status` is `beta` for every family game today |
 | `tagline` | yes | One line for the library |
 | `playsLike` | yes | Finishes "Plays like ..." on the sign-in page and game page, in plain words, up to 90 characters (`"Catan"`, `"the classic Uno"`). A test enforces it |
+| `searchNames` | yes | Other names people might type in the library search, up to 12 of 40 characters: the classic's nicknames and other spellings (`["Cluedo", "Clue"]`, `["Connect 4"]`). A test enforces it |
 | `showcase` | no | `false` keeps a family-only game off the public sign-in page; signed-in players still see it. Only for a game Cade has approved as family only (Spellwake, which uses real Magic cards). Default `true` |
 | `description` | yes | A paragraph for the game page |
 | `category`, `players {min,max}`, `durationMinutes`, `ages` | yes (`ages` optional) | Library filters and game page facts |
+| `shelf` | yes | The library type tab: `board`, `card`, `dice-tile`, `two-player`, `party`, `kids` or `casino`. A test enforces it |
+| `tags` | yes | Library filters: `co-op`, `kid-friendly`, or an empty list `[]` |
 | `cover` | yes | `image` (`assets/cover.jpg`), `position` (CSS crop, cards are about 2:1), `colors` (3 stripes shown while loading) |
 | `banner` | yes | `assets/banner-wide.jpg`, across the top of the game page |
 | `icon` | yes | `assets/icon.svg` (keep `icon-512.png` beside it) |
 | `external.url` | yes | `/play/<id>`. `GAME_URL_<ID>` overrides it |
 | `stats` | yes | Every stat you show: `key`, `label`, `aggregate` (`sum`, `max`, `min`, `avg`, `last`, `count`), optional `format` (`number`, `money`, `percent`, `duration`) |
 | `ranking` | yes | See below |
-| `leaderboard` | yes | `columns` from `rank`, `score`, `played`, `wins`, `winRate`, `lastPlayed`, `stat:<key>`; `sortBy` |
+| `leaderboard` | yes | `columns` from `rank`, `score`, `played`, `wins`, `winRate`, `lastPlayed`, `stat:<key>`; `sortBy`; optional `boards`: extra tabs, each `{ key, label, sortBy, columns? }` (Hyperscale uses one for its Best run board) |
 | `profileStats` | recommended | Up to 4 entries shown on a player's profile card for this game |
 | `familyTotals` | recommended | Totals across the family on the game page: `stat`, `aggregate`, `label` |
 
@@ -162,7 +165,8 @@ External games use `"type": "openskill"`. The launcher rates each ladder separat
 ```
 
 - Ratings show as `1200 + 40 × (mu − 3σ)`, so new players start near 1200. Tier steps every 200 (below 1000, 1000, 1200 ... 1800 or 2000) have worked well.
-- Give the tiers original, on-theme names (Settler to Tycoon, Hired Hand to Cattle Baron, Runner to Corner King).
+- Players see the launcher's own ranks, Iron 4 up to Challenger, one per game ([RANKS.md](RANKS.md)). Copy `rank-badge.ts` from any ranked game (the file is the same everywhere) and put `rankTag(id)` beside each person's name in the waiting room, at the table and in the results. `"badges": false` in `ranking` turns ranks off for a game.
+- `tiers` name the rating on one ladder and stay in the manifest. Give them original, on-theme names (Settler to Tycoon, Hired Hand to Cattle Baron, Runner to Corner King).
 - Only the official rules are ranked. House rules, short games and quick deals are casual.
 - Pick ladders by what makes ratings comparable: player count (Frontier 3-4 vs Big Island 5-6) or format (Duel vs Free-for-all).
 
@@ -284,6 +288,7 @@ Every game has voice, and most have a camera at each seat. All of it runs throug
 | File | What it does |
 | --- | --- |
 | `launcher-av.ts` | Reads the launcher's settings: `av.get()`, `av.onChange(fn)`, `av.open()` (opens the launcher's Audio & video pop-up), `av.useAccount(shared)` at boot, `av.showSummary(el)` for the profile screen, `av.keyLabel()` for the push-to-talk key |
+| `launcher-turn.ts` | Your-turn sounds: call `turnAlerts.report({ key, isMe, name })` from your render whenever a turn is in play (`key` changes every turn), `report(null)` otherwise. The launcher plays the chime from the player's Turn alerts settings (LAUNCHER_SYNC.md, "Turn alerts") |
 | `voice.ts` | One LiveKit room at a time: `voice.join(key, { mic, cam })`, `voice.leave()`, `setMic`, `setCamera`, `setMuted`, `setBlocked`, `isTalking`. Applies device ids, volumes, noise suppression, echo cancellation, auto gain and push-to-talk live, even mid-call |
 | `av-dock.ts` | Optional floating, draggable MIC and CAM dock (with a camera strip when `strip: true`) for games that don't draw their own seat cameras. Used by the older games (Warcrown, Tessera, Last Card and others); copy it from one of those repos |
 
@@ -311,7 +316,7 @@ Create the LiveKit `Room` with `adaptiveStream: false` (and `dynacast: true`). C
 
 ## Full-screen and phone layouts
 
-The game runs in a frame that fills the launcher's play page. The launcher provides the Full screen button, the phone's "Tap to play full screen" cover and the landscape lock, so the game must look right at any frame size from a sideways phone to a large monitor.
+The game runs in a frame that fills the launcher's play page. The launcher provides the Full screen button, the phone's "Tap to play full screen" cover and the landscape lock (`"phone": "portrait"` in the manifest locks it upright instead, and `"any"` lets the player turn the phone; see `phone-menu` in [LAUNCHER_SYNC.md](LAUNCHER_SYNC.md) for a game with its own phone bar), so the game must look right at any frame size from a sideways phone to a large monitor.
 
 What the launcher gives the frame: `allow="fullscreen; microphone; camera; autoplay; clipboard-write; display-capture; screen-wake-lock"`. Never send `X-Frame-Options: DENY`, and any `frame-ancestors` must include the launcher's site.
 
@@ -437,6 +442,14 @@ Commit `package-lock.json` so `npm ci` works.
 
 The game-launcher repo has no CI. Run `npm test` there yourself before opening the launcher PR.
 
+## Car screens (optional)
+
+A turn-based game can also have a **car build**: a small offline version for families' car touch screens, where
+kids pass the screen around and the result comes back here when the car is online (XP, badges and history, never
+ranks). It is a `car/` folder in the game repo that bundles the game's own rules package with the car kit, plus a
+line in the launcher's `car-games.json`. See [CAR_GAMES.md](CAR_GAMES.md); any of the existing `car/` folders
+(Pipstorm, Tessera, Low Tide...) is a good one to copy.
+
 ## The launcher PR and going live
 
 A game ships as two pull requests, both into `main`: the game repo PR, then a game-launcher PR that adds it to the library. Merge the game PR first, so the launcher's checkout of `main` already has the game.
@@ -532,6 +545,7 @@ Most of these have broken a real game before; the rest are launcher rules that f
 - [ ] Signed results through a disk outbox to `/v1/matches`, schema 1, `ranked` + `ladder` correct
 - [ ] Stats keys match the launcher manifest
 - [ ] `launcher-bridge.ts`, `launcher-av.ts`, `voice.ts` copied unchanged; `adaptiveStream: false`
+- [ ] Turn-based? `launcher-turn.ts` copied unchanged and `turnAlerts.report()` called on every turn
 - [ ] `bridge.setTable` on every table render, `takeJoin()` after the lobby connects, avatars and invites in the waiting room, Invite friends button
 - [ ] Mic, Camera and Audio & video gear buttons; seat camera cards or the A/V dock
 - [ ] Desktop 1440 × 900 and sideways phone 844 × 390 layouts, zoom and pan, rotate prompt on upright phones
@@ -541,7 +555,7 @@ Most of these have broken a real game before; the rest are launcher rules that f
 
 ### Launcher PR
 
-- [ ] `npm run new-game` run, `games/<id>/manifest.json` filled in with `playsLike`, stats, ranking, ladders, tiers, leaderboard
+- [ ] `npm run new-game` run, `games/<id>/manifest.json` filled in with `playsLike`, `searchNames`, `shelf`, `tags`, stats, ranking, ladders, tiers, leaderboard
 - [ ] `compose.yml` with the exact `# source: <repo>.git main` line and `VITE_BASE: /play/<id>/`
 - [ ] `route.caddy`, art in `assets/` (cover 1600 × 900, banner 2400 × 700, icon 512 and SVG)
 - [ ] `.env.example`, `games/README.md`, `test/plugins.test.js` updated; `npm test` passes

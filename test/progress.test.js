@@ -156,3 +156,23 @@ test('equip only what you have unlocked; the game look lists what a game may dra
   assert.ok(g.emotes.length >= 3);
   assert.equal(p.lookFor(1).frame, 'bronze');
 });
+
+test('sync API: GET /v1/looks gives other players\' looks to a game', async () => {
+  process.env.GAME_RESULT_SECRET_KINGFALL = process.env.GAME_RESULT_SECRET_KINGFALL || 'k';
+  const { createApp } = require('../server/index');
+  const app = createApp({ dbFile: ':memory:', log: quiet });
+  await new Promise((r) => app.server.listen(0, r));
+  try {
+    const db = app.db;
+    db.prepare(`INSERT INTO families (id, name, code, created_at) VALUES (1, 'F', 'F-1', 0)`).run();
+    db.prepare(`INSERT INTO users (id, family_id, name, color, role, created_at) VALUES (1, 1, 'Ana', '#123456', 'player', 0), (2, 1, 'Bo', '#654321', 'player', 0)`).run();
+    db.prepare('INSERT INTO player_progress (user_id, level, updated_at) VALUES (2, 20, 0)').run();
+    app.progress.equip(2, 'game-kingfall:marble');
+    const token = app.tokens.issue(db.prepare('SELECT * FROM users WHERE id = 1').get(), 'kingfall');
+    const r = await fetch(`http://127.0.0.1:${app.server.address().port}/api/v1/looks?ids=2,99,x`, { headers: { authorization: `Bearer ${token}` } });
+    const d = await r.json();
+    assert.deepEqual(Object.keys(d.looks), ['2']);
+    assert.equal(d.looks[2].level, 20);
+    assert.equal(d.looks[2].cosmetics.game.id, 'game-kingfall:marble');
+  } finally { app.io.close(); app.server.close(); }
+});

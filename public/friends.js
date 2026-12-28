@@ -5,7 +5,7 @@ const F = {
   list: new Map(), // userId -> friend (with .presence)
   incoming: new Map(), // invite id -> invite sent to me
   outgoing: new Map(), // friend id -> latest invite I sent them
-  privacy: { visible: true, showGame: true, invites: true },
+  privacy: { visible: true, showGame: true, invites: true, watch: 'friends' },
   requests: { incoming: [], outgoing: [] }, // friend requests from / to other families
   canAddAcross: false, search: null, // last search: { q, players }
   suggest: { table: [], recent: [] }, // other-family players at my table now / played with lately
@@ -100,7 +100,7 @@ export function attachSocket(s) {
 function gameFrame() { return document.getElementById('gameFrame'); }
 function frameOrigin(frame) { try { return new URL(frame.src, location.href).origin; } catch { return location.origin; } }
 function playingGameId() { return (location.pathname.match(/^\/game\/([a-z0-9-]+)\/play$/) || [])[1] || null; }
-function postToGame(msg) {
+export function postToGame(msg) {
   const frame = gameFrame();
   if (frame?.contentWindow) frame.contentWindow.postMessage({ fgl: 1, ...msg }, frameOrigin(frame));
 }
@@ -114,14 +114,36 @@ window.addEventListener('message', (e) => {
   if (msg.type === 'hello') {
     // The game (re)loaded: it sits at no table until it says so.
     postToGame({ type: 'welcome', launcher: 1 });
+    document.body.classList.remove('game-menu');
     if (F.table) { F.table = null; F.lobby = null; reportPresence(); }
   }
   if (msg.type === 'table') {
     const t = msg.table && typeof msg.table.id === 'string' && msg.table.id ? msg.table : null;
     const same = F.table && t && F.table.id === t.id;
-    F.table = t ? { gameId, id: t.id.slice(0, 80), name: String(t.name || '').slice(0, 60), status: t.status === 'playing' ? 'playing' : 'waiting', openSeats: Number.isFinite(t.openSeats) ? t.openSeats : undefined } : null;
+    // status 'over': the game ended and they're still at the table. mode and ladder: which of the game's modes is up, for the TV.
+    F.table = t ? { gameId, id: t.id.slice(0, 80), name: String(t.name || '').slice(0, 60), status: ['playing', 'over'].includes(t.status) ? t.status : 'waiting', host: t.host === true, mode: t.mode ? String(t.mode).slice(0, 40) : undefined, ladder: t.ladder ? String(t.ladder).slice(0, 40) : undefined, openSeats: Number.isFinite(t.openSeats) ? t.openSeats : undefined } : null;
     if (!same) F.lobby = null;
     reportPresence();
+    tableListeners.forEach((fn) => { try { fn(F.table); } catch { /* ignore */ } });
+  }
+  // The host removed someone from the table. If they were a guest, their pass ends too (docs/COUCH.md).
+  if (msg.type === 'kicked' && F.table?.host && /^\d+$/.test(String(msg.playerId))) {
+    C.api('POST', '/guest/remove', { userId: Number(msg.playerId), gameId, tableId: F.table.id }).catch(() => { /* a family member, not a guest */ });
+  }
+  // The game's phone layout has its own bar and menu, so our floating buttons stay off it (styles.css, body.game-menu).
+  if (msg.type === 'phone-menu') {
+    document.body.classList.toggle('game-menu', msg.on === true);
+    postToGame({ type: 'phone-menu', ok: msg.on === true });
+  }
+  // From that menu: the friends list, or our top bar (a guest has no friends list).
+  if (msg.type === 'open' && document.body.classList.contains('game-menu')) {
+    if (msg.what === 'friends' && C?.S.me?.role !== 'guest') toggleDrawer(true);
+    else if (['friends', 'menu'].includes(msg.what)) {
+      const corner = document.getElementById('cornerMenu');
+      if (corner) { if (!document.body.classList.contains('phone-top')) corner.click(); }
+      else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      else C.toast('The launcher menu is at the top of the screen.', { ms: 2500 });
+    }
   }
   if (msg.type === 'invite') {
     F.pickerFor = null;
@@ -129,6 +151,12 @@ window.addEventListener('message', (e) => {
     C.toast(F.table ? 'Tap Invite next to a friend to bring them to your table.' : 'Tap Invite next to a friend to send them an invite.', { ms: 3500 });
   }
 });
+
+const tableListeners = new Set();
+/** The external table this player sits at (or null), for couch.js. */
+export function currentTable() { return F.table; }
+export function onTableChange(fn) { tableListeners.add(fn); }
+export function sendToGame(msg) { postToGame(msg); }
 
 async function load() {
   try {
@@ -209,7 +237,7 @@ export function reportPresence() {
   if (!C?.S.me || !C.S.socket) return;
   const m = location.pathname.match(/^\/game\/([a-z0-9-]+)\/play$/);
   if (!m || (F.table && F.table.gameId !== m[1])) { F.table = null; F.lobby = null; }
-  const table = F.table ? { id: F.table.id, name: F.table.name, status: F.table.status, openSeats: F.table.openSeats } : null;
+  const table = F.table ? { id: F.table.id, name: F.table.name, status: F.table.status, openSeats: F.table.openSeats, mode: F.table.mode, ladder: F.table.ladder, ...(F.table.host ? { host: true } : {}) } : null;
   C.S.socket.emit('presence:update', { where: m ? 'game' : 'site', gameId: m ? m[1] : null, idle, table }, () => {});
   updateBubble();
 }
@@ -275,6 +303,7 @@ function actions(f, scope) {
   if (p.status === 'lobby' && p.tableId && p.openSeats && !(F.table && F.table.id === p.tableId)) out.push(`<button class="btn sm primary" data-fr="jointable" data-game="${C.esc(p.gameId)}" data-table="${C.esc(p.tableId)}">Join</button>`);
   if (p.status === 'lobby' && p.roomCode && p.openSeats) out.push(`<button class="btn sm primary" data-fr="join" data-code="${C.esc(p.roomCode)}">Join</button>`);
   if ((p.status === 'playing' || p.status === 'watching') && p.canWatch && p.roomCode) out.push(`<button class="btn sm primary" data-fr="watch" data-code="${C.esc(p.roomCode)}">Watch</button>`);
+  if (p.status === 'playing' && p.canWatch && !p.roomCode && p.tableId && p.gameId) out.push(`<button class="btn sm primary" data-fr="watchtable" data-game="${C.esc(p.gameId)}" data-table="${C.esc(p.tableId)}">Watch</button>`);
   if (p.status !== 'offline' && p.invites !== false) out.push(`<button class="btn sm amber" data-fr="pick" data-id="${f.id}" data-scope="${scope}" aria-expanded="${F.pickerFor === f.id && F.pickerScope === scope}">Invite</button>`);
   return out.join('');
 }
@@ -458,6 +487,7 @@ export function handleClick(e) {
   if (act === 'invitefriend') { F.pickerFor = Number(el.dataset.id); F.pickerScope = 'drawer'; toggleDrawer(true); }
   if (act === 'join' || act === 'watch') goToRoom(el.dataset.code);
   if (act === 'jointable') goToTable(el.dataset.game, el.dataset.table);
+  if (act === 'watchtable') { toggleDrawer(false); C.go(`/game/${el.dataset.game}/play?watch=${encodeURIComponent(el.dataset.table)}`); }
   if (act === 'sharelink') {
     const url = `${location.origin}/players/${C.S.me.id}?add=1`;
     (navigator.clipboard?.writeText(url) || Promise.reject()).then(
@@ -629,7 +659,7 @@ function updateBubble() {
   if (!layer) return;
   const fs = document.fullscreenElement;
   const topHidden = (fs && fs !== document.documentElement) || (document.body.classList.contains('phone-play') && !document.body.classList.contains('phone-top'));
-  const show = !!C?.S.me && isPlaying() && topHidden;
+  const show = !!C?.S.me && C.S.me.role !== 'guest' && isPlaying() && topHidden; // guests have no friends list, and it would cover the game's own buttons
   layer.classList.toggle('bubble-on', show);
   const pending = [...F.incoming.values()].filter((i) => i.status === 'sent').length;
   const count = layer.querySelector('#bubbleCount');
@@ -661,7 +691,9 @@ export function pageFriends() {
           <label class="check"><input type="checkbox" name="visible" ${p.visible ? 'checked' : ''}> Show me as online</label>
           <label class="check"><input type="checkbox" name="showGame" ${p.showGame ? 'checked' : ''}> Show which game I'm playing</label>
           <label class="check"><input type="checkbox" name="invites" ${p.invites ? 'checked' : ''}> Let friends invite me to games</label>
-          <p class="tiny muted" style="margin:0">Turn off "Show me as online" to appear offline. Friends can't invite you while you look offline.</p>
+          <label class="field small">Who can watch my games from another home
+            <select name="watch">${[['friends', 'Friends and family'], ['family', 'Family only'], ['nobody', 'Nobody']].map(([v, l]) => `<option value="${v}" ${(p.watch || 'friends') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+          <p class="tiny muted" style="margin:0">Turn off "Show me as online" to appear offline. Friends can't invite you while you look offline. Watchers never see anyone's hand, and kids' games can only be watched by their family.</p>
           <p class="form-error" role="alert"></p>
           <button class="btn primary" type="submit">Save</button>
         </form>
@@ -678,7 +710,7 @@ export function pageFriends() {
       refresh();
     },
     privacy: async (f) => {
-      const r = await C.emit('friends:privacy', { visible: !!f.visible, showGame: !!f.showGame, invites: !!f.invites });
+      const r = await C.emit('friends:privacy', { visible: !!f.visible, showGame: !!f.showGame, invites: !!f.invites, watch: f.watch });
       F.privacy = r.privacy; refresh(); C.toast('Saved.', { ms: 2500 });
     },
   });

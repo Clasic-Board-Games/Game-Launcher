@@ -74,6 +74,8 @@
     if (frame === 'sparkle') return '<circle cx="50" cy="50" r="47" fill="none" stroke="#F472B6" stroke-width="5"/><circle class="lv-a-spin" cx="50" cy="50" r="47" fill="none" stroke="#FDE68A" stroke-width="5" stroke-dasharray="3 12"/>';
     if (frame === 'diamond') return '<circle cx="50" cy="50" r="47" fill="none" stroke="#67E8F9" stroke-width="6"/><circle class="lv-a-spin" cx="50" cy="50" r="47" fill="none" stroke="#fff" stroke-width="6" stroke-dasharray="6 22"/>';
     var c = /^#[0-9a-f]{3,8}$/i.test(String(color || '')) ? color : (GEMS[frame] || '#9333EA');
+    // Ranked tiers: a thick metal ring in the tier's colour with a crest at the bottom.
+    if (frame === 'rank') return '<circle cx="50" cy="50" r="46" fill="none" stroke="#1F2340" stroke-width="8"/><circle cx="50" cy="50" r="46" fill="none" stroke="' + c + '" stroke-width="5.5"/><circle class="lv-a-spin" cx="50" cy="50" r="46" fill="none" stroke="#fff" stroke-width="5.5" stroke-dasharray="26 263" opacity=".6"/><path d="M50 76l12 7-3 11-9 5-9-5-3-11z" fill="' + c + '" stroke="#1F2340" stroke-width="2.5" stroke-linejoin="round"/><path d="M50 80l7 4.5-7 10-7-10z" fill="#fff" opacity=".75"/>';
     return '<circle cx="50" cy="50" r="47" fill="none" stroke="' + c + '" stroke-width="6"/><circle class="lv-a-spin" cx="50" cy="50" r="47" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="4 30" opacity=".8"/>';
   }
   /**

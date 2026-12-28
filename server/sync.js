@@ -9,8 +9,10 @@ const crypto = require('node:crypto');
 const express = require('express');
 const { tx } = require('./db');
 const skill = require('./skill');
+const ranks = require('./ranks');
 const { avatarUrl } = require('./avatar');
 const { createCasino, casinoAllowed, isCasinoGame } = require('./casino');
+const { createRankNews } = require('./rank-news');
 
 const SIGNATURE_WINDOW_S = 300;
 // Audio & video settings every game uses (set on the launcher's Audio & video page).
@@ -18,6 +20,9 @@ const SHARED_DEFAULTS = {
   micVolume: 80, speakerVolume: 70, gameVolume: 80,
   noiseSuppression: true, echoCancellation: true, autoGainControl: true,
   pushToTalk: false, pttKey: 'Space', joinMuted: false, joinCamera: false,
+  // Turn alerts (public/turn-alerts.js): the launcher plays them, games only report whose turn it is.
+  turnSounds: true, turnVolume: 70, turnPack: 'chime', turnOthers: 'off',
+  turnNames: false, turnVibrate: true, turnBlink: true, turnNudge: 15,
 };
 const MAX_SETTINGS_BYTES = 16 * 1024;
 
@@ -36,7 +41,8 @@ function signatureOk(header, rawBody, secret) {
   return crypto.timingSafeEqual(want, Buffer.from(m[2], 'hex'));
 }
 
-function createSyncApi({ db, games, tokens, casino = createCasino({ db }), progress = null, log = console }) {
+function createSyncApi({ getIo = () => null, db, games, tokens, casino = createCasino({ db }), progress = null, feed = null, log = console, tvPlayer = () => null, cupMatch = () => null }) {
+  const rankNews = createRankNews({ db, progress, feed, getIo, log });
   const api = express.Router();
   const external = () => [...games.values()].filter((g) => g.manifest.kind === 'external');
 
@@ -71,6 +77,9 @@ function createSyncApi({ db, games, tokens, casino = createCasino({ db }), progr
     if (!h.startsWith('Bearer ')) return bad(res, 'Sign in again.', 401);
     let claims;
     try { claims = tokens.verify(h.slice(7)); } catch { return bad(res, 'Sign in again.', 401); }
+    // A paired TV (docs/COUCH.md) watches tables with its own token: no account, nothing saved.
+    const tv = /^tv-\d+$/.test(String(claims.sub)) ? tvPlayer(claims.sub) : null;
+    if (tv && gameOf(claims.aud)) { req.player = tv; req.tokenGame = claims.aud; return next(); }
     const user = db.prepare(`SELECT * FROM users WHERE id = ? AND status = 'active'`).get(Number(claims.sub));
     if (!user || user.disabled || !gameOf(claims.aud)) return bad(res, 'Sign in again.', 401);
     if (isCasinoGame(gameOf(claims.aud).manifest) && !casinoAllowed(user)) return bad(res, 'A parent needs to switch the casino on for you.', 403);
@@ -90,6 +99,37 @@ function createSyncApi({ db, games, tokens, casino = createCasino({ db }), progr
       try { Object.assign(me, progress.gameLook(req.player.id, req.tokenGame)); } catch (e) { log.warn('[sync] progress look', e.message); }
     }
     res.json(me);
+  });
+
+  // What other players at the table have on (levels, titles, avatars, cosmetics), for drawing their pieces.
+  // ?ids=1,2,3 (up to 20). Players the launcher doesn't know are left out. docs/LAUNCHER_SYNC.md "Levels and cosmetics".
+  api.get('/looks', player, (req, res) => {
+    const ids = [...new Set(String(req.query.ids || '').split(',').map((x) => x.trim()).filter((x) => /^\d+$/.test(x)))].slice(0, 20);
+    const looks = {};
+    for (const id of ids) {
+      const u = db.prepare("SELECT * FROM users WHERE id = ? AND status = 'active'").get(Number(id));
+      if (!u) continue;
+      const one = { id: String(u.id), displayName: u.name, color: u.color, avatar: avatarUrl(u) };
+      if (progress) { try { Object.assign(one, progress.gameLook(u.id, req.tokenGame)); } catch (e) { log.warn('[sync] looks', e.message); } }
+      looks[id] = one;
+    }
+    res.json({ looks });
+  });
+
+  // Rank badges for the people at a table (docs/RANKS.md): this game's ladder, plus the overall one.
+  // ?ids=1,2,3 (up to 50). Guests and players the launcher doesn't know are left out.
+  api.get('/ranks', player, (req, res) => {
+    const g = gameOf(req.tokenGame);
+    const out = {};
+    if (ranks.usesRanks(g.manifest)) {
+      const mine = ranks.ranksOn(db, g.manifest.id);
+      const all = ranks.ranksOn(db, skill.OVERALL);
+      const known = db.prepare("SELECT id FROM users WHERE id = ? AND status = 'active' AND role != 'guest'");
+      for (const id of new Set(String(req.query.ids || '').split(',').slice(0, 50).map((x) => x.trim()).filter((x) => /^\d+$/.test(x)))) {
+        if (known.get(Number(id))) out[id] = { ...(mine.get(Number(id)) || ranks.unranked()), overall: all.get(Number(id)) || ranks.unranked() };
+      }
+    }
+    res.json({ enabled: ranks.usesRanks(g.manifest), ranks: out });
   });
 
   // Settings: `shared` is used by every game (mic, camera, volume); `game` belongs to one game.
@@ -118,6 +158,7 @@ function createSyncApi({ db, games, tokens, casino = createCasino({ db }), progr
     if (!game) return;
     const { shared, game: g } = req.body || {};
     if ((shared !== undefined && !plainObject(shared)) || (g !== undefined && !plainObject(g))) return bad(res, 'shared and game must be objects.');
+    if (req.player.isTv) return res.json(settingsFor(req.player.id, game)); // a TV keeps nothing
     const next = { shared: { ...readScope(req.player.id, 'shared'), ...(shared || {}) }, game: { ...readScope(req.player.id, game), ...(g || {}) } };
     if (JSON.stringify(next).length > MAX_SETTINGS_BYTES) return bad(res, 'Settings are too large.', 413);
     tx(db, () => {
@@ -152,13 +193,16 @@ function createSyncApi({ db, games, tokens, casino = createCasino({ db }), progr
 
   // /leaderboards/<game>/<ladder>, or /leaderboards/all/overall for the overall rank. Everyone on the
   // site by default (rows carry familyName); ?scope=family limits it to the caller's family.
+  // ?ids=1,2,3 returns only those players, with their position on the whole board (a table's lobby shows it).
   api.get('/leaderboards/:game/:ladder', player, (req, res) => {
     const { game, ladder } = req.params;
     const fam = req.query.scope === 'family' ? req.player.family_id : null;
-    if (ladder === 'overall') return res.json(skill.board(db, skill.OVERALL, fam));
+    if (ladder === 'overall') return res.json(ranks.overallBoard(db, fam));
     const g = gameOf(game);
     if (!g || !(g.manifest.ranking.ladders || []).some((l) => l.key === ladder)) return bad(res, 'No such leaderboard.', 404);
-    res.json(skill.board(db, `${game}:${ladder}`, fam));
+    if (!req.query.ids) return res.json(skill.board(db, `${game}:${ladder}`, fam));
+    const ids = new Set(String(req.query.ids).split(',').slice(0, 50));
+    res.json(skill.board(db, `${game}:${ladder}`, fam, Infinity).filter((r) => ids.has(r.playerId)));
   });
 
   // ---- Signed calls from game servers ----------------------------------------
@@ -202,19 +246,31 @@ function createSyncApi({ db, games, tokens, casino = createCasino({ db }), progr
     // player's own stats and ranks count wherever they played.
     const familyId = humans[0]?.user.family_id ?? null;
 
+    // Team games ("teams" in the manifest) say which team each seat is on.
+    const teamOf = (s) => (g.manifest.teams && Number.isInteger(s.team) && s.team >= 0 && s.team < 16 ? s.team : null);
+    if (g.manifest.teams && r.ranked && r.seats.some((s) => teamOf(s) == null)) return bad(res, 'Every seat in a ranked team game needs its team.', 422);
     // Rating order: people who left early count as last.
     const lastPlace = Math.max(0, ...humans.map((h) => h.place)) + 1;
-    const rated = humans.map((h) => ({ userId: h.user.id, place: h.seat.leftEarly ? lastPlace : h.place }));
+    // Guest passes (docs/COUCH.md) play, but never count on ladders.
+    const rated = humans.filter((h) => h.user.role !== 'guest').map((h) => ({ userId: h.user.id, place: h.seat.leftEarly ? lastPlace : h.place,
+      ...(teamOf(h.seat) != null ? { team: teamOf(h.seat), leftEarly: !!h.seat.leftEarly } : {}) }));
     const bestPlace = Math.min(...humans.map((h) => h.place));
-    const rateIt = !!r.ranked && humans.length >= 2;
+    // Two people on the same team against computers isn't a ranked game: nobody was playing against them.
+    const rateIt = !!r.ranked && rated.length >= 2 && (!g.manifest.teams || new Set(rated.map((x) => x.team)).size >= 2);
     const endedAt = Date.parse(r.endedAt) || Date.now();
     const startedAt = Date.parse(r.startedAt) || endedAt;
 
     const reply = tx(db, () => {
       const ratings = new Map();
+      let moves = [];
       if (rateIt) {
         for (const x of skill.rateMatch(db, `${id}:${r.ladder}`, rated)) ratings.set(x.userId, { playerId: String(x.userId), ladder: r.ladder, before: x.before, after: x.after });
         for (const x of skill.rateMatch(db, skill.OVERALL, rated)) Object.assign(ratings.get(x.userId), { overallBefore: x.before, overallAfter: x.after });
+        if (ranks.usesRanks(g.manifest)) {
+          moves = ranks.applyMatch(db, id, rated);
+          ranks.applyMatch(db, skill.OVERALL, rated);
+          for (const m of moves) Object.assign(ratings.get(m.userId), { rank: { before: m.before, after: m.after, delta: m.delta, change: m.change } });
+        }
       } else {
         const up = db.prepare(`INSERT INTO casual_records (user_id, game_id, wins, losses) VALUES (?, ?, ?, ?)
           ON CONFLICT (user_id, game_id) DO UPDATE SET wins = wins + excluded.wins, losses = losses + excluded.losses`);
@@ -225,7 +281,7 @@ function createSyncApi({ db, games, tokens, casino = createCasino({ db }), progr
         const summary = {
           matchId: r.matchId, ladder: r.ranked ? r.ladder : null, text: r.endReason ? String(r.endReason).slice(0, 200) : undefined,
           tableName: r.tableName, rounds: r.rounds,
-          seats: r.seats.map((s) => ({ seat: s.seat, playerId: s.playerId ?? null, name: s.displayName, bot: !!s.bot, botLevel: s.botLevel ?? null, place: s.place, finalCash: s.finalCash })),
+          seats: r.seats.map((s) => ({ seat: s.seat, playerId: s.playerId ?? null, name: s.displayName, bot: !!s.bot, botLevel: s.botLevel ?? null, place: s.place, finalCash: s.finalCash, ...(teamOf(s) != null ? { team: s.team } : {}) })),
         };
         const m = db.prepare(`INSERT INTO matches (family_id, game_id, room_code, ranked, options, summary, started_at, ended_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
           .run(familyId, id, null, rateIt ? 1 : 0, JSON.stringify(r.rules || {}), JSON.stringify(summary), startedAt, endedAt);
@@ -242,7 +298,9 @@ function createSyncApi({ db, games, tokens, casino = createCasino({ db }), progr
             for (const [k, v] of Object.entries(h.seat.stats).slice(0, 50)) if (/^[A-Za-z0-9_]{1,40}$/.test(k) && Number.isFinite(v)) extra[k] = v;
           }
           const stats = { ...extra, finalCash: h.seat.finalCash, timedOutTurns: h.seat.timedOutTurns, leftEarly: !!h.seat.leftEarly };
-          insert.run(localId, h.user.id, h.place, h.place === bestPlace ? 1 : 0, JSON.stringify(stats), x?.before ?? null, x?.after ?? null);
+          // Ladder games keep ladder points here (null while placing), so a match's change is what the player saw.
+          const [before, after] = x?.rank ? [x.rank.before.total, x.rank.after.total] : [x?.before ?? null, x?.after ?? null];
+          insert.run(localId, h.user.id, h.place, h.place === bestPlace ? 1 : 0, JSON.stringify(stats), before, after);
           // The launcher's own game page and profile cards show the primary ladder.
           if (x && r.ladder === primary) score.run(id, h.user.id, x.after, Date.now());
         }
@@ -262,13 +320,17 @@ function createSyncApi({ db, games, tokens, casino = createCasino({ db }), progr
         .run(key, id, localId, JSON.stringify(out), Date.now());
       return out;
     });
+    // Everyone who played sees their badge move, on the launcher page around the game (public/ranks.js).
+    rankNews(g.manifest, reply.ratings);
     // Site-wide XP, quests and badges (docs/PROGRESS.md). Its own transaction; never fails the result.
     let xp;
     if (progress && humans.length) {
       try {
         const got = progress.recordMatch({
           gameId: id, ref: key, startedAt, endedAt,
-          players: humans.map((h) => ({ userId: h.user.id, place: h.place, leftEarly: !!h.seat.leftEarly, bots: r.seats.filter((s) => s.bot).length })),
+          // The cup match a team game was played for (tournaments.js); everyone else's cups are matched by who played.
+          cupMatch: g.manifest.teams && /^\d+$/.test(String(r.cupMatch ?? '')) ? Number(r.cupMatch) : null,
+          players: humans.filter((h) => h.user.role !== 'guest').map((h) => ({ userId: h.user.id, place: h.place, leftEarly: !!h.seat.leftEarly, bots: r.seats.filter((s) => s.bot).length })),
         });
         xp = Object.entries(got).map(([uid, v]) => ({ playerId: String(uid), gained: v.gained, level: v.level, levelsReached: v.levelsReached, breakdown: v.breakdown }));
       } catch (e) { log.error('[sync] could not record XP', e); }
@@ -280,6 +342,14 @@ function createSyncApi({ db, games, tokens, casino = createCasino({ db }), progr
       return res.status(201).json(full);
     }
     res.status(201).json(reply);
+  });
+
+  // A team game asks who plays in a cup match, and for the bracket to show around it (docs/LAUNCHER_SYNC.md "Team cups").
+  api.post('/cup-match', signed, (req, res) => {
+    const id = String(req.body?.matchId ?? '');
+    const out = /^\d{1,15}$/.test(id) ? cupMatch(req.game.manifest.id, Number(id)) : null;
+    if (!out) return bad(res, 'That cup match isn’t for this game.', 404);
+    res.json(out);
   });
 
   api.post('/reports', signed, (req, res) => {

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Family Games TV</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#14172E">
+<style>
+  :root { --ink: #1F2340; --night: #14172E; --cream: #FFF8EE; --amber: #F59E0B; --teal: #5EEAD4; --muted: #B9BCD6; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: radial-gradient(1200px 700px at 20% 0%, #2E3358 0%, var(--night) 60%); color: var(--cream); font-family: Nunito, system-ui, sans-serif; overflow: hidden; }
+  h1, h2, h3 { font-family: Fredoka, Nunito, sans-serif; font-weight: 600; margin: 0; }
+  .screen { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 4vh 5vw; gap: 3vh; }
+  .top { display: flex; align-items: center; gap: 16px; font-weight: 800; color: var(--muted); font-size: 2.2vh; }
+  .top .dot { width: 1.4vh; height: 1.4vh; border-radius: 50%; background: var(--teal); box-shadow: 0 0 12px var(--teal); }
+  .top .spacer { flex: 1; }
+  .center { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6vw; }
+  .big { font-size: 7vh; line-height: 1.05; }
+  .sub { font-size: 2.8vh; color: var(--muted); max-width: 46vw; line-height: 1.35; }
+  .code { font-family: Fredoka, sans-serif; font-size: 13vh; letter-spacing: .18em; color: var(--amber); line-height: 1; }
+  .qr { background: #fff; border-radius: 3vh; padding: 2vh; width: 34vh; height: 34vh; box-shadow: 0 20px 60px rgba(0,0,0,.4); }
+  .qr img { width: 100%; height: 100%; display: block; }
+  .people { display: flex; flex-wrap: wrap; gap: 2.4vh; margin-top: 2vh; }
+  .person { display: flex; flex-direction: column; align-items: center; gap: 1vh; width: 13vh; font-weight: 800; font-size: 2.2vh; text-align: center; }
+  .person img, .person .empty { width: 11vh; height: 11vh; border-radius: 50%; background: #2E3358; }
+  .person .empty { border: .4vh dashed #565B7A; display: flex; align-items: center; justify-content: center; color: #565B7A; font-size: 5vh; }
+  .people.many { gap: 1.8vh; }
+  .people.many .person { width: 10.5vh; font-size: 1.9vh; }
+  .people.many .person img, .people.many .person .empty { width: 8.5vh; height: 8.5vh; }
+  .people.full { gap: 1.6vh; }
+  .people.full .person { width: 11vh; font-size: 1.9vh; }
+  .people.full .person img, .people.full .person .empty { width: 8.5vh; height: 8.5vh; }
+  .person .rank { font-size: 1.6vh; line-height: 1.2; color: var(--muted); }
+  .people .person img.rank-i { width: 3.4vh; height: 3.4vh; vertical-align: middle; margin-right: .5vh; border-radius: 0; background: none; }
+  .person .rank b { color: var(--amber); }
+  .tag { font-size: 1.6vh; padding: .3vh 1vh; border-radius: 99px; background: var(--amber); color: var(--ink); }
+  .tag.guest { background: #DDF3EF; color: #0A4F49; }
+  .rules { background: rgba(255,255,255,.06); border-radius: 3vh; padding: 3vh; display: grid; grid-template-columns: repeat(3, 1fr); gap: 3vh; }
+  .rules b { display: block; font-family: Fredoka, sans-serif; font-size: 2.8vh; margin-bottom: .6vh; color: var(--amber); }
+  .rules span { font-size: 2.2vh; color: var(--muted); line-height: 1.3; }
+  iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--night); }
+  .corner { position: absolute; right: 2vw; bottom: 2vh; background: rgba(20,23,46,.82); border-radius: 2vh; padding: 1.2vh 1.6vh; display: flex; gap: 1.4vh; align-items: center; font-weight: 800; font-size: 1.9vh; z-index: 2; }
+  .corner img { width: 9vh; height: 9vh; background: #fff; border-radius: 1vh; padding: .5vh; }
+  .corner .c { font-family: Fredoka, sans-serif; font-size: 3.6vh; color: var(--amber); letter-spacing: .12em; }
+  /* Party games: a card in the bottom right corner, where Living Room Live keeps its players' column short (fitCams). */
+  .corner.tall { flex-direction: column; gap: .8vh; right: 1vw; bottom: 1.6vh; width: 21vh; padding: 1.2vh; text-align: center; line-height: 1.2; font-size: 1.7vh; }
+  .corner.tall img { width: 16.5vh; height: 16.5vh; }
+  .corner.tall .c { font-size: 3vh; line-height: 1.1; }
+  .muted { color: var(--muted); }
+  /* A laptop plugged into the TV (/tv?here=1): one click for full screen, then no mouse pointer. */
+  .start { position: fixed; inset: 0; z-index: 9; background: radial-gradient(1200px 700px at 20% 0%, #2E3358 0%, var(--night) 60%); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh; text-align: center; padding: 4vh 5vw; }
+  .start .sub { max-width: 70vw; margin: 0; }
+  button, .leave { font: 600 4.2vh Fredoka, Nunito, sans-serif; border: 0; border-radius: 99px; padding: 2vh 5vh; background: var(--amber); color: var(--ink); cursor: pointer; text-decoration: none; }
+  .leave { font-size: 2.4vh; padding: 1.2vh 3vh; background: rgba(255,255,255,.12); color: var(--cream); }
+  button:focus-visible, .leave:focus-visible { outline: .5vh solid var(--teal); outline-offset: .5vh; }
+  .tools { position: fixed; left: 50%; bottom: 3vh; transform: translateX(-50%); z-index: 8; display: flex; gap: 1.6vh; opacity: 0; pointer-events: none; transition: opacity .25s; }
+  .tools button { font-size: 2.4vh; padding: 1.2vh 3vh; }
+  .tools.on, .tools:focus-within { opacity: 1; pointer-events: auto; }
+  .here iframe { pointer-events: none; } /* the TV view has nothing to click, and this lets the pointer hide */
+  .here:fullscreen, .here:fullscreen * { cursor: none !important; }
+  .err { color: #FCA5A5; }
+</style>
+</head>
+<body>
+<div id="tv" class="screen"><div class="center"><p class="sub">Starting…</p></div></div>
+<script src="/tv.js"></script>
+</body>
+</html>

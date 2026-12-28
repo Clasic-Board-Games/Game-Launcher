@@ -5,11 +5,15 @@
   "status": "beta",
   "tagline": "Bid your tricks, take exactly that many, and wreck everyone else's plans.",
   "playsLike": "the card game Rage",
+  "searchNames": ["Rage"],
   "description": "A loud bid-your-tricks card game. Each round you say how many tricks you'll take, then try to hit it exactly while Flares, Swaps, Snuffs, Gifts and Grudges fly. Ten rounds, from ten cards down to one. Voice at the table and bots to fill empty seats. It runs on its own game server with its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
   "category": "Card game",
+  "shelf": "card",
+  "tags": [],
+  "inPerson": { "score": "high", "rounds": true, "ranked": "All ten rounds" },
   "players": {
     "min": 2,
-    "max": 6
+    "max": 8
   },
   "durationMinutes": 30,
   "icon": "assets/icon.svg",
@@ -139,5 +143,26 @@
       "aggregate": "sum",
       "label": "Tricks taken"
     }
-  ]
+  ],
+  "howToPlay": {
+    "goal": "Score points by taking exactly the tricks you bid.",
+    "steps": [
+      {
+        "title": "Bid",
+        "text": "Look at your hand and bid how many tricks you'll take."
+      },
+      {
+        "title": "Play",
+        "text": "Follow the lead colour if you can. The highest card wins the trick."
+      },
+      {
+        "title": "Action cards",
+        "text": "Special cards change the trump or the scores."
+      },
+      {
+        "title": "Score",
+        "text": "Hit your bid exactly for a bonus. Miss and you lose points."
+      }
+    ]
+  }
 }

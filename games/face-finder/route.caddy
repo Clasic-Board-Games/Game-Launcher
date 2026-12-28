@@ -1,0 +1,5 @@
+# Face Finder: https://<site>/play/face-finder/ goes to its container, prefix stripped.
+redir /play/face-finder /play/face-finder/ 308
+handle_path /play/face-finder/* {
+	reverse_proxy face-finder:2567
+}

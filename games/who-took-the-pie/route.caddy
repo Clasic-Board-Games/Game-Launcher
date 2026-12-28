@@ -1,0 +1,5 @@
+# Who Took the Pie?: https://<site>/play/who-took-the-pie/ goes to its container, prefix stripped.
+redir /play/who-took-the-pie /play/who-took-the-pie/ 308
+handle_path /play/who-took-the-pie/* {
+	reverse_proxy who-took-the-pie:2567
+}

@@ -342,11 +342,11 @@ function grantDialog(userId) {
     <label class="field">Player<select name="userId" id="gWho">${people.map((w) => `<option value="${w.id}"${w.id === pick ? ' selected' : ''}>${esc(w.name)} · ${esc(w.family)}</option>`).join('')}</select></label>
     <div class="field"><b class="tiny">Amount</b><div class="row" style="gap:6px">${amounts.map((a) => `<button type="button" class="btn small" data-amt="${a}">${n(a)}</button>`).join('')}</div>
       <input name="amount" id="gAmt" type="number" min="1" max="${S.casino.grantMax}" step="1" value="5000" required aria-label="Chips to add"></div>
-    <label class="field">Reason (required; shows in the audit log and the player’s chip history)<input name="reason" id="gWhy" maxlength="200" required placeholder="e.g. Lost chips when the table crashed"></label>
+    <label class="field">Reason (required; admins only, in the audit log)<input name="reason" id="gWhy" maxlength="200" required placeholder="e.g. Lost chips when the table crashed"></label>
     <div class="row" style="gap:6px;margin-top:-6px">${reasons.map((r) => `<button type="button" class="btn small" data-why="${esc(r)}">${esc(r)}</button>`).join('')}</div>
     <div class="card" style="padding:12px 14px;background:var(--cream)"><div class="row"><span id="gNowL"></span><span class="spacer"></span><b class="num" id="gNow"></b></div>
       <div class="row"><span>After this grant</span><span class="spacer"></span><b class="num" style="color:var(--green)" id="gAfter"></b></div>
-      <div class="tiny muted" style="margin-top:6px">Chips go to the wallet, not toward a loan. The player sees “Gift from the admin: <span id="gWhyShow">…</span>”.</div></div>
+      <div class="tiny muted" style="margin-top:6px">Chips go to the wallet, not toward a loan. Silent: nobody is told, the player included, and it isn’t in their chip history. Only admins see it here.</div></div>
     <div class="row"><span class="spacer"></span><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit" id="gGo">Add chips</button></div>`,
   async (v) => {
     if (!String(v.reason || '').trim()) throw new Error('Add a reason. It goes in the audit log.');
@@ -363,7 +363,6 @@ function grantDialog(userId) {
       form.querySelector('#gNowL').textContent = `${w.name}’s wallet now`;
       form.querySelector('#gNow').textContent = w.chips == null ? 'not opened yet' : n(w.chips);
       form.querySelector('#gAfter').textContent = n((w.chips ?? 10000) + a);
-      form.querySelector('#gWhyShow').textContent = why.value.trim() || '…';
       form.querySelector('#gGo').textContent = `Add ${n(a)} chips to ${w.name}`;
     };
     form.querySelectorAll('[data-amt]').forEach((b) => { b.onclick = () => { amt.value = b.dataset.amt; upd(); }; });

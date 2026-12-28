@@ -35,7 +35,9 @@ This page says how the launcher implements it and how to connect the two.
 | `GET /me/stats?game=` | game page, Bearer | Ladders, overall, casual record, last 25 matches |
 | `GET /leaderboards/:game/:ladder` | game page, Bearer | Leaderboard for one ladder: everyone on the site, rows carry `familyName`. `?scope=family` for the caller's family only |
 | `GET /leaderboards/all/overall` | game page, Bearer | Overall rank across all games (same `scope` option) |
+| `GET /ranks?ids=1,2,3` | game page, Bearer | Rank badges for the people at the table ([RANKS.md](RANKS.md)) |
 | `POST /matches` | game server, signed | Match result (schema 1) |
+| `POST /cup-match` | game server, signed | Who plays a team cup match, and its bracket ([Team games](#team-games-and-team-cups)) |
 | `POST /reports` | game server, signed | A player report; stored in the `reports` table |
 
 The launcher's own page also has `POST /api/games/:id/launch` (signed-in cookie) which returns the
@@ -46,7 +48,7 @@ on its own ladders (`"<game>:<ladder>"`) plus one family-wide `overall` rank. Ra
 ranked matches with at least two people; bots never count; anyone who left early is rated last.
 Casual matches add a win or loss to the casual record. Ranked matches of plug-in games (Dice Dash,
 Tic-Tac-Toe) also move the `overall` rank, so it really is one rank for the whole family. The
-launcher's own leaderboard and profile cards show the game's `primaryLadder`.
+launcher's own leaderboard and profile cards show the player's badge, Iron 4 to Challenger ([RANKS.md](RANKS.md)).
 
 **Stats.** Each seat's `finalCash`, `timedOutTurns` and every numeric key in its optional `stats` object
 (Skyline sends `chainsFounded`, `mergersStarted`, `bonusesEarned`) are stored with the match. The game's
@@ -68,8 +70,12 @@ doesn't call any new endpoint. Each game repo has the same `packages/client/src/
 | Message | From | What it means |
 | --- | --- | --- |
 | `{ fgl: 1, type: 'hello' }` | game | The game page started |
-| `{ fgl: 1, type: 'table', table }` | game | `table = { id, name, status: 'waiting' \| 'playing', openSeats }` the player sits at, or `null` |
+| `{ fgl: 1, type: 'table', table }` | game | `table = { id, name, status: 'waiting' \| 'playing' \| 'over', openSeats, host?, mode?, ladder? }` the player sits at, or `null`. Send `'over'` when a game ends and the player is still at the table, and `host: true` for the table's host. A game with several modes sends the one that's up as `mode` (its name) and `ladder` (its ladder key, if ranked): the TV's lobby shows both, with everyone's rank |
 | `{ fgl: 1, type: 'invite' }` | game | Open the launcher's Friends drawer (the game's **Invite friends** button) |
+| `{ fgl: 1, type: 'kicked', playerId }` | game | The host removed someone from the table. If they were a guest, their pass ends ([COUCH.md](COUCH.md)) |
+| `{ fgl: 1, type: 'phone-menu', on }` | game | On phones: the game shows its own bar and menu, so the launcher puts its floating buttons (☰, friends, audio & video) away. `on: false` brings them back |
+| `{ fgl: 1, type: 'phone-menu', ok }` | launcher | The answer. Without one (an older launcher), the game keeps clear of the corners |
+| `{ fgl: 1, type: 'open', what }` | game | From the game's own menu: open the launcher's `'friends'` list or its `'menu'` (the top bar). Only while `phone-menu` is on |
 | `{ fgl: 1, type: 'lobby', tableId, members, invites }` | launcher | The family's avatars, and who's invited to this table |
 
 `members` and `invites` entries have `id` (the token's `sub`), `name`, `color`, `initial` and `avatar`
@@ -81,6 +87,42 @@ The launcher passes the table on as presence (`presence:update` with `table`), s
 table id. Accepting opens `/game/<id>/play?join=<table>`, which opens the game at
 `<game url>/#lt=<token>&join=<table>`; the game joins that table as soon as its lobby connects.
 Once the invited friend sits down, their invite turns `seated` and drops off the list.
+
+## Couch play: TV, watching and saved seats
+
+See [COUCH.md](COUCH.md). Two more hash values can arrive with `#lt=<token>`:
+
+- `&watch=<table>`: join that table as a **spectator** (never a seat, never anyone's hand). A friend's
+  **Watch** button opens this, and so does a paired TV. Games opt in with `"watch": true` in the manifest.
+- `&tv=1`: this is a TV across the room. Show the shared board big (add a `tv-mode` class to `<body>`),
+  hide controls, and leave hands on the phones. Games opt in with `"tv": true`. The TV's token has
+  `sub` = `tv-<n>` and no account; `GET /api/v1/me` answers for it with `role: 'tv'`.
+
+A dropped player's seat waits **5 minutes** (Cade, 2026-12-17) before a bot covers it.
+
+## Team games and team cups
+
+For a game played in fixed teams, like Chalkline (2v2 pool). Its manifest has `"teams": { "size": 2 }`.
+
+- **Results.** Every seat in a ranked result needs `team` (0, 1, ...), and partners share a `place`. Partners are
+  rated as a team and get the same rank points ([RANKS.md](RANKS.md)). It only counts as ranked when people played on
+  at least two teams.
+- **Cups.** People sign up alone and the launcher draws the teams ([TOURNAMENTS.md](TOURNAMENTS.md)). **Play now** opens
+  the game with `&cup=<match id>` after `#lt=<token>`. Keep one table for each match id: the first person there opens
+  it, and everyone else in the match lands at the same one. Put `"cupMatch": "<match id>"` in the result.
+- **Who plays.** The game server asks, signed like a result:
+
+```
+POST /api/v1/cup-match   { "matchId": "42" }
+200 { "cup": { "id": "7", "name": "Friday Cup", "status": "running" }, "matchId": "42", "roundName": "Semifinals",
+      "rounds": ["Semifinals", "Final"],
+      "matches": [ { "id": "42", "round": 0, "pos": 0, "a": { "name": "Ana & Teo", "players": [ { "id": "12", "name": "Ana" }, ... ] },
+                     "b": null, "winner": null, "score": "" } ] }
+404 { "error": "..." }   // not a team cup match of this game
+```
+
+  `round` is an index into `rounds`, `winner` is `"a"`, `"b"` or null, and a match with nobody on one side has
+  `bye: true`. A team with fewer players than its size gets computer partners.
 
 ## Audio & video (one settings page for every game)
 
@@ -128,6 +170,30 @@ Game side: `launcher-av.ts` (`av.party()`, `av.partyHasMic`, `av.onParty()`, `av
 `voice.ts` (keeps the mic off while `av.partyHasMic`; its `setMic(true)` from a MIC button asks for table
 voice). The shared `av-dock.ts` shows **MIC: PARTY**. Same files in every game repo.
 
+## Turn alerts (your-turn sounds)
+
+Every turn-based game tells the launcher whose turn it is, and the **launcher** plays the sound, so
+one set of settings works in every game. The settings sit with the others on the Audio & video page
+(section "Turn alerts") and are saved in the account (`user_settings` scope `shared`):
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `turnSounds` | `true` | Off mutes every turn alert. |
+| `turnVolume` (0–100) | `70` | Multiplied by `gameVolume`. |
+| `turnPack` | `'chime'` | Your-turn sound: `chime` (Bell chime), `marimba`, `arcade`, `knock`. |
+| `turnOthers` | `'off'` | Someone else's turn: `off` (silent), `tick` (soft note), `name` (reads "Grandpa's turn"). |
+| `turnNames` | `false` | Also say "Your turn" out loud. |
+| `turnVibrate` | `true` | Short double buzz on your turn (phones that allow it; not iPhone). |
+| `turnBlink` | `true` | While the tab is hidden, blink its title, plus a notification if the player allowed them. |
+| `turnNudge` | `15` | Seconds before the chime plays again, softer, if it is still your turn (`0`, `15`, `30`, `60`). |
+
+The game sends `{ fgl: 1, type: 'turn', turn: { key, isMe, name, names } }` when a new turn starts, and
+`turn: null` when nobody is taking a turn (lobby, game over). `key` must change for every new turn
+(seat plus a turn counter), so a player going twice in a row hears the chime again. `names: true` makes a
+kids' game read names out loud even when the player hasn't switched that on (Sugar Trail does).
+Game side: `packages/client/src/launcher-turn.ts` (same file in every game repo), `turnAlerts.report()`
+called from the table's render; repeats are ignored. Launcher side: `public/turn-alerts.js`.
+
 ## Levels and cosmetics
 
 Every finished game earns site-wide XP (details in [PROGRESS.md](PROGRESS.md)). Games don't have to do anything
@@ -155,6 +221,8 @@ want to show it; the launcher shows its own XP toast and level-up either way. Ca
 }
 ```
 
+- `GET /looks?ids=1,2,3` (player token, up to 20 ids) returns the same fields for other players, keyed by id, so a
+  game can draw everyone's card backs, dice and pieces. A shared client helper, `cosmetics.ts`, is in every game repo.
 - `avatar` is now the animated avatar (with frame) when the player picked one. It's still a data URL for `<img>`.
 - `cosmetics.game` is this game's own item (see `GAME_ITEMS` in `server/rewards-catalog.js`), present only for
   games that have one. The table theme and casino felt are the host's / first seat's pick; the rest are each
@@ -256,7 +324,7 @@ whole win as a `table` entry, then a `repay` entry for the 10%. The `settle` rep
 still owes) and `repaid` (what this round paid). Every wallet summary has `loan: { owed, borrowed, paid, since,
 room, limit, rate, autoRepay, min }`, and chip board rows have `owes`. Top-up and rescue work as usual while
 someone owes. The loan board is public to every casino player. Admins can add chips to any wallet from the admin
-panel's Casino chips page (reason required, kept in `casino_grants`).
+panel's Casino chips page (reason required, kept in `casino_grants`); grants are silent and write no `casino_ledger` line.
 
 The casino server keeps one in-memory view of each seated player's bank for all its tables, takes bets against
 it, and settles each finished round with one `settle` call (ref = table id + round number), retrying from its
