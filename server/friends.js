@@ -11,7 +11,8 @@
 // and whether its player has gone idle; rooms add lobby / playing / watching.
 //
 // Events (client -> server, each with an ack):
-//   friends:get                      -> { friends, invites: { incoming, outgoing }, privacy }
+//   friends:get                      -> { friends, invites: { incoming, outgoing }, privacy, notices }
+//   friends:notices-seen { ids }     -> {}  (notices an admin's change left for me: show once)
 //   presence:update { where, gameId, idle, table? }
 //                                    table = { id, name?, status: 'waiting'|'playing', openSeats? }: the table
 //                                    the player sits at in an external game (the game frame reports it)
@@ -227,6 +228,12 @@ function createFriends({ io, db, games, rooms, onPresence = null, onTable = null
     touch(ids);
   }
 
+  /** These players' own friendships changed (an admin made or ended them): reload friends and presence. */
+  function friendsChanged(userIds) {
+    changed(...userIds);
+    touch(userIds);
+  }
+
   /** True when this player has a live invite to that launcher room (friends-only tables let them in). */
   function invitedTo(userId, roomCode) {
     const now = Date.now();
@@ -293,7 +300,9 @@ function createFriends({ io, db, games, rooms, onPresence = null, onTable = null
     const rows = db.prepare(`SELECT fr.*, u.id AS other_id, u.name, u.color, u.role, u.family_id, f.name AS family_name FROM friendships fr
       JOIN users u ON u.id = CASE WHEN fr.user_a = ? THEN fr.user_b ELSE fr.user_a END JOIN families f ON f.id = u.family_id
       WHERE fr.status = 'pending' AND (fr.user_a = ? OR fr.user_b = ?) AND u.status = 'active' AND u.disabled = 0
-      ORDER BY fr.created_at DESC`).all(user.id, user.id, user.id);
+      ORDER BY fr.created_at DESC`).all(user.id, user.id, user.id)
+      // Their families were linked since: they're friends already, so there's nothing left to accept.
+      .filter((r) => !linkedUsers(db, user, { id: r.other_id, family_id: r.family_id, role: r.role }));
     const shape = (r) => ({ user: { id: r.other_id, name: r.name, color: r.color, role: r.role, familyId: r.family_id, familyName: r.family_name }, at: r.created_at });
     return {
       incoming: rows.filter((r) => r.requested_by !== user.id).map(shape),
@@ -494,7 +503,14 @@ function createFriends({ io, db, games, rooms, onPresence = null, onTable = null
     const err = (ack, message) => typeof ack === 'function' && ack({ ok: false, error: message });
 
     socket.on('friends:get', (_ = {}, ack) => {
-      ok(ack, { friends: friendsFor(me), requests: requestsFor(me), invites: invitesFor(me.id), privacy: privacyOf(me.id), canAddAcross: canFriendAcross(me) });
+      ok(ack, { friends: friendsFor(me), requests: requestsFor(me), invites: invitesFor(me.id), privacy: privacyOf(me.id), canAddAcross: canFriendAcross(me),
+        notices: db.prepare('SELECT id, text FROM friend_notices WHERE user_id = ? ORDER BY id').all(me.id) });
+    });
+
+    socket.on('friends:notices-seen', ({ ids } = {}, ack) => {
+      const del = db.prepare('DELETE FROM friend_notices WHERE id = ? AND user_id = ?');
+      for (const id of Array.isArray(ids) ? ids.slice(0, 200) : []) del.run(Number(id), me.id);
+      ok(ack);
     });
 
     socket.on('friends:suggest', (_ = {}, ack) => {
@@ -624,7 +640,7 @@ function createFriends({ io, db, games, rooms, onPresence = null, onTable = null
     });
   });
 
-  return { touch, publicPresence, rawPresence, friendsFor, friendIds, isFriend, requestsFor, invites, tableLobby, relationOf, familiesChanged, invitedTo, lobbies, sendInvite, peopleAt, canWatchTable, tableOf, privacyOf };
+  return { touch, publicPresence, rawPresence, friendsFor, friendIds, isFriend, requestsFor, invites, tableLobby, relationOf, familiesChanged, friendsChanged, invitedTo, lobbies, sendInvite, peopleAt, canWatchTable, tableOf, privacyOf };
 }
 
 module.exports = { createFriends };

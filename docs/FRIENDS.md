@@ -101,6 +101,9 @@ them out; guests never). Each side has its own tag, and the reverse is filled in
 for you (Grandparents ↔ Grandkids, Aunts & uncles ↔ Nieces & nephews). Unlinking
 removes the automatic friendships but keeps any friendships people made by hand.
 
+A site admin can also link families, or make any players friends, with nobody approving it
+(docs/ADMIN.md).
+
 Tables: `family_links` (one row per pair, `family_a < family_b`) and
 `relative_invites`. Code: `server/relatives.js`, `public/people.js`.
 

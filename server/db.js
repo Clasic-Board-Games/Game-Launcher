@@ -202,6 +202,26 @@ CREATE TABLE IF NOT EXISTS relative_invites (
   used_at INTEGER,
   used_family INTEGER
 );
+-- Family links and friendships a site admin made or ended (server/admin-links.js). undo is JSON:
+-- what it takes to put things back the way they were.
+CREATE TABLE IF NOT EXISTS admin_changes (
+  id INTEGER PRIMARY KEY,
+  admin_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  kind TEXT NOT NULL,
+  text TEXT NOT NULL,
+  undo TEXT NOT NULL,
+  at INTEGER NOT NULL,
+  undone_at INTEGER
+);
+-- "An admin made you friends with...": shown once, the next time the player is on the site.
+CREATE TABLE IF NOT EXISTS friend_notices (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  change_id INTEGER NOT NULL REFERENCES admin_changes(id) ON DELETE CASCADE,
+  text TEXT NOT NULL,
+  at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_friend_notices_user ON friend_notices(user_id);
 -- Paper Moon Casino chip bank (server/casino.js). Play money: never sold or cashed out.
 CREATE TABLE IF NOT EXISTS casino_wallets (
   user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,

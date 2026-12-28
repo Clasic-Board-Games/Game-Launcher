@@ -7,6 +7,7 @@ const express = require('express');
 const auth = require('./auth');
 const { tx, ensureAdmin } = require('./db');
 const { COLORS } = require('./api');
+const { adminLinkRoutes } = require('./admin-links');
 
 const crypto = require('node:crypto');
 
@@ -322,6 +323,9 @@ function createAdmin({ db, games, io, rooms, friends, load, updates = null, casi
       .run(token, f.id, name, null, role, req.user.id, now, now + INVITE_DAYS * DAY);
     res.json({ token, path: `/join/${token}` });
   });
+
+  // ---- Family links and friends, no approval needed (server/admin-links.js) ---
+  adminLinkRoutes(api, { db, friends });
 
   // ---- Users -------------------------------------------------------------
   api.get('/users', (_req, res) => {

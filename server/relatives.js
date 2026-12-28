@@ -235,4 +235,4 @@ function createRelatives({ db, colors, secureCookies = false, onChange = () => {
   return api;
 }
 
-module.exports = { createRelatives, linkBetween, linkedFamilyIds, linkedUsers, tagFor, reverseTag, LINKED_SQL, linkedParams, TAGS };
+module.exports = { createRelatives, link, REVERSE, linkBetween, linkedFamilyIds, linkedUsers, tagFor, reverseTag, LINKED_SQL, linkedParams, TAGS };
