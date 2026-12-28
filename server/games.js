@@ -100,6 +100,13 @@ function normalizeManifest(raw, folderName, folder) {
     else if (m.playsLike.length > 90) fail(id, 'playsLike must be 90 characters or fewer');
   }
 
+  // Other names people might type to find the game in the library search (public/game-search.js):
+  // the classic's other spellings or nicknames, like "Cluedo" or "Connect 4". Plain words only.
+  if (m.searchNames != null) {
+    if (!Array.isArray(m.searchNames) || m.searchNames.length > 12 || m.searchNames.some((n) => typeof n !== 'string' || !n.trim() || n.length > 40)) fail(id, 'searchNames must list up to 12 names of 40 characters or fewer');
+    m.searchNames = [...new Set(m.searchNames.map((n) => n.replace(/\s+/g, ' ').trim()))];
+  } else m.searchNames = [];
+
   // "showcase": false keeps a family-only game off the public sign-in page (for a
   // game that can't be shown to visitors, like one that uses another company's cards).
   // Signed-in players still see it in the library as usual.

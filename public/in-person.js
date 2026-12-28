@@ -1,6 +1,7 @@
 // Games played in real life (docs/IN_PERSON.md): log who played and how it ended, ranked or casual, the "did they
 // get it right?" check another player answers, and the family's list of logged games with undo.
 import { rankIcon } from './ranks.js';
+import { gameMatches } from './game-search.js';
 
 let C = null; // { S, api, esc, av, go, toast, show, cover, renderTop }
 export function initInPerson(ctx) { C = ctx; }
@@ -141,8 +142,7 @@ const redraw = () => { saveDraft(); render(); };
 const step = (s) => { F.step = s; redraw(); window.scrollTo(0, 0); };
 
 function gameStep() {
-  const q = F.find.trim().toLowerCase();
-  const list = D.games.filter((g) => (F.shelf === 'all' || g.shelf === F.shelf) && (!q || `${g.name} ${g.playsLike}`.toLowerCase().includes(q))).sort((a, b) => a.name.localeCompare(b.name));
+  const list = D.games.filter((g) => (F.shelf === 'all' || g.shelf === F.shelf) && gameMatches(g, F.find)).sort((a, b) => a.name.localeCompare(b.name));
   return `<div class="ip-games" id="ipGames">${list.map((g) => `<button type="button" class="ip-game" data-act="pick" data-v="${esc(g.id)}">
       <span class="ip-cover" style="${esc(coverStyle(g))}"></span><span class="ip-game-t"><b>${esc(g.name)}</b><span class="muted">${esc(g.playsLike.replace(/^the /, ''))}</span>
       <span class="ip-tag ${g.canRank ? 'teal' : ''}">${g.canRank ? 'Ranked or casual' : 'Casual only'}</span></span></button>`).join('')}

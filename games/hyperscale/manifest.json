@@ -5,6 +5,7 @@
   "status": "beta",
   "tagline": "Build it · Cable it · Keep it up",
   "playsLike": "Data Center",
+  "searchNames": ["Data Center"],
   "description": "A first-person co-op data center tycoon. Start in a garage with one rack and grow to a campus of sites linked by fiber. Rack real-looking servers, patch every cable into numbered switch ports, run power and cooling, bid on customer contracts against a rival company, answer the pager when things break, and keep uptime high and the power bill low. One saved career the crew keeps coming back to, up to 8 players, with voice for the whole crew or proximity voice. Co-op, so it is never rated: the leaderboards show company value and the best-run data centers.",
   "category": "Co-op game",
   "shelf": "board",

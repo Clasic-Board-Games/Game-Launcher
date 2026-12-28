@@ -2,6 +2,7 @@
 // and "Pick for us". Shelf and tags come from each game's manifest (docs/GAME_PLUGINS.md
 // "Library shelf and tags"); favorites, recent games, family plays and the pick from GET /api/library.
 import { mountLobbies, paintLobbies } from './people.js';
+import { gameMatches } from './game-search.js';
 
 let C = null; // { S, api, esc, av, show, toast, go, cover, gameIcon, updateBadge, whatsNew, hostRoom, relDate, refreshFriends }
 export function initLibrary(ctx) { C = ctx; }
@@ -33,8 +34,7 @@ const byId = (id) => L.games.find((g) => g.id === id);
 const filtering = () => !!(F.q.trim() || F.players || F.time !== 'any' || F.tags.size || F.shelf !== 'all');
 
 function fits(g) {
-  const q = F.q.trim().toLowerCase();
-  if (q && !`${g.name} ${g.playsLike || ''} ${g.category || ''} ${g.tagline || ''}`.toLowerCase().includes(q)) return false;
+  if (!gameMatches(g, F.q)) return false;
   const p = g.players || { min: 1, max: 99 };
   if (F.players && !(p.min <= F.players && p.max >= F.players)) return false;
   const mins = g.durationMinutes || 30;

@@ -5,6 +5,7 @@
   "status": "beta",
   "tagline": "Two against two at the pool table. The table is on the TV, your phone is the cue.",
   "playsLike": "2v2 eight-ball pool",
+  "searchNames": ["pool", "billiards", "8 ball", "eight ball"],
   "description": "Eight-ball for two teams of two on a 3D table. Put the table on the TV and everyone shoots from their phone: turn the dial to aim, set the spin, pull back and let go. Partners alternate every shot, so you have to leave your partner something. Official games (one rack) are ranked on the 2v2 ladder, and both partners' ranks move together. Casual tables add best of 3 or 5, shoot until you miss, and a shorter aim line or none. Computers fill empty seats at four levels. Cups draw even teams by rank. It also plays on a computer with the table on your own screen. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
   "category": "Table game",
   "shelf": "party",

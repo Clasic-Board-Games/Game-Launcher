@@ -116,3 +116,30 @@ test('favorites, recent games, family plays and the family pick', async (t) => {
   await mom.call('PUT', '/library/pick', { gameId: 'tic-tac-toe' });
   assert.equal((await mom.call('PUT', '/library/pick', { gameId: null })).pick.auto, true);
 });
+
+test('library search finds games by their own name, the game they play like, or another name for it', async () => {
+  // public/ is browser ES modules in a CommonJS package: load a .mjs copy.
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const { pathToFileURL } = require('node:url');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'search-'));
+  fs.copyFileSync(path.join(__dirname, '..', 'public', 'game-search.js'), path.join(tmp, 'game-search.mjs'));
+  const { gameMatches, normalize } = await import(pathToFileURL(path.join(tmp, 'game-search.mjs')).href);
+  fs.rmSync(tmp, { recursive: true, force: true });
+  const games = [...loadGames(path.join(__dirname, '..', 'games'), { log: quiet }).values()].map((g) => g.manifest);
+  const find = (q) => games.filter((g) => gameMatches(g, q)).map((g) => g.id);
+  const expect = {
+    uno: 'last-card', 'ticket to ride': 'iron-horizon', acquire: 'skyline-syndicate', catan: 'new-frontier', 'settlers of catan': 'new-frontier',
+    'connect four': 'fourfall', 'connect 4': 'fourfall', connect4: 'fourfall', 'guess who': 'face-finder', risk: 'orbitfall', sorry: 'rebound-rush',
+    jackbox: 'living-room-live', rummikub: 'tile-runs', yahtzee: 'pipstorm', mtg: 'spellwake', 'magic the gathering': 'spellwake',
+    'texas holdem': 'paper-moon', "Hold'em": 'paper-moon', roulette: 'paper-moon', cluedo: 'who-took-the-pie', '8 ball': 'chalkline',
+    candyland: 'sugar-trail', 'Candy Land': 'sugar-trail', 'data center': 'hyperscale', 'LOW TIDE': 'low-tide', skyjo: 'low-tide', azul: 'tessera',
+  };
+  for (const [q, id] of Object.entries(expect)) assert.ok(find(q).includes(id), `"${q}" should find ${id}, found ${find(q).join(', ') || 'nothing'}`);
+  assert.deepEqual(find('monopoly'), []);
+  assert.equal(find('').length, games.length);
+  assert.equal(normalize("  Magic: The  Gathering's 4 "), 'magic the gatherings four');
+  for (const g of games) assert.ok(g.searchNames.length, `${g.id} needs searchNames`);
+  assert.throws(() => normalizeManifest({ id: 'x-game', name: 'X', status: 'coming-soon', searchNames: 'Uno' }, 'x-game'), /searchNames/);
+  assert.throws(() => normalizeManifest({ id: 'x-game', name: 'X', status: 'coming-soon', searchNames: ['x'.repeat(41)] }, 'x-game'), /searchNames/);
+});

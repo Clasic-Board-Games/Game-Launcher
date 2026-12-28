@@ -132,6 +132,7 @@ The launcher learns about a game from `games/<id>/manifest.json` in the game-lau
 | `name`, `version`, `status` | yes | `status` is `beta` for every family game today |
 | `tagline` | yes | One line for the library |
 | `playsLike` | yes | Finishes "Plays like ..." on the sign-in page and game page, in plain words, up to 90 characters (`"Catan"`, `"the classic Uno"`). A test enforces it |
+| `searchNames` | yes | Other names people might type in the library search, up to 12 of 40 characters: the classic's nicknames and other spellings (`["Cluedo", "Clue"]`, `["Connect 4"]`). A test enforces it |
 | `showcase` | no | `false` keeps a family-only game off the public sign-in page; signed-in players still see it. Only for a game Cade has approved as family only (Spellwake, which uses real Magic cards). Default `true` |
 | `description` | yes | A paragraph for the game page |
 | `category`, `players {min,max}`, `durationMinutes`, `ages` | yes (`ages` optional) | Library filters and game page facts |
@@ -554,7 +555,7 @@ Most of these have broken a real game before; the rest are launcher rules that f
 
 ### Launcher PR
 
-- [ ] `npm run new-game` run, `games/<id>/manifest.json` filled in with `playsLike`, `shelf`, `tags`, stats, ranking, ladders, tiers, leaderboard
+- [ ] `npm run new-game` run, `games/<id>/manifest.json` filled in with `playsLike`, `searchNames`, `shelf`, `tags`, stats, ranking, ladders, tiers, leaderboard
 - [ ] `compose.yml` with the exact `# source: <repo>.git main` line and `VITE_BASE: /play/<id>/`
 - [ ] `route.caddy`, art in `assets/` (cover 1600 × 900, banner 2400 × 700, icon 512 and SVG)
 - [ ] `.env.example`, `games/README.md`, `test/plugins.test.js` updated; `npm test` passes
