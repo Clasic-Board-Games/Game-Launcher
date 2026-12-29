@@ -1,0 +1,139 @@
+{
+  "id": "daub-club",
+  "name": "Daub Club",
+  "version": "0.1.0",
+  "status": "beta",
+  "tagline": "Bingo night in a neon 3D hall: live cameras, real caller rules and a big pink BINGO button.",
+  "playsLike": "classic bingo night",
+  "searchNames": [
+    "bingo",
+    "bingo night",
+    "housie",
+    "tombola"
+  ],
+  "description": "A bingo hall for the whole family, online with cameras and voice. Balls tumble in the blower, roll down the tube and land on the board while the caller reads them out. Daub your own cards by hand, or let the house rules mark them for little kids. Play American 75-ball with 11 patterns, from any line to a blackout, or British 90-ball tickets with one line, two lines and a full house. When someone shouts bingo, play stops, the caller reads the card back against the balls called, and everyone else gets a last chance to call. 1 to 20 players with 1 to 6 cards each, computer players for empty seats, a TV view of the whole hall, and saved seats if your phone drops. Always casual: bingo is luck, so there are no ranks. It runs on its own game server; the launcher signs you in, keeps your settings and records every night.",
+  "category": "Party game",
+  "shelf": "party",
+  "tags": [
+    "kid-friendly"
+  ],
+  "players": {
+    "min": 1,
+    "max": 20
+  },
+  "durationMinutes": 40,
+  "cover": {
+    "image": "assets/cover.jpg",
+    "position": "center",
+    "colors": [
+      "#FF2F7D",
+      "#2FE0D4",
+      "#071417"
+    ]
+  },
+  "external": {
+    "url": "/play/daub-club",
+    "$comment": "The game runs on the same server: Caddy sends this path to the daub-club container. GAME_URL_DAUB_CLUB overrides it (a path or a full address)."
+  },
+  "stats": [
+    {
+      "key": "bingos",
+      "label": "Bingos called",
+      "aggregate": "sum"
+    },
+    {
+      "key": "won",
+      "label": "Nights won",
+      "aggregate": "sum"
+    },
+    {
+      "key": "fastest",
+      "label": "Fastest bingo (balls)",
+      "aggregate": "min"
+    },
+    {
+      "key": "blackouts",
+      "label": "Blackouts and full houses",
+      "aggregate": "sum"
+    },
+    {
+      "key": "points",
+      "label": "Points",
+      "aggregate": "sum"
+    },
+    {
+      "key": "falseCalls",
+      "label": "False alarms",
+      "aggregate": "sum"
+    }
+  ],
+  "ranking": {
+    "type": "stat",
+    "stat": "bingos",
+    "label": "Bingos called",
+    "description": "No ranked ladder: bingo is luck. The page keeps count of bingos called, nights won and the fastest bingo."
+  },
+  "leaderboard": {
+    "columns": [
+      "played",
+      "wins",
+      "stat:bingos",
+      "stat:fastest"
+    ],
+    "sortBy": "stat:bingos"
+  },
+  "inPerson": {
+    "score": "high",
+    "casualBecause": "Bingo is pure luck, so it has no ranks."
+  },
+  "phone": "any",
+  "icon": "assets/icon.svg",
+  "profileStats": [
+    "stat:bingos",
+    "stat:won",
+    "stat:fastest"
+  ],
+  "familyTotals": [
+    {
+      "stat": "bingos",
+      "aggregate": "sum",
+      "label": "Bingos called"
+    },
+    {
+      "stat": "blackouts",
+      "aggregate": "sum",
+      "label": "Blackouts and full houses"
+    },
+    {
+      "stat": "falseCalls",
+      "aggregate": "sum",
+      "label": "False alarms"
+    }
+  ],
+  "banner": "assets/banner-wide.jpg",
+  "howToPlay": {
+    "goal": "Be the first to cover the pattern on one of your cards and call bingo.",
+    "steps": [
+      {
+        "title": "Get your cards",
+        "text": "The host picks the games and how many cards everyone plays."
+      },
+      {
+        "title": "Listen and daub",
+        "text": "A new ball comes every few seconds. Tap the number if it is on your card."
+      },
+      {
+        "title": "Call bingo",
+        "text": "Pattern covered? Hit the BINGO button before the next ball."
+      },
+      {
+        "title": "The check",
+        "text": "The caller reads your card back. If every number was called, you win the points. Two winners split them."
+      }
+    ],
+    "tip": "Playing with little kids? Turn on \"Mark for us\" or \"Light up called numbers\" in the house rules."
+  },
+  "tv": true,
+  "watch": true,
+  "walkIn": true
+}
