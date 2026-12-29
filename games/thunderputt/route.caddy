@@ -1,0 +1,5 @@
+# Thunderputt: https://<site>/play/thunderputt/ goes to its container, prefix stripped.
+redir /play/thunderputt /play/thunderputt/ 308
+handle_path /play/thunderputt/* {
+	reverse_proxy thunderputt:2567
+}

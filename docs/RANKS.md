@@ -45,7 +45,7 @@ server was off. `GET /api/ranks/season` says which season is on.
 
 OpenSkill still runs underneath: it places new players and rates each mode on a game's own ladder pages.
 Games ranked by a stat (Sugar Trail, Paper Moon Casino) have no badges, and a co-op game turns them off
-with `"badges": false` in its manifest's `ranking` (Hyperscale, Storm Harbor).
+with `"badges": false` in its manifest's `ranking` (Hyperscale, Storm Harbor, Volt Acres).
 
 ## In the games
 
