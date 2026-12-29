@@ -1,0 +1,218 @@
+{
+  "id": "thunderputt",
+  "name": "Thunderputt",
+  "version": "0.1.0",
+  "status": "beta",
+  "tagline": "Mini golf on nine wild maps, from an old windmill course to the moon.",
+  "playsLike": "mini golf",
+  "searchNames": [
+    "mini golf",
+    "putt putt",
+    "crazy golf",
+    "golf"
+  ],
+  "description": "3D mini golf with nine maps of 18 holes each: windmills, rooftops, neon loops, pirate docks, ice, lava, a haunted manor, a jungle temple and the moon. Fewest strokes wins. Everyone tees off, then the ball farthest from the cup putts next, and a tie for first goes to sudden death. Ranked games are 9 or 18 holes, taking turns. Casual tables can also putt all at once or play three quick holes. Everyone's camera stands round the green. Pull back from the ball and let go, or put the course on the TV and use your phone as the putter. Computers fill empty seats at four levels, and the course book lets you practice any hole alone. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
+  "category": "Party game",
+  "shelf": "party",
+  "tags": [
+    "kid-friendly"
+  ],
+  "inPerson": {
+    "score": "low",
+    "ranked": "One round, fewest strokes wins"
+  },
+  "players": {
+    "min": 1,
+    "max": 6
+  },
+  "phone": "any",
+  "durationMinutes": 20,
+  "cover": {
+    "image": "assets/cover.jpg",
+    "position": "center",
+    "colors": [
+      "#1B2A8F",
+      "#FFD21F",
+      "#0C1030"
+    ]
+  },
+  "external": {
+    "url": "/play/thunderputt",
+    "$comment": "The game runs on the same server: Caddy sends this path to the thunderputt container. GAME_URL_THUNDERPUTT overrides it (a path or a full address)."
+  },
+  "stats": [
+    {
+      "key": "aces",
+      "label": "Holes in one",
+      "aggregate": "sum"
+    },
+    {
+      "key": "birdies",
+      "label": "Birdies or better",
+      "aggregate": "sum"
+    },
+    {
+      "key": "holes",
+      "label": "Holes played",
+      "aggregate": "sum"
+    },
+    {
+      "key": "perHole",
+      "label": "Average strokes per hole",
+      "aggregate": "avg"
+    },
+    {
+      "key": "penalties",
+      "label": "Penalty strokes",
+      "aggregate": "sum"
+    },
+    {
+      "key": "bestRound",
+      "label": "Best full round, against par",
+      "aggregate": "min"
+    },
+    {
+      "key": "best_mill",
+      "label": "Best 18 on Old Mill Classic",
+      "aggregate": "min"
+    },
+    {
+      "key": "best_sky",
+      "label": "Best 18 on Skyline Rooftops",
+      "aggregate": "min"
+    },
+    {
+      "key": "best_neon",
+      "label": "Best 18 on Neon Circuit",
+      "aggregate": "min"
+    },
+    {
+      "key": "best_cove",
+      "label": "Best 18 on Cutlass Cove",
+      "aggregate": "min"
+    },
+    {
+      "key": "best_frost",
+      "label": "Best 18 on Frostbite Peak",
+      "aggregate": "min"
+    },
+    {
+      "key": "best_magma",
+      "label": "Best 18 on Magma Works",
+      "aggregate": "min"
+    },
+    {
+      "key": "best_manor",
+      "label": "Best 18 on Hollow Manor",
+      "aggregate": "min"
+    },
+    {
+      "key": "best_temple",
+      "label": "Best 18 on Sunken Temple",
+      "aggregate": "min"
+    },
+    {
+      "key": "best_moon",
+      "label": "Best 18 on Moonbase 18",
+      "aggregate": "min"
+    }
+  ],
+  "ranking": {
+    "type": "openskill",
+    "label": "Tour rating",
+    "description": "From official games: 9 or 18 holes, taking turns, one stroke for water and out of bounds. You need two or more people. Computers never count.",
+    "ladders": [
+      {
+        "key": "tour",
+        "label": "Tour"
+      }
+    ],
+    "primaryLadder": "tour",
+    "tiers": [
+      {
+        "min": 0,
+        "name": "Rookie",
+        "color": "#E0E7FF",
+        "textColor": "#3730A3"
+      },
+      {
+        "min": 1300,
+        "name": "Bank Shot",
+        "color": "#CCFBF1",
+        "textColor": "#115E59"
+      },
+      {
+        "min": 1450,
+        "name": "Birdie Hunter",
+        "color": "#FEF3C7",
+        "textColor": "#92400E"
+      },
+      {
+        "min": 1600,
+        "name": "Lightning Hands",
+        "color": "#1F2340",
+        "textColor": "#FBBF24"
+      }
+    ]
+  },
+  "leaderboard": {
+    "columns": [
+      "rank",
+      "score",
+      "played",
+      "wins",
+      "winRate",
+      "stat:aces",
+      "stat:bestRound"
+    ],
+    "sortBy": "score"
+  },
+  "icon": "assets/icon.svg",
+  "profileStats": [
+    "stat:aces",
+    "stat:birdies",
+    "winRate"
+  ],
+  "familyTotals": [
+    {
+      "stat": "aces",
+      "aggregate": "sum",
+      "label": "Holes in one"
+    },
+    {
+      "stat": "holes",
+      "aggregate": "sum",
+      "label": "Holes played"
+    }
+  ],
+  "banner": "assets/banner-wide.jpg",
+  "howToPlay": {
+    "goal": "Get the ball in the cup with the fewest strokes.",
+    "steps": [
+      {
+        "title": "Aim",
+        "text": "Drag left or right to turn. The dots show where the ball will roll right now."
+      },
+      {
+        "title": "Pull back and let go",
+        "text": "Pull back from the ball. The further you pull, the harder you hit."
+      },
+      {
+        "title": "Farthest putts next",
+        "text": "Everyone tees off, then the ball farthest from the cup goes. The best score on a hole tees off first on the next."
+      },
+      {
+        "title": "Water, lava and edges",
+        "text": "One penalty stroke, and the ball goes back where it left the course."
+      },
+      {
+        "title": "Seven is the most",
+        "text": "Not in after six strokes? Pick it up and take a 7. Ties for first go to sudden death."
+      }
+    ],
+    "tip": "Moving parts keep moving while you aim. Wait for the gap, then let go."
+  },
+  "tv": true,
+  "watch": true,
+  "walkIn": true
+}

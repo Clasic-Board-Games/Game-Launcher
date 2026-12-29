@@ -1,0 +1,37 @@
+# Volt Acres' container. Included from the launcher's docker-compose.yml, with paths
+# relative to the launcher folder. scripts/setup.sh checks the code out into game-src/volt-acres.
+# source: https://github.com/hardynetworks/Volt-acres.git main
+# Only starts when COMPOSE_PROFILES in .env includes "volt-acres".
+services:
+  volt-acres:
+    profiles: [volt-acres]
+    build:
+      context: ${VOLT_ACRES_SRC:-./game-src/volt-acres}
+      dockerfile: deploy/Dockerfile
+      args:
+        VITE_BASE: /play/volt-acres/   # the page is served under this path
+    image: volt-acres:local
+    restart: unless-stopped
+    # Exactly one copy: open farms live in memory and save every minute.
+    depends_on:
+      - launcher
+    environment:
+      PORT: 2567
+      DATA_DIR: /data
+      CLIENT_ORIGINS: https://${SITE_ADDRESS:-games.hardynetworks.net}
+      LAUNCHER_API_URL: http://launcher:3000/api
+      LAUNCHER_JWKS_URL: http://launcher:3000/api/v1/jwks.json
+      LAUNCHER_ISSUER: ${LAUNCHER_ISSUER:-family-game-launcher}
+      LAUNCHER_AUDIENCE: volt-acres
+      LAUNCHER_RESULT_SECRET: ${GAME_RESULT_SECRET_VOLT_ACRES:-}   # empty = the launcher refuses its results
+      # Shared voice server (voice/compose.yml).
+      LIVEKIT_URL: wss://${VOICE_ADDRESS:-voice.hardynetworks.net}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-family}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
+    volumes:
+      - volt-acres-data:/data   # saved farms, results waiting to be sent
+    expose:
+      - "2567"
+
+volumes:
+  volt-acres-data:

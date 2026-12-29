@@ -44,5 +44,5 @@ In-person results never settle an online cup.
 | `ranked` | The house rules ranked games are played by, shown on the form |
 | `casualBecause` | Makes the game casual only, and says why |
 
-`false` leaves a game out (Living Room Live, Paper Moon Casino, Hyperscale). A game that says nothing is scored by highest
+`false` leaves a game out (Living Room Live, Paper Moon Casino, Hyperscale, Volt Acres). A game that says nothing is scored by highest
 score (or `teams` / `together` when its manifest says it is a team or co-op game), and can be ranked if it uses the shared ladder.
