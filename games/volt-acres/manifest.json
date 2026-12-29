@@ -1,0 +1,186 @@
+{
+  "id": "volt-acres",
+  "name": "Volt Acres",
+  "version": "0.1.0",
+  "status": "beta",
+  "tagline": "Plow it · Plant it · Power it",
+  "playsLike": "Farm Together",
+  "searchNames": [
+    "Farm Together"
+  ],
+  "description": "A 3D co-op farm with a modern look: solar roofs, an electric tractor and a drone farmhand. Plow, plant, water and harvest together. Crops, trees, animals and fish grow in real time, even while nobody is playing, and seasons change every 17 minutes. Fill quests, trade at the market stands, buy more fields and build up the house. Up to 6 farmers share one farm with voice and cameras, and the host picks what each helper may do. Helping on someone else's farm fills a boost for your own. Co-op, so it is never rated.",
+  "category": "Co-op game",
+  "shelf": "board",
+  "tags": [
+    "co-op",
+    "kid-friendly"
+  ],
+  "inPerson": false,
+  "players": {
+    "min": 1,
+    "max": 6
+  },
+  "durationMinutes": 30,
+  "cover": {
+    "image": "assets/cover.jpg",
+    "position": "center",
+    "colors": [
+      "#B6F22A",
+      "#FF5A1F",
+      "#10211A"
+    ]
+  },
+  "external": {
+    "url": "/play/volt-acres",
+    "$comment": "The game runs on the same server: Caddy sends this path to the volt-acres container. GAME_URL_VOLT_ACRES overrides it (a path or a full address)."
+  },
+  "stats": [
+    {
+      "key": "farmLevel",
+      "label": "Farm level",
+      "aggregate": "max"
+    },
+    {
+      "key": "farmCoins",
+      "label": "Farm coins earned",
+      "aggregate": "max"
+    },
+    {
+      "key": "fields",
+      "label": "Most fields",
+      "aggregate": "max"
+    },
+    {
+      "key": "animals",
+      "label": "Most animals",
+      "aggregate": "max"
+    },
+    {
+      "key": "questsDone",
+      "label": "Quests done",
+      "aggregate": "max"
+    },
+    {
+      "key": "harvests",
+      "label": "Harvests",
+      "aggregate": "sum"
+    },
+    {
+      "key": "coinsEarned",
+      "label": "Coins earned",
+      "aggregate": "sum"
+    },
+    {
+      "key": "helped",
+      "label": "Visits to help",
+      "aggregate": "sum"
+    }
+  ],
+  "ranking": {
+    "type": "openskill",
+    "badges": false,
+    "label": "Farm record",
+    "description": "Co-op: everyone works the same farm, so Volt Acres has no ratings. The boards show farm level, and who has harvested the most.",
+    "ladders": [
+      {
+        "key": "farm",
+        "label": "Farm"
+      }
+    ],
+    "primaryLadder": "farm",
+    "tiers": [
+      {
+        "min": 0,
+        "name": "Seedling",
+        "color": "#ECFCCB",
+        "textColor": "#3F6212"
+      },
+      {
+        "min": 1300,
+        "name": "Farmhand",
+        "color": "#FEF3C7",
+        "textColor": "#92400E"
+      },
+      {
+        "min": 1450,
+        "name": "Grower",
+        "color": "#FFEDD5",
+        "textColor": "#9A3412"
+      },
+      {
+        "min": 1600,
+        "name": "Volt Farmer",
+        "color": "#10211A",
+        "textColor": "#B6F22A"
+      }
+    ]
+  },
+  "leaderboard": {
+    "columns": [
+      "rank",
+      "played",
+      "stat:farmLevel",
+      "stat:fields",
+      "stat:animals",
+      "stat:farmCoins"
+    ],
+    "sortBy": "stat:farmLevel",
+    "boards": [
+      {
+        "key": "helpers",
+        "label": "Hardest workers",
+        "sortBy": "stat:harvests",
+        "columns": [
+          "rank",
+          "stat:harvests",
+          "stat:coinsEarned",
+          "stat:helped"
+        ]
+      }
+    ]
+  },
+  "icon": "assets/icon.svg",
+  "profileStats": [
+    "stat:farmLevel",
+    "stat:harvests",
+    "stat:helped"
+  ],
+  "familyTotals": [
+    {
+      "stat": "harvests",
+      "aggregate": "sum",
+      "label": "Family harvests"
+    },
+    {
+      "stat": "farmLevel",
+      "aggregate": "max",
+      "label": "Best farm level"
+    }
+  ],
+  "banner": "assets/banner-wide.jpg",
+  "howToPlay": {
+    "goal": "Grow one small field into a big modern farm together.",
+    "steps": [
+      {
+        "title": "Plow and plant",
+        "text": "Pick a crop at the bottom, walk to the grass and hold E (Work on a phone). Plowing costs 10 coins, then the same button plants."
+      },
+      {
+        "title": "Water it",
+        "text": "Watered crops grow twice as fast. Check the season first, because each crop only likes some of them."
+      },
+      {
+        "title": "Harvest and level up",
+        "text": "Harvest for coins, goods and XP. New levels unlock trees, animals, fish, buildings and jobs."
+      },
+      {
+        "title": "Spread out",
+        "text": "Fill quests and trade goods for diamonds, then buy the next field on the map."
+      }
+    ],
+    "tip": "The farm keeps growing after everyone leaves. Plant something slow before you go."
+  },
+  "tv": false,
+  "watch": false,
+  "phone": "any"
+}
