@@ -63,6 +63,8 @@ include:
     project_directory: .
   - path: games/chalkline/compose.yml
     project_directory: .
+  - path: games/thunderputt/compose.yml
+    project_directory: .
   - path: games/volt-acres/compose.yml
     project_directory: .
 
