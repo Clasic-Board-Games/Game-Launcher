@@ -1,0 +1,5 @@
+# Volt Acres: https://<site>/play/volt-acres/ goes to its container, prefix stripped.
+redir /play/volt-acres /play/volt-acres/ 308
+handle_path /play/volt-acres/* {
+	reverse_proxy volt-acres:2567
+}
