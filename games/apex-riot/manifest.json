@@ -1,0 +1,75 @@
+{
+  "id": "apex-riot",
+  "name": "Apex Riot",
+  "version": "0.1.0",
+  "status": "beta",
+  "tagline": "Drift hard. Hit harder. 3D kart racing for up to 12.",
+  "playsLike": "Mario Kart",
+  "searchNames": ["Mario Kart", "MarioKart", "kart racing", "go karts", "racing", "race cars"],
+  "description": "Pick from 12 drivers and build your kart, then race your family in full 3D. Drift for blue, orange and purple sparks, smash item boxes, grab coins, trick off ramps, glide across the bay and ride magnet roads up the wall. Run a four-track Grand Prix, a single race, a balloon battle or a time trial, at 50cc to 200cc. Computer drivers at four levels fill the empty seats. Everyone's camera rides above their kart. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
+  "category": "Racing game",
+  "shelf": "party",
+  "tags": ["kid-friendly"],
+  "inPerson": false,
+  "phone": "any",
+  "players": { "min": 1, "max": 12 },
+  "durationMinutes": 12,
+  "cover": { "image": "assets/cover.jpg", "position": "center", "colors": ["#FF3A14", "#FFD21F", "#121010"] },
+  "banner": "assets/banner-wide.jpg",
+  "icon": "assets/icon-512.png",
+  "external": {
+    "url": "/play/apex-riot",
+    "$comment": "The game runs on the same server: Caddy sends this path to the apex-riot container. GAME_URL_APEX_RIOT overrides it (a path or a full address)."
+  },
+  "stats": [
+    { "key": "cups", "label": "Cups won", "aggregate": "sum" },
+    { "key": "raceWins", "label": "Races won", "aggregate": "sum" },
+    { "key": "races", "label": "Races", "aggregate": "sum" },
+    { "key": "hits", "label": "Hits landed", "aggregate": "sum" },
+    { "key": "purple", "label": "Purple sparks", "aggregate": "sum" },
+    { "key": "coins", "label": "Coins", "aggregate": "sum" },
+    { "key": "tricks", "label": "Tricks", "aggregate": "sum" }
+  ],
+  "ranking": {
+    "type": "openskill",
+    "label": "Grand Prix rating",
+    "description": "OpenSkill rating from ranked races with two or more people, on three ladders: Grand Prix, Single race and Balloon battle. Computer drivers never count.",
+    "ladders": [
+      { "key": "gp", "label": "Grand Prix" },
+      { "key": "race", "label": "Single race" },
+      { "key": "battle", "label": "Balloon battle" }
+    ],
+    "primaryLadder": "gp",
+    "tiers": [
+      { "min": 0, "name": "Rookie", "color": "#FFE4DC", "textColor": "#9A2A12" },
+      { "min": 1300, "name": "Contender", "color": "#FFF1B8", "textColor": "#7A5200" },
+      { "min": 1450, "name": "Pro", "color": "#D7E3FF", "textColor": "#1E3A8A" },
+      { "min": 1600, "name": "Apex", "color": "#1A1414", "textColor": "#FFD21F" }
+    ]
+  },
+  "leaderboard": {
+    "columns": ["rank", "score", "played", "wins", "winRate", "stat:cups", "stat:hits"],
+    "sortBy": "score",
+    "boards": [
+      { "key": "race-wins", "label": "Races won", "sortBy": "stat:raceWins", "columns": ["rank", "stat:raceWins", "stat:races", "stat:cups"] },
+      { "key": "purple", "label": "Purple sparks", "sortBy": "stat:purple", "columns": ["rank", "stat:purple", "stat:coins", "stat:tricks"] }
+    ]
+  },
+  "profileStats": ["stat:raceWins", "stat:cups", "stat:purple"],
+  "familyTotals": [
+    { "stat": "races", "aggregate": "sum", "label": "Races driven" },
+    { "stat": "hits", "aggregate": "sum", "label": "Hits landed" }
+  ],
+  "howToPlay": {
+    "goal": "Cross the line first. In a Grand Prix, score the most points over four races.",
+    "steps": [
+      { "title": "Drift for sparks", "text": "Hold drift through a corner. Blue, then orange, then purple. Let go for a boost." },
+      { "title": "Smash item boxes", "text": "Hold two items. The further back you are, the stronger they get." },
+      { "title": "Grab coins", "text": "Carry up to ten. Each one makes you a little faster. A hit costs three." },
+      { "title": "Trick and glide", "text": "Tap drift as you leave a ramp for a boost when you land." }
+    ],
+    "tip": "Press gas right after the 2 in the countdown for a rocket start."
+  },
+  "tv": true,
+  "watch": true
+}
