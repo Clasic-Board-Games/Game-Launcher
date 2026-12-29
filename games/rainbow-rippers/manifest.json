@@ -1,0 +1,184 @@
+{
+  "id": "rainbow-rippers",
+  "name": "Rainbow Rippers",
+  "version": "0.1.0",
+  "status": "beta",
+  "tagline": "Got any Gassy Unicorns? Ask, grab, go fish and collect the silliest sets at the table.",
+  "playsLike": "Go Fish and Do You Have Any Farting Unicorns?",
+  "searchNames": [
+    "Do You Have Any Farting Unicorns",
+    "Farting Unicorns",
+    "Go Fish"
+  ],
+  "description": "A silly 3D card game for 2 to 6 players around a neon table with a very gassy unicorn in the middle. Ask someone for a picture you are holding. They hand over every match and you go again, or they say \"Go fish!\" and you draw from the pond. Four of a picture makes a set, and the most sets when the pond runs dry wins. Nobody can see your cards but you. Voice and a camera card at every seat, bots for casual games, a read-aloud option for little kids, and it plays on phones upright or sideways. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings and ranks, and records every result.",
+  "category": "Card game",
+  "shelf": "card",
+  "tags": [
+    "kid-friendly"
+  ],
+  "inPerson": {
+    "score": "high",
+    "unit": "sets",
+    "ranked": "Play until the pile runs out"
+  },
+  "players": {
+    "min": 2,
+    "max": 6
+  },
+  "durationMinutes": 10,
+  "icon": "assets/icon.svg",
+  "banner": "assets/banner-wide.jpg",
+  "cover": {
+    "image": "assets/cover.jpg",
+    "position": "center",
+    "colors": [
+      "#FF3D8B",
+      "#C6FF3D",
+      "#1B1230"
+    ]
+  },
+  "phone": "any",
+  "external": {
+    "url": "/play/rainbow-rippers",
+    "$comment": "The game runs on the same server: Caddy sends this path to the rainbow-rippers container. GAME_URL_RAINBOW_RIPPERS overrides it (a path or a full address)."
+  },
+  "stats": [
+    {
+      "key": "won",
+      "label": "Wins",
+      "aggregate": "sum"
+    },
+    {
+      "key": "sets",
+      "label": "Sets collected",
+      "aggregate": "sum"
+    },
+    {
+      "key": "taken",
+      "label": "Cards taken from others",
+      "aggregate": "sum"
+    },
+    {
+      "key": "lucky",
+      "label": "Lucky catches",
+      "aggregate": "sum"
+    },
+    {
+      "key": "bestHaul",
+      "label": "Most cards from one ask",
+      "aggregate": "max"
+    },
+    {
+      "key": "asks",
+      "label": "Times asked",
+      "aggregate": "sum"
+    },
+    {
+      "key": "hits",
+      "label": "Asks that paid off",
+      "aggregate": "sum"
+    }
+  ],
+  "ranking": {
+    "type": "openskill",
+    "label": "Classic rating",
+    "description": "OpenSkill rating on the Classic ladder: the official rules, people only",
+    "ladders": [
+      {
+        "key": "classic",
+        "label": "Classic"
+      }
+    ],
+    "primaryLadder": "classic",
+    "tiers": [
+      {
+        "min": 0,
+        "name": "Little Toot",
+        "color": "#FFE0EE",
+        "textColor": "#8A1548"
+      },
+      {
+        "min": 1300,
+        "name": "Stink Cloud",
+        "color": "#E9FFC2",
+        "textColor": "#3F5A00"
+      },
+      {
+        "min": 1450,
+        "name": "Rainbow Ripper",
+        "color": "#E2D6FF",
+        "textColor": "#45208A"
+      },
+      {
+        "min": 1600,
+        "name": "Unicorn Legend",
+        "color": "#1B1230",
+        "textColor": "#C6FF3D"
+      }
+    ]
+  },
+  "leaderboard": {
+    "columns": [
+      "rank",
+      "score",
+      "played",
+      "wins",
+      "winRate",
+      "stat:sets",
+      "stat:lucky"
+    ],
+    "sortBy": "score"
+  },
+  "profileStats": [
+    "stat:sets",
+    "stat:taken",
+    "stat:lucky",
+    "winRate"
+  ],
+  "familyTotals": [
+    {
+      "stat": "sets",
+      "aggregate": "sum",
+      "label": "Sets collected"
+    },
+    {
+      "stat": "taken",
+      "aggregate": "sum",
+      "label": "Cards taken"
+    },
+    {
+      "stat": "lucky",
+      "aggregate": "sum",
+      "label": "Lucky catches"
+    },
+    {
+      "stat": "bestHaul",
+      "aggregate": "max",
+      "label": "Biggest haul"
+    }
+  ],
+  "howToPlay": {
+    "goal": "Have the most sets of four when the pile runs out.",
+    "steps": [
+      {
+        "title": "Ask someone",
+        "text": "Tap a card in your hand, then tap who to ask. You can only ask for a picture you are holding."
+      },
+      {
+        "title": "Hand it over",
+        "text": "If they have it, they give you every one, and you go again."
+      },
+      {
+        "title": "Go fish",
+        "text": "If they don't, you draw a card. You go again only if it's the one you asked for."
+      },
+      {
+        "title": "Make sets",
+        "text": "Four of a picture goes face up in front of you. Out of cards? Draw five."
+      }
+    ],
+    "tip": "Listen to what other people ask for. It tells you what they are holding."
+  },
+  "tv": true,
+  "watch": true
+}
