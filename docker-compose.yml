@@ -63,6 +63,8 @@ include:
     project_directory: .
   - path: games/chalkline/compose.yml
     project_directory: .
+  - path: games/apex-riot/compose.yml
+    project_directory: .
 
 services:
   launcher:
