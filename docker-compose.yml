@@ -67,6 +67,8 @@ include:
     project_directory: .
   - path: games/volt-acres/compose.yml
     project_directory: .
+  - path: games/apex-riot/compose.yml
+    project_directory: .
   - path: games/rainbow-rippers/compose.yml
     project_directory: .
 
