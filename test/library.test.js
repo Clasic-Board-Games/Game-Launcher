@@ -134,6 +134,7 @@ test('library search finds games by their own name, the game they play like, or 
     jackbox: 'living-room-live', rummikub: 'tile-runs', yahtzee: 'pipstorm', mtg: 'spellwake', 'magic the gathering': 'spellwake',
     'texas holdem': 'paper-moon', "Hold'em": 'paper-moon', roulette: 'paper-moon', cluedo: 'who-took-the-pie', '8 ball': 'chalkline', 'mini golf': 'thunderputt',
     candyland: 'sugar-trail', 'Candy Land': 'sugar-trail', 'data center': 'hyperscale', 'farm together': 'volt-acres', 'LOW TIDE': 'low-tide', skyjo: 'low-tide', azul: 'tessera',
+    bingo: 'daub-club',
   };
   for (const [q, id] of Object.entries(expect)) assert.ok(find(q).includes(id), `"${q}" should find ${id}, found ${find(q).join(', ') || 'nothing'}`);
   assert.deepEqual(find('monopoly'), []);

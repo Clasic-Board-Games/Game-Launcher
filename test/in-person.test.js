@@ -77,9 +77,9 @@ test('manifest rules are checked, and every tabletop game can be logged from sta
   const t = await start();
   try {
     const { body: s } = await t.mom.c('GET', '/in-person/setup');
-    assert.equal(s.games.length, 25);
+    assert.equal(s.games.length, 26);
     for (const id of ['living-room-live', 'paper-moon', 'hyperscale', 'volt-acres']) assert.ok(!s.games.some((g) => g.id === id), id);
-    assert.deepEqual(s.games.filter((g) => !g.canRank).map((g) => g.id).sort(), ['storm-harbor', 'sugar-trail']);
+    assert.deepEqual(s.games.filter((g) => !g.canRank).map((g) => g.id).sort(), ['daub-club', 'storm-harbor', 'sugar-trail']);
     assert.ok(!s.people.some((p) => p.id === t.stranger.id), 'strangers can’t be picked');
     const ids = [t.mom.id, t.ray.id, t.mia.id, t.milo.id];
     for (const g of s.games) {
