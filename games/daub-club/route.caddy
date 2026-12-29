@@ -1,0 +1,5 @@
+# Daub Club: https://<site>/play/daub-club/ goes to its container, prefix stripped.
+redir /play/daub-club /play/daub-club/ 308
+handle_path /play/daub-club/* {
+	reverse_proxy daub-club:2567
+}
