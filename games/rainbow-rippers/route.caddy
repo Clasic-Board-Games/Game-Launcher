@@ -1,0 +1,6 @@
+# Rainbow Rippers: https://<site>/play/rainbow-rippers/ goes to its container.
+# The prefix is stripped, so the game serves its pages at "/". WebSockets pass through.
+redir /play/rainbow-rippers /play/rainbow-rippers/ 308
+handle_path /play/rainbow-rippers/* {
+	reverse_proxy rainbow-rippers:2567
+}
