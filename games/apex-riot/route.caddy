@@ -1,0 +1,5 @@
+# Apex Riot: https://<site>/play/apex-riot/ goes to its container, prefix stripped.
+redir /play/apex-riot /play/apex-riot/ 308
+handle_path /play/apex-riot/* {
+	reverse_proxy apex-riot:2567
+}
