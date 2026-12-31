@@ -1,7 +1,7 @@
 {
   "id": "clatterstorm",
   "name": "Clatterstorm",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "status": "beta",
   "tagline": "Build together. Hold the core. 3D co-op tower defense for up to 4.",
   "playsLike": "Bloons TD 6",
@@ -12,7 +12,7 @@
     "tower defense",
     "co-op"
   ],
-  "description": "Scrap machines are marching on your power core. Build eight kinds of towers around the road, upgrade each one down two branches, and place a commander with two big abilities. The whole crew shares one core and one Surge. Three maps, four difficulties from 20 to 40 waves, then endless. The host picks shared or separate credits. Every tower is open from the start; commanders, maps and tower looks are earned by playing. Computer teammates fill the empty seats, and everyone's camera sits around the deck. Co-op, so it is never ranked. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings, and records every result.",
+  "description": "Scrap machines are marching on your power core. Build towers around the road, twenty kinds in all, upgrade each one down two branches, and place a commander with two big abilities. The whole crew shares one core and one Surge. Seventeen maps, four difficulties from 20 to 40 waves, then endless. The host picks shared or separate credits. Everyone starts with three basic towers. Playing earns XP, and each level gives a point that opens any tower you like; maps and commanders open by level. Computer teammates fill the empty seats, and everyone's camera sits around the deck. Co-op, so it is never ranked. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings, and records every result.",
   "category": "Co-op game",
   "shelf": "party",
   "tags": [
@@ -178,6 +178,10 @@
       {
         "title": "Use your commander",
         "text": "Place your commander once. They level up by themselves and have two abilities."
+      },
+      {
+        "title": "Level up",
+        "text": "Waves, scrapped machines and wins give XP. Each level gives a point to open any tower, even mid-battle."
       },
       {
         "title": "Work together",
