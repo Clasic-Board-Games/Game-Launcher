@@ -10,7 +10,7 @@ const silent = { warn: () => {} };
 test('the library ships with Low Tide, Skyline Syndicate and Tantrum', () => {
   const games = loadGames(path.join(__dirname, '..', 'games'), { log: { warn: (m) => assert.fail(m) } });
   // The real family games, each in its own container on the same server, under /play/<id>.
-  assert.deepEqual([...games.keys()].sort(), ['apex-riot', 'broadside', 'bushel-bell', 'chalkline', 'daub-club', 'face-finder', 'fourfall', 'gem-guild', 'homestead-harvest', 'hyperscale', 'iron-horizon', 'kingfall', 'last-card', 'living-room-live', 'low-tide', 'new-frontier', 'orbitfall', 'paper-moon', 'pipstorm', 'rainbow-rippers', 'rebound-rush', 'skyline-syndicate', 'spellwake', 'storm-harbor', 'sugar-trail', 'tantrum', 'tessera', 'thunderputt', 'tile-runs', 'volt-acres', 'warcrown', 'who-took-the-pie']);
+  assert.deepEqual([...games.keys()].sort(), ['apex-riot', 'broadside', 'bushel-bell', 'chalkline', 'clatterstorm', 'daub-club', 'face-finder', 'fourfall', 'gem-guild', 'homestead-harvest', 'hyperscale', 'iron-horizon', 'kingfall', 'last-card', 'living-room-live', 'low-tide', 'new-frontier', 'orbitfall', 'paper-moon', 'pipstorm', 'rainbow-rippers', 'rebound-rush', 'skyline-syndicate', 'spellwake', 'storm-harbor', 'sugar-trail', 'tantrum', 'tessera', 'thunderputt', 'tile-runs', 'volt-acres', 'warcrown', 'who-took-the-pie']);
   const lt = games.get('low-tide').manifest;
   assert.equal(lt.kind, 'external');
   assert.equal(lt.playable, true);

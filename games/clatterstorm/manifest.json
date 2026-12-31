@@ -1,0 +1,191 @@
+{
+  "id": "clatterstorm",
+  "name": "Clatterstorm",
+  "version": "0.1.0",
+  "status": "beta",
+  "tagline": "Build together. Hold the core. 3D co-op tower defense for up to 4.",
+  "playsLike": "Bloons TD 6",
+  "searchNames": [
+    "Bloons",
+    "Bloons TD",
+    "BTD6",
+    "tower defense",
+    "co-op"
+  ],
+  "description": "Scrap machines are marching on your power core. Build eight kinds of towers around the road, upgrade each one down two branches, and place a commander with two big abilities. The whole crew shares one core and one Surge. Three maps, four difficulties from 20 to 40 waves, then endless. The host picks shared or separate credits. Every tower is open from the start; commanders, maps and tower looks are earned by playing. Computer teammates fill the empty seats, and everyone's camera sits around the deck. Co-op, so it is never ranked. It runs on its own game server and has its own lobby; the launcher signs you in, keeps your settings, and records every result.",
+  "category": "Co-op game",
+  "shelf": "party",
+  "tags": [
+    "co-op",
+    "kid-friendly"
+  ],
+  "inPerson": false,
+  "phone": "any",
+  "players": {
+    "min": 1,
+    "max": 4
+  },
+  "durationMinutes": 20,
+  "cover": {
+    "image": "assets/cover.jpg",
+    "position": "center",
+    "colors": [
+      "#C6FF3D",
+      "#FF8A2B",
+      "#121A21"
+    ]
+  },
+  "banner": "assets/banner-wide.jpg",
+  "icon": "assets/icon-512.png",
+  "external": {
+    "url": "/play/clatterstorm",
+    "$comment": "The game runs on the same server: Caddy sends this path to the clatterstorm container. GAME_URL_CLATTERSTORM overrides it (a path or a full address)."
+  },
+  "stats": [
+    {
+      "key": "coresSaved",
+      "label": "Cores saved",
+      "aggregate": "sum"
+    },
+    {
+      "key": "eliteWins",
+      "label": "Elite wins",
+      "aggregate": "sum"
+    },
+    {
+      "key": "bestWave",
+      "label": "Best wave",
+      "aggregate": "max"
+    },
+    {
+      "key": "wavesHeld",
+      "label": "Waves held",
+      "aggregate": "sum"
+    },
+    {
+      "key": "scrapped",
+      "label": "Machines scrapped",
+      "aggregate": "sum"
+    },
+    {
+      "key": "damage",
+      "label": "Damage dealt",
+      "aggregate": "sum"
+    }
+  ],
+  "ranking": {
+    "type": "openskill",
+    "badges": false,
+    "label": "Crew record",
+    "description": "Co-op: the whole crew wins or loses together, so Clatterstorm has no ratings. Cores saved, waves held and machines scrapped still count on your profile.",
+    "ladders": [
+      {
+        "key": "crew",
+        "label": "Crew"
+      }
+    ],
+    "primaryLadder": "crew",
+    "tiers": [
+      {
+        "min": 0,
+        "name": "Recruit",
+        "color": "#E3F7C4",
+        "textColor": "#33510A"
+      },
+      {
+        "min": 1300,
+        "name": "Veteran",
+        "color": "#D7ECFF",
+        "textColor": "#0F4A7A"
+      },
+      {
+        "min": 1450,
+        "name": "Elite",
+        "color": "#FFE3C7",
+        "textColor": "#8A3D00"
+      },
+      {
+        "min": 1600,
+        "name": "Core Keeper",
+        "color": "#121A21",
+        "textColor": "#C6FF3D"
+      }
+    ]
+  },
+  "leaderboard": {
+    "columns": [
+      "rank",
+      "played",
+      "wins",
+      "stat:coresSaved",
+      "stat:bestWave",
+      "stat:scrapped"
+    ],
+    "sortBy": "stat:coresSaved",
+    "boards": [
+      {
+        "key": "best-wave",
+        "label": "Best wave",
+        "sortBy": "stat:bestWave",
+        "columns": [
+          "rank",
+          "stat:bestWave",
+          "stat:wavesHeld",
+          "stat:eliteWins"
+        ]
+      },
+      {
+        "key": "scrapped",
+        "label": "Machines scrapped",
+        "sortBy": "stat:scrapped",
+        "columns": [
+          "rank",
+          "stat:scrapped",
+          "stat:damage",
+          "played"
+        ]
+      }
+    ]
+  },
+  "profileStats": [
+    "stat:coresSaved",
+    "stat:bestWave",
+    "stat:scrapped"
+  ],
+  "familyTotals": [
+    {
+      "stat": "wavesHeld",
+      "aggregate": "sum",
+      "label": "Waves held"
+    },
+    {
+      "stat": "scrapped",
+      "aggregate": "sum",
+      "label": "Machines scrapped"
+    }
+  ],
+  "howToPlay": {
+    "goal": "Stop the machines before they reach your core. Hold every wave to win.",
+    "steps": [
+      {
+        "title": "Build by the road",
+        "text": "Pick a tower and place it anywhere on the deck. High ground reaches further."
+      },
+      {
+        "title": "Upgrade two ways",
+        "text": "Each tower has two branches. One can go all the way, the other stops halfway."
+      },
+      {
+        "title": "Use your commander",
+        "text": "Place your commander once. They level up by themselves and have two abilities."
+      },
+      {
+        "title": "Work together",
+        "text": "Send credits to a teammate, and save the shared Surge for the boss waves."
+      }
+    ],
+    "tip": "Some enemies shrug off some kinds of damage, so mix your towers."
+  },
+  "tv": true,
+  "watch": true
+}
