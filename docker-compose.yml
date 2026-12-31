@@ -69,6 +69,8 @@ include:
     project_directory: .
   - path: games/apex-riot/compose.yml
     project_directory: .
+  - path: games/clatterstorm/compose.yml
+    project_directory: .
   - path: games/daub-club/compose.yml
     project_directory: .
   - path: games/rainbow-rippers/compose.yml

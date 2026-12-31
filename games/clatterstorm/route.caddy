@@ -1,0 +1,5 @@
+# Clatterstorm: https://<site>/play/clatterstorm/ goes to its container, prefix stripped.
+redir /play/clatterstorm /play/clatterstorm/ 308
+handle_path /play/clatterstorm/* {
+	reverse_proxy clatterstorm:2567
+}
